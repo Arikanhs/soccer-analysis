@@ -1,0 +1,27 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from saha_ml.fixtures import FixtureBundle, build_fixture
+from saha_ml.fixtures.generator import MATCH_ID
+from saha_ml.paths import contract_dir
+
+
+@pytest.fixture(scope="session")
+def fixture_bundle() -> FixtureBundle:
+    """The synthetic fixture, built once per test run."""
+    return build_fixture()
+
+
+@pytest.fixture(scope="session")
+def fixture_dir() -> Path:
+    """The committed fixture match folder."""
+    return contract_dir() / "fixtures" / MATCH_ID
+
+
+def load_json(path: Path) -> Any:
+    return json.loads(path.read_text(encoding="utf-8"))

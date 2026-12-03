@@ -1,0 +1,24 @@
+{
+  "name": "@saha/contract",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Data contract between the ML pipeline and the website: zod validators, TS types, JSON Schema, fixtures.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./schema/*": "./schema/*",
+    "./fixtures/*": "./fixtures/*"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
+  }
+}

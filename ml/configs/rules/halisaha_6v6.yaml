@@ -1,0 +1,19 @@
+# Match rules for our 6v6 tournament games. `null` means unknown: ask before the
+# phase that needs it (docs/project-facts.md), never guess in code.
+
+config_id: halisaha_6v6
+players_per_team: 6 # 5 outfield + 1 goalkeeper; hard cap in identity assignment
+goalkeepers_per_team: 1
+periods: 2
+period_length_min: 22 # rate stats are per periods x period_length_min = 44 min
+
+restarts:
+  kick_in: true # replaces throw-ins; a kick-in pass counts as a pass
+  throw_in: false
+  corner: null # unknown: ask before M5
+
+offside: false # confirmed 2026-12-03
+ball_off_wall_in_play: null # unknown: ask before M5
+rolling_substitutions: null # unknown: ask before M4
+knockout_extra_time: null # unknown: ask before M6
+penalty_shootout: null # unknown: ask before M6

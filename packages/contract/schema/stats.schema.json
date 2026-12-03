@@ -1,0 +1,583 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "CountStats": {
+      "additionalProperties": false,
+      "description": "Raw counts for the match. Duels give dribbles (carrier side) and tackles (defender side).",
+      "properties": {
+        "touches": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "passes": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Pass attempts, all outcomes."
+        },
+        "passes_completed": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "shots": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "shots_on_target": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Shots with outcome goal or saved."
+        },
+        "goals": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dribbles": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Duels as the ball carrier."
+        },
+        "dribbles_won": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tackles": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Duels as the defender."
+        },
+        "tackles_won": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dribbled_past": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Duels as the defender that the carrier won."
+        },
+        "saves": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "touches",
+        "passes",
+        "passes_completed",
+        "shots",
+        "shots_on_target",
+        "goals",
+        "dribbles",
+        "dribbles_won",
+        "tackles",
+        "tackles_won",
+        "dribbled_past",
+        "saves"
+      ],
+      "title": "CountStats",
+      "type": "object"
+    },
+    "DistanceStats": {
+      "additionalProperties": false,
+      "description": "Running from one ball-following camera: a lower bound, plus an estimate only when visibility allows.",
+      "properties": {
+        "scale": {
+          "description": "`estimated` while the pitch dimensions are not measured: every meter here scales with them.",
+          "enum": [
+            "measured",
+            "estimated"
+          ],
+          "type": "string"
+        },
+        "visibility_pct": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Share of this player's time on the pitch that they were in view."
+        },
+        "visible_m": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Distance covered while in view."
+        },
+        "minimum_m": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "visible_m plus straight lines across the gaps: they ran at least this far."
+        },
+        "estimated_m": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Observed pace x time on the pitch; null when visibility is below the threshold."
+        },
+        "sprints": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "top_speed_mps": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "scale",
+        "visibility_pct",
+        "visible_m",
+        "minimum_m",
+        "estimated_m",
+        "sprints",
+        "top_speed_mps"
+      ],
+      "title": "DistanceStats",
+      "type": "object"
+    },
+    "PlayerStats": {
+      "additionalProperties": false,
+      "properties": {
+        "ref": {
+          "pattern": "^(us|opp):[a-z0-9][a-z0-9_-]{0,63}$",
+          "type": "string"
+        },
+        "team": {
+          "$ref": "#/$defs/Team"
+        },
+        "player_id": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "observed_min": {
+          "description": "Minutes on the pitch while the footage was good: the basis for per-44 rates.",
+          "minimum": 0,
+          "type": "number"
+        },
+        "counts": {
+          "$ref": "#/$defs/CountStats"
+        },
+        "per44": {
+          "$ref": "#/$defs/RateStats"
+        },
+        "distance": {
+          "$ref": "#/$defs/DistanceStats"
+        }
+      },
+      "required": [
+        "ref",
+        "team",
+        "player_id",
+        "observed_min",
+        "counts",
+        "per44",
+        "distance"
+      ],
+      "title": "PlayerStats",
+      "type": "object"
+    },
+    "RateStats": {
+      "additionalProperties": false,
+      "description": "The same stats per 44 observed minutes (one full match). Null below the minimum observed time.",
+      "properties": {
+        "touches": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "passes": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "passes_completed": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "shots": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "shots_on_target": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "goals": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dribbles": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dribbles_won": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tackles": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tackles_won": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dribbled_past": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "saves": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "touches",
+        "passes",
+        "passes_completed",
+        "shots",
+        "shots_on_target",
+        "goals",
+        "dribbles",
+        "dribbles_won",
+        "tackles",
+        "tackles_won",
+        "dribbled_past",
+        "saves"
+      ],
+      "title": "RateStats",
+      "type": "object"
+    },
+    "StatsSettings": {
+      "additionalProperties": false,
+      "description": "Thresholds the numbers were computed with, so the site can explain them.",
+      "properties": {
+        "rate_basis_min": {
+          "description": "Rates are per this many observed minutes (44 = one full match).",
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "rate_min_observed_min": {
+          "description": "Below this many observed minutes, per-44 rates are null.",
+          "minimum": 0,
+          "type": "number"
+        },
+        "distance_estimate_min_visibility_pct": {
+          "maximum": 100,
+          "minimum": 0,
+          "type": "number"
+        },
+        "sprint_speed_mps": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "sprint_min_duration_s": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "rate_basis_min",
+        "rate_min_observed_min",
+        "distance_estimate_min_visibility_pct",
+        "sprint_speed_mps",
+        "sprint_min_duration_s"
+      ],
+      "title": "StatsSettings",
+      "type": "object"
+    },
+    "Team": {
+      "description": "Side of the match: `us` is always our team, whoever plays at home.",
+      "enum": [
+        "us",
+        "opponent"
+      ],
+      "title": "Team",
+      "type": "string"
+    },
+    "TeamStats": {
+      "additionalProperties": false,
+      "properties": {
+        "team": {
+          "$ref": "#/$defs/Team"
+        },
+        "goals": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "possession_pct": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Share of in-play time with the ball, over good footage only."
+        },
+        "counts": {
+          "$ref": "#/$defs/CountStats",
+          "description": "Team totals, including events whose player could not be identified."
+        }
+      },
+      "required": [
+        "team",
+        "goals",
+        "possession_pct",
+        "counts"
+      ],
+      "title": "TeamStats",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "stats.json: one per processed match.",
+  "properties": {
+    "schema_version": {
+      "const": "0.1.0",
+      "default": "0.1.0",
+      "type": "string"
+    },
+    "match_id": {
+      "pattern": "^[a-z0-9][a-z0-9-]{2,63}$",
+      "type": "string"
+    },
+    "settings": {
+      "$ref": "#/$defs/StatsSettings"
+    },
+    "players": {
+      "items": {
+        "$ref": "#/$defs/PlayerStats"
+      },
+      "type": "array"
+    },
+    "teams": {
+      "items": {
+        "$ref": "#/$defs/TeamStats"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "match_id",
+    "settings",
+    "players",
+    "teams"
+  ],
+  "title": "StatsDoc",
+  "type": "object"
+}

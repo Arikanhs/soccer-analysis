@@ -1,0 +1,494 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "AttackDirection": {
+      "description": "Direction our team attacks in the venue's raw pitch coordinates.",
+      "enum": [
+        "+x",
+        "-x"
+      ],
+      "title": "AttackDirection",
+      "type": "string"
+    },
+    "Coverage": {
+      "additionalProperties": false,
+      "description": "How much of the match the camera actually captured. Rate stats use observed time only.",
+      "properties": {
+        "coverage_pct": {
+          "description": "Share of played time with status `good`.",
+          "maximum": 100,
+          "minimum": 0,
+          "type": "number"
+        },
+        "segments": {
+          "description": "Back-to-back segments covering every period from kickoff to its end.",
+          "items": {
+            "$ref": "#/$defs/CoverageSegment"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "coverage_pct",
+        "segments"
+      ],
+      "title": "Coverage",
+      "type": "object"
+    },
+    "CoverageSegment": {
+      "additionalProperties": false,
+      "description": "A stretch of one period with a single footage status.",
+      "properties": {
+        "period": {
+          "maximum": 5,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "t_start": {
+          "minimum": 0,
+          "type": "number"
+        },
+        "t_end": {
+          "minimum": 0,
+          "type": "number"
+        },
+        "status": {
+          "$ref": "#/$defs/SegmentStatus"
+        },
+        "confidence": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "period",
+        "t_start",
+        "t_end",
+        "status",
+        "confidence"
+      ],
+      "title": "CoverageSegment",
+      "type": "object"
+    },
+    "Opponent": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "Opponent team name as shown on the site.",
+          "maxLength": 80,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Opponent",
+      "type": "object"
+    },
+    "Participant": {
+      "additionalProperties": false,
+      "description": "Someone who played in this match. Events and stats point at participants by `ref`.",
+      "properties": {
+        "ref": {
+          "description": "`us:<player_id>` for our players; `opp:<shirt number>` (or `opp:u<n>` if unreadable) for opponents.",
+          "pattern": "^(us|opp):[a-z0-9][a-z0-9_-]{0,63}$",
+          "type": "string"
+        },
+        "team": {
+          "$ref": "#/$defs/Team"
+        },
+        "player_id": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Roster id for our identified players; null for opponents."
+        },
+        "shirt_number": {
+          "anyOf": [
+            {
+              "maximum": 99,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "role": {
+          "$ref": "#/$defs/Role"
+        }
+      },
+      "required": [
+        "ref",
+        "team",
+        "player_id",
+        "shirt_number",
+        "role"
+      ],
+      "title": "Participant",
+      "type": "object"
+    },
+    "PenaltyArea": {
+      "additionalProperties": false,
+      "properties": {
+        "depth_m": {
+          "description": "Distance from the goal line into the pitch.",
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "width_m": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "depth_m",
+        "width_m"
+      ],
+      "title": "PenaltyArea",
+      "type": "object"
+    },
+    "Period": {
+      "additionalProperties": false,
+      "description": "One half (or extra-time period) and where it is on YouTube.",
+      "properties": {
+        "period": {
+          "maximum": 5,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "duration_s": {
+          "description": "Played length from kickoff to the end of the period.",
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "our_direction": {
+          "$ref": "#/$defs/AttackDirection",
+          "description": "Which way we attack in raw pitch coordinates (captures the halftime side switch)."
+        },
+        "youtube_id": {
+          "pattern": "^[A-Za-z0-9_-]{11}$",
+          "type": "string"
+        },
+        "youtube_offset_s": {
+          "description": "YouTube time at this period's kickoff, so youtube_t = youtube_offset_s + t.",
+          "minimum": 0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "period",
+        "duration_s",
+        "our_direction",
+        "youtube_id",
+        "youtube_offset_s"
+      ],
+      "title": "Period",
+      "type": "object"
+    },
+    "PipelineInfo": {
+      "additionalProperties": false,
+      "description": "What produced these files, for traceability.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "git_commit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "processed_at": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "git_commit",
+        "processed_at"
+      ],
+      "title": "PipelineInfo",
+      "type": "object"
+    },
+    "PitchGeometry": {
+      "additionalProperties": false,
+      "description": "Pitch the website draws (<Pitch>), copied from the pipeline's pitch config.",
+      "properties": {
+        "config_id": {
+          "type": "string"
+        },
+        "measured": {
+          "description": "False while dimensions are estimates: meter-based stats are then labeled 'estimated scale'.",
+          "type": "boolean"
+        },
+        "length_m": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "width_m": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "goal_width_m": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "goal_height_m": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "center_circle_radius_m": {
+          "minimum": 0,
+          "type": "number"
+        },
+        "corner_radius_m": {
+          "description": "0 for square corners.",
+          "minimum": 0,
+          "type": "number"
+        },
+        "penalty_area": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PenaltyArea"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Null if the pitch has no marked penalty area."
+        },
+        "full_width_line_offset_m": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Distance from each goal line to the full-width line in that half."
+        },
+        "boundary_inset_m": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Distance of the yellow line from the boards."
+        }
+      },
+      "required": [
+        "config_id",
+        "measured",
+        "length_m",
+        "width_m",
+        "goal_width_m",
+        "goal_height_m",
+        "center_circle_radius_m",
+        "corner_radius_m",
+        "penalty_area",
+        "full_width_line_offset_m",
+        "boundary_inset_m"
+      ],
+      "title": "PitchGeometry",
+      "type": "object"
+    },
+    "Role": {
+      "description": "A participant's main role in this match.",
+      "enum": [
+        "outfield",
+        "goalkeeper"
+      ],
+      "title": "Role",
+      "type": "string"
+    },
+    "Score": {
+      "additionalProperties": false,
+      "properties": {
+        "us": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "opponent": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "verified": {
+          "description": "True once confirmed in the post-match match sheet.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "us",
+        "opponent",
+        "verified"
+      ],
+      "title": "Score",
+      "type": "object"
+    },
+    "SegmentStatus": {
+      "description": "Footage quality of a stretch of the match. Only `good` footage produces automatic events.",
+      "enum": [
+        "good",
+        "ball_lost",
+        "off_pitch",
+        "blurry",
+        "replay_or_cut"
+      ],
+      "title": "SegmentStatus",
+      "type": "string"
+    },
+    "SourceVideo": {
+      "additionalProperties": false,
+      "description": "The video file the pipeline processed.",
+      "properties": {
+        "origin": {
+          "description": "Original camera files are sharper than YouTube's compression and preferred when they exist.",
+          "enum": [
+            "youtube",
+            "camera_original"
+          ],
+          "type": "string"
+        },
+        "fps": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "width": {
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "height": {
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "origin",
+        "fps",
+        "width",
+        "height"
+      ],
+      "title": "SourceVideo",
+      "type": "object"
+    },
+    "Team": {
+      "description": "Side of the match: `us` is always our team, whoever plays at home.",
+      "enum": [
+        "us",
+        "opponent"
+      ],
+      "title": "Team",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "match.json: one per processed match.",
+  "properties": {
+    "schema_version": {
+      "const": "0.1.0",
+      "default": "0.1.0",
+      "type": "string"
+    },
+    "match_id": {
+      "pattern": "^[a-z0-9][a-z0-9-]{2,63}$",
+      "type": "string"
+    },
+    "synthetic": {
+      "description": "True for fixtures and demo data: never mix into real stats.",
+      "type": "boolean"
+    },
+    "date": {
+      "description": "Local date of the match.",
+      "format": "date",
+      "type": "string"
+    },
+    "competition": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "venue_id": {
+      "type": "string"
+    },
+    "opponent": {
+      "$ref": "#/$defs/Opponent"
+    },
+    "score": {
+      "$ref": "#/$defs/Score"
+    },
+    "periods": {
+      "items": {
+        "$ref": "#/$defs/Period"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "source_video": {
+      "$ref": "#/$defs/SourceVideo"
+    },
+    "pitch": {
+      "$ref": "#/$defs/PitchGeometry"
+    },
+    "participants": {
+      "items": {
+        "$ref": "#/$defs/Participant"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "coverage": {
+      "$ref": "#/$defs/Coverage"
+    },
+    "pipeline": {
+      "$ref": "#/$defs/PipelineInfo"
+    }
+  },
+  "required": [
+    "schema_version",
+    "match_id",
+    "synthetic",
+    "date",
+    "competition",
+    "venue_id",
+    "opponent",
+    "score",
+    "periods",
+    "source_video",
+    "pitch",
+    "participants",
+    "coverage",
+    "pipeline"
+  ],
+  "title": "MatchDoc",
+  "type": "object"
+}

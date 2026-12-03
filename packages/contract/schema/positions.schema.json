@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "PeriodPositions": {
+      "additionalProperties": false,
+      "properties": {
+        "period": {
+          "maximum": 5,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "t0": {
+          "description": "Period time of sample 0.",
+          "minimum": 0,
+          "type": "number"
+        },
+        "n_samples": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "tracks": {
+          "items": {
+            "$ref": "#/$defs/PositionTrack"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "period",
+        "t0",
+        "n_samples",
+        "tracks"
+      ],
+      "title": "PeriodPositions",
+      "type": "object"
+    },
+    "PositionTrack": {
+      "additionalProperties": false,
+      "description": "One participant (or the ball) over a run of consecutive samples.",
+      "properties": {
+        "ref": {
+          "anyOf": [
+            {
+              "pattern": "^(us|opp):[a-z0-9][a-z0-9_-]{0,63}$",
+              "type": "string"
+            },
+            {
+              "const": "ball",
+              "type": "string"
+            }
+          ]
+        },
+        "start": {
+          "description": "Index of the first sample: sample i is at t0 + i / fps.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "x": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "y": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "ref",
+        "start",
+        "x",
+        "y"
+      ],
+      "title": "PositionTrack",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "positions.json: one per processed match.",
+  "properties": {
+    "schema_version": {
+      "const": "0.1.0",
+      "default": "0.1.0",
+      "type": "string"
+    },
+    "match_id": {
+      "pattern": "^[a-z0-9][a-z0-9-]{2,63}$",
+      "type": "string"
+    },
+    "fps": {
+      "exclusiveMinimum": 0,
+      "maximum": 30,
+      "type": "number"
+    },
+    "periods": {
+      "items": {
+        "$ref": "#/$defs/PeriodPositions"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "match_id",
+    "fps",
+    "periods"
+  ],
+  "title": "PositionsDoc",
+  "type": "object"
+}
