@@ -4,7 +4,7 @@ Video analytics for our amateur 6v6 (halı saha) team. An offline ML pipeline (`
 
 ## Current phase
 
-**M1 (data and labeling setup) is done** on branch `phase-m1` and waits for the captain's OK in its pull request. The branch is stacked on `phase-0` (PR #1, still open).
+**M1 (data and labeling setup) is done** on branch `phase-m1` and waits for the captain's OK in PR #2. The branch is stacked on `phase-0` (PR #1, still open).
 
 - Four matches are ingested: three for training and `2026-10-21`, the golden match (`ml/configs/golden.yaml`). Never train or tune on the golden match.
 - CVAT holds the 24-frame trial task, fully labeled (219 boxes, about 40 s a frame).
