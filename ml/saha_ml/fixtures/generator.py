@@ -79,22 +79,22 @@ FIXTURES: tuple[FixtureSpec, ...] = (
         "fixture-demo-001",
         14,
         dt.date(2026, 12, 2),
-        "Demo Turnuvası, Çeyrek Final (sentetik veri)",
-        "Demo Rakip FC",
+        "Demo Cup, quarter-final (synthetic data)",
+        "Demo Opponents FC",
     ),
     FixtureSpec(
         "fixture-demo-002",
         4,
         dt.date(2026, 11, 19),
-        "Demo Turnuvası, Grup (sentetik veri)",
-        "Örnek Spor",
+        "Demo Cup, group stage (synthetic data)",
+        "Sample Athletic",
     ),
     FixtureSpec(
         "fixture-demo-003",
         6,
         dt.date(2026, 11, 5),
-        "Demo Turnuvası, Grup (sentetik veri)",
-        "Deneme Gücü",
+        "Demo Cup, group stage (synthetic data)",
+        "Test Rovers",
     ),
 )
 MATCH_ID = FIXTURES[0].match_id

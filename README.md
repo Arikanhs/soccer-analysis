@@ -15,7 +15,7 @@ You need [uv](https://docs.astral.sh/uv/), Node 24 with pnpm 10, Docker Desktop 
 ```bash
 make setup    # install Python and JS dependencies, create .env
 make test     # Python and TypeScript tests
-make dev      # Postgres, migrations, demo data, and the website at http://localhost:3000
+make dev      # Postgres, migrations, demo data, and the website at http://localhost:3030
 make e2e      # browser tests of the website at desktop and phone width
 make          # list all targets
 ```

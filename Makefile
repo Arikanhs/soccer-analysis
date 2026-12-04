@@ -4,6 +4,7 @@ SHELL := /bin/bash
 ML := cd ml && uv run
 CVAT_DIR ?= $(HOME)/cvat
 CVAT_VERSION := v2.84.0
+WEB_PORT ?= 3030
 
 .PHONY: help setup test e2e lint format contract fixtures config-check db-up db-down db-psql \
 	db-migrate db-seed dev \
@@ -60,8 +61,8 @@ db-migrate: ## Apply the website's database migrations
 db-seed: ## Load the synthetic fixture matches into the database (idempotent)
 	pnpm --filter @saha/web db:seed
 
-dev: db-up db-migrate db-seed ## Postgres + the website at http://localhost:3000
-	pnpm --filter @saha/web dev
+dev: db-up db-migrate db-seed ## Postgres + the website at http://localhost:3030 (WEB_PORT=… to change)
+	WEB_PORT=$(WEB_PORT) pnpm --filter @saha/web dev
 
 ingest: ## Download + prepare a match: make ingest URL=<youtube-url> MATCH=<id, e.g. 2026-12-02>
 	$(ML) saha ingest "$(URL)" --match-id "$(MATCH)"

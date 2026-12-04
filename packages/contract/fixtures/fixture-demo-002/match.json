@@ -3,10 +3,10 @@
   "match_id": "fixture-demo-002",
   "synthetic": true,
   "date": "2026-11-19",
-  "competition": "Demo Turnuvası, Grup (sentetik veri)",
+  "competition": "Demo Cup, group stage (synthetic data)",
   "venue_id": "home_arena",
   "opponent": {
-    "name": "Örnek Spor"
+    "name": "Sample Athletic"
   },
   "score": {
     "us": 1,

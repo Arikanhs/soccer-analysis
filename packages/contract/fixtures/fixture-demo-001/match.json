@@ -3,10 +3,10 @@
   "match_id": "fixture-demo-001",
   "synthetic": true,
   "date": "2026-12-02",
-  "competition": "Demo Turnuvası, Çeyrek Final (sentetik veri)",
+  "competition": "Demo Cup, quarter-final (synthetic data)",
   "venue_id": "home_arena",
   "opponent": {
-    "name": "Demo Rakip FC"
+    "name": "Demo Opponents FC"
   },
   "score": {
     "us": 3,

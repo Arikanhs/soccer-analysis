@@ -1,11 +1,11 @@
 import { defineRouting } from "next-intl/routing";
 
 export const routing = defineRouting({
-  locales: ["tr", "en"],
-  defaultLocale: "tr",
-  // Turkish URLs have no prefix (/matches); English ones do (/en/matches).
+  locales: ["en", "tr"],
+  defaultLocale: "en",
+  // English URLs have no prefix (/matches); Turkish ones do (/tr/matches).
   localePrefix: "as-needed",
-  // Turkish for everyone unless they pick English, whatever their phone's language is.
+  // English for everyone unless they pick Turkish, whatever their phone's language is.
   localeDetection: false,
 });
 

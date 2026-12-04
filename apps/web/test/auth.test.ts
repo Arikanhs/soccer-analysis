@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { newSession, safeNextPath, signSession, verifySession } from "@/lib/auth";
-import { splitLocale } from "@/lib/locale-path";
+import { localePath, splitLocale } from "@/lib/locale-path";
 
 const secret = "test-secret-0123456789abcdef";
 
@@ -36,11 +36,17 @@ describe("helpers", () => {
   });
 
   it("splits the locale off a path", () => {
-    expect(splitLocale("/")).toEqual({ locale: "tr", path: "/" });
-    expect(splitLocale("/matches")).toEqual({ locale: "tr", path: "/matches" });
-    expect(splitLocale("/en")).toEqual({ locale: "en", path: "/" });
-    expect(splitLocale("/en/login")).toEqual({ locale: "en", path: "/login" });
+    expect(splitLocale("/")).toEqual({ locale: "en", path: "/" });
+    expect(splitLocale("/matches")).toEqual({ locale: "en", path: "/matches" });
+    expect(splitLocale("/tr")).toEqual({ locale: "tr", path: "/" });
     expect(splitLocale("/tr/login")).toEqual({ locale: "tr", path: "/login" });
-    expect(splitLocale("/english")).toEqual({ locale: "tr", path: "/english" });
+    expect(splitLocale("/en/login")).toEqual({ locale: "en", path: "/login" });
+    expect(splitLocale("/trivia")).toEqual({ locale: "en", path: "/trivia" });
+  });
+
+  it("builds paths in each language", () => {
+    expect(localePath("en", "/login")).toBe("/login");
+    expect(localePath("tr", "/login")).toBe("/tr/login");
+    expect(localePath("tr", "/")).toBe("/tr");
   });
 });
