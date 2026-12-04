@@ -9,7 +9,7 @@ The data contract between the ML pipeline and the website. It's generated from t
 | `src/generated/contract.ts` | zod validators and TypeScript types for every published file |
 | `src/helpers.ts` | `mirror()`, `normalize()` and `youtubeMoment()` |
 | `schema/*.schema.json` | JSON Schema (draft 2020-12) |
-| `fixtures/` | A synthetic match with invented players, rebuilt by `make fixtures` |
+| `fixtures/` | Three synthetic matches with invented players, rebuilt by `make fixtures` |
 
 ```ts
 import { MatchDoc, youtubeMoment } from "@saha/contract";

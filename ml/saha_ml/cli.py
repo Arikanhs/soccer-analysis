@@ -107,7 +107,7 @@ def contract_validate(
 
 @fixtures_app.command("build")
 def fixtures_build(check: CheckOption = False) -> None:
-    """Regenerate the synthetic fixture match in packages/contract/fixtures."""
+    """Regenerate the synthetic fixture matches in packages/contract/fixtures."""
     from saha_ml.fixtures import render_fixtures
 
     _sync(render_fixtures(), check=check, what="fixtures", fix="make fixtures")

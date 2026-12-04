@@ -4,7 +4,7 @@ What the ML pipeline publishes and what the website (and later the mobile app) r
 
 - **Source of truth:** the Pydantic models in `ml/saha_ml/schemas/`.
 - **Generated, never edited by hand:** JSON Schema in `packages/contract/schema/`; zod validators and TypeScript types in `packages/contract/src/generated/contract.ts`. After changing a model, run `make contract`. `make test` fails if the generated files are stale.
-- **Fixture match:** `packages/contract/fixtures/`, rebuilt by `make fixtures`. It is synthetic (`synthetic: true`) and links to our real 2026-12-02 video, but its events don't match that footage.
+- **Fixture matches:** `packages/contract/fixtures/`, rebuilt by `make fixtures`: three synthetic matches (`synthetic: true`) with a shared made-up roster. They link to our real 2026-12-02 video, but their events don't match that footage.
 - **Validation:** `uv run saha contract validate <match folder>` checks every file against its schema, then the cross-file rules described below.
 
 ## Files

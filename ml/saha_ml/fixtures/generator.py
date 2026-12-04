@@ -1,4 +1,4 @@
-"""Synthetic fixture match so the website can be built before real data exists.
+"""Synthetic fixture matches so the website can be built before real data exists.
 
 Everything in it is invented, and match.json says `synthetic: true`. It copies the *shape*
 of real pipeline output: 6v6, 2 x 22 min, rolling substitutions, gaps in coverage, the
@@ -61,9 +61,45 @@ from saha_ml.schemas import (
 )
 from saha_ml.stats.counts import count_events, zero_counts
 
-MATCH_ID = "fixture-demo-001"
+
+@dataclass(frozen=True)
+class FixtureSpec:
+    """One synthetic match. Everything else (roster, rotation, pitch) is shared."""
+
+    match_id: str
+    seed: int
+    date: dt.date
+    competition: str
+    opponent: str
+
+
+FIXTURES: tuple[FixtureSpec, ...] = (
+    # Seed 14 was picked so this match includes goals scored during lost footage and a card.
+    FixtureSpec(
+        "fixture-demo-001",
+        14,
+        dt.date(2026, 12, 2),
+        "Demo Turnuvası, Çeyrek Final (sentetik veri)",
+        "Demo Rakip FC",
+    ),
+    FixtureSpec(
+        "fixture-demo-002",
+        4,
+        dt.date(2026, 11, 19),
+        "Demo Turnuvası, Grup (sentetik veri)",
+        "Örnek Spor",
+    ),
+    FixtureSpec(
+        "fixture-demo-003",
+        6,
+        dt.date(2026, 11, 5),
+        "Demo Turnuvası, Grup (sentetik veri)",
+        "Deneme Gücü",
+    ),
+)
+MATCH_ID = FIXTURES[0].match_id
+SEED = FIXTURES[0].seed
 YOUTUBE_ID = "yTW5cxUMdMc"  # our real 2026-12-02 match (public); the events below are synthetic
-SEED = 14  # picked so the fixture includes goals scored during lost footage and a card
 PERIOD_S = 22 * 60.0
 YOUTUBE_OFFSETS = {1: 15.0, 2: 1380.0}  # made up: real kickoff times come from ingest (M1)
 SOURCE_FPS = 30.0
@@ -1125,7 +1161,8 @@ class FixtureBundle:
     positions: PositionsDoc
 
 
-def build_fixture(seed: int = SEED) -> FixtureBundle:
+def build_fixture(spec: FixtureSpec = FIXTURES[0]) -> FixtureBundle:
+    seed = spec.seed
     pitch = load_pitch("home_arena")
     rules = load_rules("halisaha_6v6")
     rng = random.Random(seed)
@@ -1144,12 +1181,12 @@ def build_fixture(seed: int = SEED) -> FixtureBundle:
     good_s = sum(s.t_end - s.t_start for s in segments if s.status == SegmentStatus.GOOD)
 
     match = MatchDoc(
-        match_id=MATCH_ID,
+        match_id=spec.match_id,
         synthetic=True,
-        date=dt.date(2026, 12, 2),
-        competition="Demo Turnuvası, Çeyrek Final (sentetik veri)",
+        date=spec.date,
+        competition=spec.competition,
         venue_id=pitch.venue_id,
-        opponent=Opponent(name="Demo Rakip FC"),
+        opponent=Opponent(name=spec.opponent),
         score=Score(us=score[US], opponent=score[OPP], verified=True),
         periods=[
             Period(
@@ -1217,7 +1254,7 @@ def build_fixture(seed: int = SEED) -> FixtureBundle:
         possession[team] += cov.good_seconds(period, a, b)
     us_pct = round(100 * possession[US] / (possession[US] + possession[OPP]), 1)
     stats = StatsDoc(
-        match_id=MATCH_ID,
+        match_id=spec.match_id,
         settings=settings,
         players=players,
         teams=[
@@ -1248,19 +1285,25 @@ def build_fixture(seed: int = SEED) -> FixtureBundle:
     return FixtureBundle(
         roster=roster,
         match=match,
-        events=EventsDoc(match_id=MATCH_ID, events=events),
+        events=EventsDoc(match_id=spec.match_id, events=events),
         stats=stats,
-        positions=PositionsDoc(match_id=MATCH_ID, fps=EXPORT_FPS, periods=periods),
+        positions=PositionsDoc(match_id=spec.match_id, fps=EXPORT_FPS, periods=periods),
     )
 
 
-def render_fixtures(seed: int = SEED) -> dict[Path, str]:
-    """Every fixture file and its content."""
-    fx = build_fixture(seed)
+def render_fixtures() -> dict[Path, str]:
+    """Every fixture file and its content: the shared roster, then one folder per match."""
     base = contract_dir() / "fixtures"
-    match_dir = base / MATCH_ID
+    files: dict[Path, str] = {}
+    for spec in FIXTURES:
+        fx = build_fixture(spec)
+        files[base / "roster.json"] = to_json_text(fx.roster.model_dump(mode="json"))
+        files.update(_match_files(base / spec.match_id, fx))
+    return files
+
+
+def _match_files(match_dir: Path, fx: FixtureBundle) -> dict[Path, str]:
     return {
-        base / "roster.json": to_json_text(fx.roster.model_dump(mode="json")),
         match_dir / "match.json": to_json_text(fx.match.model_dump(mode="json")),
         match_dir / "events.json": to_json_text(fx.events.model_dump(mode="json")),
         match_dir / "stats.json": to_json_text(
