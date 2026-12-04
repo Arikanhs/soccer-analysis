@@ -3,10 +3,10 @@
   "match_id": "fixture-demo-003",
   "synthetic": true,
   "date": "2026-11-05",
-  "competition": "Demo Turnuvası, Grup (sentetik veri)",
+  "competition": "Demo Cup, group stage (synthetic data)",
   "venue_id": "home_arena",
   "opponent": {
-    "name": "Deneme Gücü"
+    "name": "Test Rovers"
   },
   "score": {
     "us": 2,

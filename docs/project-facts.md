@@ -30,7 +30,7 @@ The facts the build relies on: the brief's Section 3 answers, plus what has been
 | Labeling tool | CVAT, self-hosted on the Mac (ADR 0005) | Captain, 2026-12-03 |
 | Golden match | `2026-10-21`: never used for training or tuning (`ml/configs/golden.yaml`, `docs/evaluation.md`) | Captain, 2026-12-03 |
 | Labeling speed | Round-1 boxes, trial of 24 frames: 215 boxes (about 9 a frame), 25 minutes of active time. The first frame took 8.5 minutes (learning the tool); after it, a median of 40 s a frame (mean 50 s) | CVAT event log, 2026-12-03 |
-| UI languages | Turkish (default) and English | Brief §2 |
+| UI languages | English (default) and Turkish, under `/tr`. This changes the brief, which had Turkish as the default | Captain, 2026-12-03 |
 | Team name | Given by the captain. Kept out of the public repo: the site reads it from `TEAM_NAME` in `.env` (ADR 0006). The fixtures say "Demo FC" | Captain, 2026-12-03 |
 
 ## Pitch dimensions: estimates, not measured

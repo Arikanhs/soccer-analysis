@@ -5,10 +5,12 @@ The website and the REST API that the future mobile app will reuse. It is one Ne
 ## Run it
 
 ```bash
-make dev   # from the repo root: Postgres, migrations, demo data, then http://localhost:3000
+make dev   # from the repo root: Postgres, migrations, demo data, then http://localhost:3030
 ```
 
-The site is private. Log in with one of the role buttons (stub login, ADR 0006). Turkish is the default; English is under `/en`.
+It uses port 3030 because 3000 is often taken by another app. Pick another with `make dev WEB_PORT=3040`.
+
+The site is private. Log in with one of the role buttons (stub login, ADR 0006). The site is in English; Turkish is under `/tr` (the TR button in the header).
 
 While only the synthetic fixture matches are in the database, every page carries a demo banner. Once the first real match is imported, the synthetic ones disappear from the site and the API (ADR 0006).
 

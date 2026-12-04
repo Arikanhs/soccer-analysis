@@ -24,7 +24,7 @@ Update this section when a phase starts and when it ends.
 | `make contract` | Regenerates the JSON Schema and zod/TS from the Pydantic models |
 | `make fixtures` | Rebuilds the three synthetic fixture matches |
 | `make db-up` / `make db-down` / `make db-psql` | Start, stop or open the local Postgres 17 (docker compose) |
-| `make dev` | Postgres, migrations, demo data, then the website at http://localhost:3000 |
+| `make dev` | Postgres, migrations, demo data, then the website at http://localhost:3030 |
 | `make e2e` | Playwright browser tests of the website, at desktop and phone width |
 | `make db-migrate` / `make db-seed` | Apply the web migrations / load the fixture matches (idempotent) |
 | `make ingest URL=… MATCH=…` | Downloads a match into `data/videos/<id>/` (`video.mp4`, `proxy.mp4`, `video.json`) |

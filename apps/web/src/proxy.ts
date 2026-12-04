@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { routing } from "./i18n/routing";
 import { authSecret, SESSION_COOKIE, verifySession } from "./lib/auth";
-import { splitLocale } from "./lib/locale-path";
+import { localePath, splitLocale } from "./lib/locale-path";
 
 const intl = createMiddleware(routing);
 
@@ -16,7 +16,7 @@ export default async function proxy(request: NextRequest) {
     const session = secret ? await verifySession(token, secret) : null;
     if (!session) {
       const url = request.nextUrl.clone();
-      url.pathname = locale === "en" ? "/en/login" : "/login";
+      url.pathname = localePath(locale, "/login");
       url.search = path === "/" ? "" : `?next=${encodeURIComponent(path + request.nextUrl.search)}`;
       return NextResponse.redirect(url);
     }
