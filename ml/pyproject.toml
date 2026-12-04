@@ -4,9 +4,15 @@ version = "0.1.0"
 description = "Offline ML pipeline for our 6v6 halı saha match analytics"
 requires-python = ">=3.12"
 dependencies = [
-    "pydantic>=2.11", # data contract + config validation
-    "pyyaml>=6.0.2",  # YAML configs
-    "typer>=0.16",    # the `saha` CLI
+    "cvat-sdk==2.84.0",             # talks to our local CVAT (pinned to the server version)
+    "numpy>=2.1",                   # frame arrays for the quality pass and sampler
+    "opencv-python-headless>=4.10", # video decoding and image measures (no GUI libs)
+    "pyarrow>=20",                  # internal Parquet files (quality.parquet, later tracks)
+    "pydantic>=2.11",               # data contract + config validation
+    "pyyaml>=6.0.2",                # YAML configs
+    "typer>=0.16",                  # the `saha` CLI
+    "yt-dlp>=2026.11",              # downloads match videos from YouTube
+    "yt-dlp-ejs>=0.8",              # lets yt-dlp solve YouTube's JS challenges (needs Node or Deno)
 ]
 
 [project.scripts]

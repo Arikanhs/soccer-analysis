@@ -16,7 +16,7 @@ What the ML pipeline publishes and what the website (and later the mobile app) r
 | `events.json` | yes | Every event, ordered by `(period, t)` |
 | `stats.json` | yes | Per-player and per-team stats, plus the thresholds used |
 | `positions.json` | yes | Downsampled positions for heatmaps and the minimap |
-| `quality.parquet`, `tracks.parquet`, `ball.parquet` | no | Internal pipeline files that stay on the Mac or Drive. Row schemas are in `schemas/internal.py`; their times are video seconds. |
+| `quality.parquet`, `tracks.parquet`, `ball.parquet` | no | Internal pipeline files that stay on the Mac or Drive. Row schemas are in `schemas/internal.py`; their times are video seconds. `quality_samples.parquet` holds the coverage pass's per-sample measures, for tuning. |
 
 ## Conventions
 
@@ -28,7 +28,7 @@ What the ML pipeline publishes and what the website (and later the mobile app) r
 
 **Coordinates.** Positions are in meters on our pitch, with the origin at a corner, x along the length and y across the width. **Everything is in the our-attack frame: we attack toward +x in every period** (x = 0 is our goal line). This keeps a player's touches from both halves on one map, with the halftime switch already removed. `match.json` records which way we actually attacked in the venue's raw coordinates (`our_direction` per period). To show something from the opponent's side, use `mirror()`. For 0–1 fractions of the pitch, use `normalize()`. Both are exported from `@saha/contract`. Pitch dimensions are in `match.json` under `pitch`, along with the `measured` flag.
 
-**Coverage.** `match.json` splits every period into back-to-back segments: `good`, `ball_lost`, `off_pitch`, `blurry` or `replay_or_cut`. **Automatic events can only exist in `good` footage**, and validation enforces this. Anything the camera missed can only come from a person. For example, a goal entered from the match sheet has `source: human` and no location.
+**Coverage.** `match.json` splits every period into back-to-back segments: `good`, `ball_lost`, `off_pitch`, `blurry` or `replay_or_cut`. Until the ball detector exists (M2), `ball_lost` is never produced and `good` means "the pitch is in view and clear": our camera keeps the pitch in view even when it has lost the ball. **Automatic events can only exist in `good` footage**, and validation enforces this. Anything the camera missed can only come from a person. For example, a goal entered from the match sheet has `source: human` and no location.
 
 **Trust.** Every event has a `confidence` (0–1), a `source` (`auto` or `human`) and a `verified` flag. Human-entered events are always verified, and human corrections override automatic ones.
 

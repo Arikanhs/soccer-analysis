@@ -23,7 +23,11 @@ fixtures_app = typer.Typer(
 config_app = typer.Typer(no_args_is_help=True, help="YAML configs (pitch, rules).")
 app.add_typer(contract_app, name="contract")
 app.add_typer(fixtures_app, name="fixtures")
+render_app = typer.Typer(no_args_is_help=True, help="Review videos and debug overlays.")
+cvat_app = typer.Typer(no_args_is_help=True, help="Our local CVAT labeling server (ADR 0005).")
 app.add_typer(config_app, name="config")
+app.add_typer(render_app, name="render")
+app.add_typer(cvat_app, name="cvat")
 
 CheckOption = Annotated[
     bool, typer.Option("--check", help="Only report stale files (exit 1); write nothing.")
@@ -150,6 +154,26 @@ def config_check() -> None:
                     f"{config.periods} x {config.period_length_min:g} min "
                     f"(rates per {config.rate_basis_min:g} min); unknown: {', '.join(unknown) or 'none'}"
                 )
+    from saha_ml.ingest.sampler import GoldenConfig, SamplerConfig
+    from saha_ml.ingest.settings import IngestConfig
+    from saha_ml.labeling.cvat import CvatConfig
+    from saha_ml.quality.settings import QualityConfig
+
+    for name, stage_model in (
+        ("cvat", CvatConfig),
+        ("ingest", IngestConfig),
+        ("quality", QualityConfig),
+        ("sampler", SamplerConfig),
+        ("golden", GoldenConfig),
+    ):
+        path = config_dir() / f"{name}.yaml"
+        try:
+            stage_model.model_validate(load_yaml(path))
+        except (ValidationError, ValueError, OSError) as exc:
+            typer.echo(f"error: {_show(path)}: {exc}", err=True)
+            failed = True
+            continue
+        typer.echo(f"ok  {_show(path)}")
     if failed:
         raise typer.Exit(1)
 
@@ -164,15 +188,128 @@ def _not_yet(command: str, phase: str) -> None:
 
 
 @app.command()
-def ingest(url: Annotated[str, typer.Argument(help="YouTube URL of a match")]) -> None:
-    """Download and normalize a match video (Phase M1)."""
-    _not_yet("ingest", "M1")
+def ingest(
+    url: Annotated[str, typer.Argument(help="YouTube URL of a match")],
+    match_id: Annotated[
+        str, typer.Option("--match-id", help="Folder name for the match, e.g. 2026-12-02")
+    ],
+    force: Annotated[bool, typer.Option("--force", help="Redo even if already ingested.")] = False,
+) -> None:
+    """Download a match video and prepare video.mp4 + proxy.mp4 in data/videos/<match-id>/."""
+    from saha_ml.ingest.pipeline import IngestError, ingest
+    from saha_ml.media import MediaError
+
+    try:
+        ingest(url, match_id, force=force, log=typer.echo)
+    except (IngestError, MediaError, ValueError, RuntimeError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
+@app.command("sample-frames")
+def sample_frames(
+    name: Annotated[str, typer.Option("--name", help="Dataset name, e.g. detect-v1")],
+    count: Annotated[int, typer.Option("--count", help="How many frames to pick")] = 200,
+    match: Annotated[
+        list[str] | None,
+        typer.Option("--match", help="Only these matches (default: every ingested match)"),
+    ] = None,
+    golden: Annotated[
+        bool, typer.Option("--golden", help="Sample the golden matches, for evaluation labels only")
+    ] = False,
+    purpose: Annotated[str, typer.Option("--purpose", help="What the frames are for")] = "",
+) -> None:
+    """Pick varied frames to label; saves them to data/datasets/<date>_<name>/."""
+    from saha_ml.ingest.pipeline import IngestError
+    from saha_ml.ingest.sampler import sample_frames as run
+
+    try:
+        run(name, count=count, matches=match, golden=golden, purpose=purpose, log=typer.echo)
+    except (IngestError, RuntimeError, ValueError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
+@cvat_app.command("setup")
+def cvat_setup() -> None:
+    """Create the labeling projects (with our labels) in CVAT if they don't exist."""
+    from saha_ml.labeling.cvat import setup
+
+    try:
+        for key, project_id in setup(log=typer.echo).items():
+            typer.echo(f"ok  {key}: project id {project_id}")
+    except Exception as exc:  # network and API errors from the SDK
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
+@cvat_app.command("push")
+def cvat_push(
+    dataset: Annotated[Path, typer.Argument(help="Dataset folder from `saha sample-frames`")],
+    project: Annotated[
+        str, typer.Option("--project", help="Project key in cvat.yaml")
+    ] = "detection",
+) -> None:
+    """Upload a dataset's frames to CVAT as one labeling task."""
+    from saha_ml.labeling.cvat import push
+
+    try:
+        push(dataset, project=project, log=typer.echo)
+    except Exception as exc:  # network and API errors from the SDK
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
+STAGES = ("quality",)
+"""Pipeline stages in order. Detection, tracking, pitch, identity and events join in M2-M6."""
 
 
 @app.command("run-match")
-def run_match(match: Annotated[str, typer.Argument(help="Match id")]) -> None:
-    """Run the pipeline on one match, chunked and resumable (Phases M2-M6)."""
-    _not_yet("run-match", "M2")
+def run_match(
+    match: Annotated[str, typer.Argument(help="Match id (its folder in data/videos)")],
+    stage: Annotated[
+        list[str] | None,
+        typer.Option("--stage", help=f"Run only these stages: {', '.join(STAGES)}."),
+    ] = None,
+    force: Annotated[bool, typer.Option("--force", help="Recompute even if up to date.")] = False,
+) -> None:
+    """Run the pipeline stages on an ingested match. Each stage reuses cached inputs."""
+    from saha_ml.ingest.pipeline import IngestError
+
+    chosen = stage or list(STAGES)
+    unknown = [s for s in chosen if s not in STAGES]
+    if unknown:
+        typer.echo(
+            f"error: unknown stage {', '.join(unknown)}; available: {', '.join(STAGES)}", err=True
+        )
+        raise typer.Exit(1)
+    try:
+        for name in STAGES:
+            if name not in chosen:
+                continue
+            if name == "quality":
+                from saha_ml.quality.run import run_quality
+
+                run_quality(match, force=force, log=typer.echo)
+    except (IngestError, RuntimeError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
+@render_app.command("coverage")
+def render_coverage(
+    match: Annotated[str, typer.Argument(help="Match id")],
+) -> None:
+    """Colour-coded review video of the coverage pass (data/matches/<id>/review/coverage.mp4)."""
+    from saha_ml.ingest.pipeline import IngestError
+    from saha_ml.media import MediaError
+    from saha_ml.render.coverage import render_coverage as render
+
+    try:
+        render(match, log=typer.echo)
+    except (IngestError, MediaError, FileNotFoundError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
 
 
 @app.command()

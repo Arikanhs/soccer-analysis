@@ -6,7 +6,7 @@ Stats for an amateur 6v6 (halı saha) soccer team, computed from the match video
 - **Website (Next.js).** It shows the stats in Turkish and English. Every number links to the moments behind it, which play in an embedded YouTube player. No video is hosted anywhere new.
 - **Coverage.** The camera follows the ball and sometimes loses it, so each match reports its coverage, and each stat says what it's based on (for example, "31 of 44 minutes"). Events are never made up for missing footage, and estimates are labeled as estimates.
 
-**Status:** Phase 0 (foundations) is done: the data contract, a synthetic fixture match, the pitch and rules configs, and the tooling. The ML pipeline and the website come next. The full plan is in [docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md).
+**Status:** Phase 0 (foundations) is done: the data contract, a synthetic fixture match, the pitch and rules configs, and the tooling. Phase M1 (data and labeling setup) is done: match ingest from YouTube, a coverage pass with a review video, a frame sampler, a local CVAT for labeling, and a golden match for evaluation. The website (W1) comes next. The full plan is in [docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md).
 
 ## Getting started (macOS)
 

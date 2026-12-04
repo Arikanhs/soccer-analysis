@@ -1,1 +1,2 @@
-"""Find bad footage (ball lost, off pitch, blurry, replays) and score coverage. Every later stage respects these segments. Phase M1."""
+"""Find unusable footage (off pitch, blurry, cuts; ball lost once M2's ball detector exists)
+and score coverage. Every later stage respects these segments."""

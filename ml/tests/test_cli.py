@@ -23,6 +23,6 @@ def test_checks_pass_on_the_committed_files(fixture_dir) -> None:
 
 
 def test_future_commands_say_when_they_arrive() -> None:
-    result = runner.invoke(app, ["ingest", "https://www.youtube.com/watch?v=yTW5cxUMdMc"])
+    result = runner.invoke(app, ["review", "identities"])
     assert result.exit_code == 2
-    assert "Phase M1" in result.output
+    assert "Phase M4" in result.output

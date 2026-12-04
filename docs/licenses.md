@@ -22,14 +22,29 @@ Licenses are taken from the installed package metadata.
 | vitest, eslint, @eslint/js, typescript-eslint, prettier, @types/node (dev) | 5.1, 10.16, 10.0, 8.74, 3.10, 24.19 | MIT | Tests, lint, formatting |
 | postgres:17-alpine (Docker image) | 17 | PostgreSQL License | Local development database |
 
+## Dependencies (Phase M1)
+
+| Package | Version | License | Used for |
+|---|---|---|---|
+| yt-dlp | 2026.11 | Unlicense | Downloading match videos. Installed **without** its `[default]` extra, which pulls in `mutagen` (GPL-2.0) that we don't need |
+| yt-dlp-ejs | 0.8 | Unlicense AND MIT AND ISC | Lets yt-dlp solve YouTube's JavaScript challenges (runs on Node or Deno) |
+| opencv-python-headless | 5.1 | Apache-2.0 (the wheel bundles FFmpeg libraries under LGPL) | Decoding video, image measures, drawing the review video |
+| numpy | 2.5 | BSD-3-Clause (bundled parts: 0BSD, MIT, Zlib) | Frame arrays |
+| pyarrow | 26.0 | Apache-2.0 | Internal Parquet files |
+| FFmpeg (Homebrew, not a Python package) | 8.0.1 | GPL-3.0-or-later as built by Homebrew | Copying, re-encoding and probing video. Run as a separate program, never linked or shipped |
+| cvat-sdk | 2.84.0 (pinned to the server) | MIT | Creating labeling projects and tasks in our CVAT |
+| attrs, platformdirs (via cvat-sdk) | 26.1, 4.14 | MIT | |
+| pillow (via cvat-sdk) | 13.0 | MIT-CMU | |
+| packaging (via cvat-sdk) | 26.4 | Apache-2.0 OR BSD-2-Clause | |
+| tqdm (via cvat-sdk) | 4.70 | MPL-2.0 AND MIT | Used unmodified |
+| CVAT (Docker images, `~/cvat`) | 2.84.0 | MIT | The labeling server. Run in Docker, not linked |
+
 ## Planned, with license implications
 
 | Component | License | Note |
 |---|---|---|
 | Ultralytics YOLO (YOLO26 / YOLO11) | AGPL-3.0 | Acceptable while non-commercial (ADR 0002) |
 | RF-DETR | Apache-2.0 (check each checkpoint) | Permissive fallback detector |
-| yt-dlp | Unlicense | Ingest (M1) |
-| FFmpeg | LGPL-2.1+ or GPL, depending on the build | Run as a separate program, not linked |
 
 ## Pretrained models and datasets
 

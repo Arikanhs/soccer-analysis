@@ -4,9 +4,12 @@ Video analytics for our amateur 6v6 (halı saha) team. An offline ML pipeline (`
 
 ## Current phase
 
-**Phase 0 (Foundations) is done and waiting for the captain's OK**, which is given by merging the `phase-0` pull request.
+**M1 (data and labeling setup) is done** on branch `phase-m1` and waits for the captain's OK in PR #2. The branch is stacked on `phase-0` (PR #1, still open).
 
-Next up are **W1** (web skeleton) and **M1** (data and labeling). They can run in parallel.
+- Four matches are ingested: three for training and `2026-10-21`, the golden match (`ml/configs/golden.yaml`). Never train or tune on the golden match.
+- CVAT holds the 24-frame trial task, fully labeled (219 boxes, about 40 s a frame).
+
+Next up is W1 (web skeleton). M2 then needs the detector license decision (ADR 0002).
 
 Update this section when a phase starts and when it ends.
 
@@ -20,12 +23,16 @@ Update this section when a phase starts and when it ends.
 | `make contract` | Regenerates the JSON Schema and zod/TS from the Pydantic models |
 | `make fixtures` | Rebuilds the fixture match |
 | `make db-up` / `make db-down` / `make db-psql` | Start, stop or open the local Postgres 17 (docker compose) |
+| `make ingest URL=… MATCH=…` | Downloads a match into `data/videos/<id>/` (`video.mp4`, `proxy.mp4`, `video.json`) |
+| `make coverage MATCH=…` | Coverage pass, then the review video at `data/matches/<id>/review/coverage.mp4` |
+| `make sample-frames NAME=… COUNT=…` | Picks varied frames to label into `data/datasets/` |
+| `make cvat-up` / `make cvat-down` | Start or stop CVAT at http://localhost:8080; `saha cvat push <dataset>` uploads frames |
 | `cd ml && uv run saha --help` | Shows the pipeline CLI |
 
 ## Layout
 
 - `ml/saha_ml/schemas/`: the data contract, which is the source of truth.
-- `ml/configs/`: YAML pitch and rules configs.
+- `ml/configs/`: YAML configs: pitch, rules, and one file per stage (`ingest`, `quality`, `sampler`, `golden`).
 - `ml/saha_ml/<stage>/`: one package per pipeline stage. Most stay empty until their phase.
 - `packages/contract/`: generated JSON Schema, zod validators and TS types, plus the fixture match.
 - `docs/`: the brief, [project facts](docs/project-facts.md), [data contract](docs/data-contract.md), [storage](docs/storage.md), [licenses](docs/licenses.md) and [ADRs](docs/adr/).

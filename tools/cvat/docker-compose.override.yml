@@ -1,0 +1,25 @@
+# Copied next to CVAT's docker-compose.yml by `make cvat-install`.
+#
+# 1. Local only. CVAT publishes its ports on every network interface by default. Our frames
+#    show teammates, so bind it to this Mac: http://localhost:8080 works, and other devices
+#    on the network can't reach it.
+# 2. Apple Silicon. cvat/server and cvat/ui are published for amd64 only, so those services
+#    run under Docker's x86 emulation. Every other image has a native arm64 build.
+x-amd64: &amd64
+  platform: linux/amd64
+
+services:
+  traefik:
+    ports: !override
+      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:8090:8090"
+  cvat_server: *amd64
+  cvat_worker_annotation: *amd64
+  cvat_worker_chunks: *amd64
+  cvat_worker_consensus: *amd64
+  cvat_worker_export: *amd64
+  cvat_worker_import: *amd64
+  cvat_worker_quality_reports: *amd64
+  cvat_worker_utils: *amd64
+  cvat_worker_webhooks: *amd64
+  cvat_ui: *amd64

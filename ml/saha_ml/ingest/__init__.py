@@ -1,1 +1,2 @@
-"""Download (yt-dlp) and normalize (ffmpeg) match videos, read metadata, make proxies, sample frames. Phase M1."""
+"""Ingest: download match videos (yt-dlp), make constant-frame-rate copies and proxies
+(ffmpeg), record metadata, and sample frames for labeling."""

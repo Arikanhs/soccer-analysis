@@ -2,9 +2,12 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 ML := cd ml && uv run
+CVAT_DIR ?= $(HOME)/cvat
+CVAT_VERSION := v2.84.0
 
 .PHONY: help setup test lint format contract fixtures config-check db-up db-down db-psql dev \
-	ingest run-match review publish eval
+	ingest coverage sample-frames cvat-install cvat-up cvat-down cvat-admin \
+	run-match review publish eval
 
 help: ## List the targets
 	@grep -hE '^[a-z][a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -50,10 +53,30 @@ db-psql: ## Open psql in the local database
 dev: db-up ## Local dev environment (the web app arrives in Phase W1)
 	@echo "Postgres is up. The Next.js app is created in Phase W1."
 
-ingest: ## Download + normalize a match: make ingest URL=<youtube-url> (Phase M1)
-	$(ML) saha ingest "$(URL)"
+ingest: ## Download + prepare a match: make ingest URL=<youtube-url> MATCH=<id, e.g. 2026-12-02>
+	$(ML) saha ingest "$(URL)" --match-id "$(MATCH)"
 
-run-match: ## Run the pipeline on a match: make run-match MATCH=<id> (Phases M2-M6)
+coverage: ## Coverage pass + colour-coded review video: make coverage MATCH=<id>
+	$(ML) saha run-match "$(MATCH)" --stage quality
+	$(ML) saha render coverage "$(MATCH)"
+
+sample-frames: ## Pick frames to label: make sample-frames NAME=<name> COUNT=200
+	$(ML) saha sample-frames --name "$(NAME)" --count "$(or $(COUNT),200)"
+
+cvat-install: ## Download CVAT (pinned version) to ~/cvat; labeling tool, ADR 0005
+	@test -d "$(CVAT_DIR)" || git clone --depth 1 --branch $(CVAT_VERSION) https://github.com/cvat-ai/cvat "$(CVAT_DIR)"
+	cp tools/cvat/docker-compose.override.yml "$(CVAT_DIR)/"
+
+cvat-up: ## Start CVAT at http://localhost:8080 (this Mac only)
+	cd "$(CVAT_DIR)" && docker compose up -d
+
+cvat-down: ## Stop CVAT (labels stay in its Docker volumes)
+	cd "$(CVAT_DIR)" && docker compose stop
+
+cvat-admin: ## Create the CVAT login once; it is saved in .env
+	tools/cvat/create-admin.sh
+
+run-match: ## Run the pipeline stages on a match: make run-match MATCH=<id>
 	$(ML) saha run-match "$(MATCH)"
 
 review: ## Local review tools: make review WHAT=identities (Phase M4)
