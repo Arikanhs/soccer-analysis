@@ -31,6 +31,7 @@ The facts the build relies on: the brief's Section 3 answers, plus what has been
 | Golden match | `2026-10-21`: never used for training or tuning (`ml/configs/golden.yaml`, `docs/evaluation.md`) | Captain, 2026-12-03 |
 | Labeling speed | Round-1 boxes, trial of 24 frames: 215 boxes (about 9 a frame), 25 minutes of active time. The first frame took 8.5 minutes (learning the tool); after it, a median of 40 s a frame (mean 50 s) | CVAT event log, 2026-12-03 |
 | UI languages | Turkish (default) and English | Brief §2 |
+| Team name | Given by the captain. Kept out of the public repo: the site reads it from `TEAM_NAME` in `.env` (ADR 0006). The fixtures say "Demo FC" | Captain, 2026-12-03 |
 
 ## Pitch dimensions: estimates, not measured
 
@@ -63,5 +64,4 @@ Each is asked before the phase it blocks. Until then, the default applies and no
 | Roster: names, shirt numbers, usual positions. Do numbers ever change? | M4 (identity), W3 (real data) | The fixture uses invented names |
 | Rolling substitutions? | M4 (who is on the pitch) | The fixture assumes rolling subs |
 | Knockout games: extra time? Penalty shootouts? | M6 (periods, stats) | The contract allows up to 5 periods; shootouts aren't modelled |
-| Team name to show on the website | W1 | "Demo FC" in the fixture |
 | Camera model: is it an XbotGo Falcon? | Nothing (nice to know) | |
