@@ -21,12 +21,13 @@ The facts the build relies on: the brief's Section 3 answers, plus what has been
 | Video quality | YouTube's best is H.264 1080p at 30 fps, about 3 Mbps. Its HLS and DASH copies are bit-identical, and ingest copies it without re-encoding | yt-dlp formats and a frame comparison, 2026-12-03 |
 | Original camera files | Not accessible for now, so we ingest from YouTube | Captain, 2026-12-03 |
 | Ingested so far | `2026-12-02` (45:29), `2026-11-26` (43:22; folder named after the upload date, as the title has no date) and `2026-11-11` (51:04). All public and embeddable | `saha ingest`, 2026-12-03 |
-| Venues | `2026-12-02` and `2026-11-26` are on the same pitch (flags, blue-trimmed boards). `2026-11-11` is on a **different pitch** (red-trimmed boards, no flags), and the camera was moved to another spot about 25 minutes in | Footage, 2026-12-03 |
+| Pitches | Same building, two pitches. `2026-12-02` and `2026-11-26` are on the usual one (flags, blue-trimmed boards). `2026-11-11` is on the other (red-trimmed boards, no flags), and its camera was moved to another spot about 25 minutes in. M3 needs a pitch config for each | Footage; captain, 2026-12-03 |
 | Second camera, GPS | None. Distance comes from the ball-following camera only | Brief §3 |
 | Compute | MacBook Pro (Apple Silicon) for development; Google Colab subscription for GPU work | Brief §3 |
 | Website | Shows stats only and embeds YouTube for moments. Hosts no video | Brief §3 |
 | Commercial use | Not yet, so Ultralytics (AGPL-3.0) is acceptable for now (ADR 0002) | Brief §3 |
 | Repository | Public on GitHub, no license yet (all rights reserved) | Captain, 2026-12-03 |
+| Labeling tool | CVAT, self-hosted on the Mac (ADR 0005) | Captain, 2026-12-03 |
 | UI languages | Turkish (default) and English | Brief §2 |
 
 ## Pitch dimensions: estimates, not measured
@@ -56,7 +57,7 @@ Each is asked before the phase it blocks. Until then, the default applies and no
 | Do the original camera files still exist? They are sharper than YouTube's copy | Nothing now (not accessible for now) | Ingest from YouTube |
 | Are all match videos public or unlisted (embeddable)? | W2 (YouTube moments) | `saha ingest` checks each one; the three so far are public and embeddable |
 | Kickoff time of each half in each video. The videos run 43–51 minutes and include halftime, so kickoffs can't be inferred from the length. The burned-in clock can help | M2 onward (match time to YouTube time); not needed for M1 | The fixture uses made-up offsets |
-| `2026-11-11`: where was it played, and how often do we play on that pitch? Do we play anywhere else? | M3 (one pitch config and keypoint set per pitch) | Only the usual pitch has a config |
+| How often do we play on the second pitch? Its measurements are needed too | M3 (its pitch config), M6 (distances) | Only the usual pitch has a config |
 | Which match(es) form the golden evaluation set? | M1 (plan) / M2 (first labels) | None chosen; see `docs/evaluation.md` |
 | Roster: names, shirt numbers, usual positions. Do numbers ever change? | M4 (identity), W3 (real data) | The fixture uses invented names |
 | Rolling substitutions? | M4 (who is on the pitch) | The fixture assumes rolling subs |

@@ -32,6 +32,12 @@ Licenses are taken from the installed package metadata.
 | numpy | 2.5 | BSD-3-Clause (bundled parts: 0BSD, MIT, Zlib) | Frame arrays |
 | pyarrow | 26.0 | Apache-2.0 | Internal Parquet files |
 | FFmpeg (Homebrew, not a Python package) | 8.0.1 | GPL-3.0-or-later as built by Homebrew | Copying, re-encoding and probing video. Run as a separate program, never linked or shipped |
+| cvat-sdk | 2.84.0 (pinned to the server) | MIT | Creating labeling projects and tasks in our CVAT |
+| attrs, platformdirs (via cvat-sdk) | 26.1, 4.14 | MIT | |
+| pillow (via cvat-sdk) | 13.0 | MIT-CMU | |
+| packaging (via cvat-sdk) | 26.4 | Apache-2.0 OR BSD-2-Clause | |
+| tqdm (via cvat-sdk) | 4.70 | MPL-2.0 AND MIT | Used unmodified |
+| CVAT (Docker images, `~/cvat`) | 2.84.0 | MIT | The labeling server. Run in Docker, not linked |
 
 ## Planned, with license implications
 
@@ -39,7 +45,6 @@ Licenses are taken from the installed package metadata.
 |---|---|---|
 | Ultralytics YOLO (YOLO26 / YOLO11) | AGPL-3.0 | Acceptable while non-commercial (ADR 0002) |
 | RF-DETR | Apache-2.0 (check each checkpoint) | Permissive fallback detector |
-| CVAT (if chosen in M1, ADR 0005) | MIT | Run in Docker on the Mac, not linked |
 
 ## Pretrained models and datasets
 

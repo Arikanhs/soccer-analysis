@@ -24,8 +24,10 @@ config_app = typer.Typer(no_args_is_help=True, help="YAML configs (pitch, rules)
 app.add_typer(contract_app, name="contract")
 app.add_typer(fixtures_app, name="fixtures")
 render_app = typer.Typer(no_args_is_help=True, help="Review videos and debug overlays.")
+cvat_app = typer.Typer(no_args_is_help=True, help="Our local CVAT labeling server (ADR 0005).")
 app.add_typer(config_app, name="config")
 app.add_typer(render_app, name="render")
+app.add_typer(cvat_app, name="cvat")
 
 CheckOption = Annotated[
     bool, typer.Option("--check", help="Only report stale files (exit 1); write nothing.")
@@ -154,9 +156,11 @@ def config_check() -> None:
                 )
     from saha_ml.ingest.sampler import GoldenConfig, SamplerConfig
     from saha_ml.ingest.settings import IngestConfig
+    from saha_ml.labeling.cvat import CvatConfig
     from saha_ml.quality.settings import QualityConfig
 
     for name, stage_model in (
+        ("cvat", CvatConfig),
         ("ingest", IngestConfig),
         ("quality", QualityConfig),
         ("sampler", SamplerConfig),
@@ -222,6 +226,36 @@ def sample_frames(
     try:
         run(name, count=count, matches=match, golden=golden, purpose=purpose, log=typer.echo)
     except (IngestError, RuntimeError, ValueError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
+@cvat_app.command("setup")
+def cvat_setup() -> None:
+    """Create the labeling projects (with our labels) in CVAT if they don't exist."""
+    from saha_ml.labeling.cvat import setup
+
+    try:
+        for key, project_id in setup(log=typer.echo).items():
+            typer.echo(f"ok  {key}: project id {project_id}")
+    except Exception as exc:  # network and API errors from the SDK
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
+@cvat_app.command("push")
+def cvat_push(
+    dataset: Annotated[Path, typer.Argument(help="Dataset folder from `saha sample-frames`")],
+    project: Annotated[
+        str, typer.Option("--project", help="Project key in cvat.yaml")
+    ] = "detection",
+) -> None:
+    """Upload a dataset's frames to CVAT as one labeling task."""
+    from saha_ml.labeling.cvat import push
+
+    try:
+        push(dataset, project=project, log=typer.echo)
+    except Exception as exc:  # network and API errors from the SDK
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from exc
 

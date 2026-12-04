@@ -4,6 +4,22 @@ How to label frames from our matches. Read it once before your first session, th
 
 Frames come from `saha sample-frames` (see [Where the frames come from](#where-the-frames-come-from)). They show teammates and opponents, so **datasets stay on the Mac and in our private Drive folder.** Never upload them to a public service or share them outside the team.
 
+## Starting CVAT
+
+We label in CVAT on the Mac ([ADR 0005](adr/0005-annotation-tool.md)). Docker Desktop must be running.
+
+```bash
+make cvat-install   # once: downloads CVAT (pinned version) to ~/cvat
+make cvat-up        # start it, then open http://localhost:8080
+make cvat-admin     # once: creates the login and saves it in .env (CVAT_USER, CVAT_PASSWORD)
+cd ml && uv run saha cvat push ../data/datasets/<dataset>   # a frame set becomes a task
+make cvat-down      # stop when you're done; the labels are kept
+```
+
+In CVAT, open the task and then its job. Draw a box, pick its label, and tick **Occluded** where these rules say so. Save often. Press F1 for the keyboard shortcuts.
+
+CVAT only runs on this Mac (`127.0.0.1`), so nobody else on the network can open it.
+
 ## What our footage looks like
 
 - One camera at the near-side boards, level with the halfway line, panning left and right. It's wide-angle and shows most of the pitch most of the time.

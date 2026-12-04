@@ -1,0 +1,20 @@
+# Our local CVAT (ADR 0005; `make cvat-up`). The login comes from CVAT_USER / CVAT_PASSWORD in
+# the environment or the repo's .env (gitignored), never from this file.
+host: http://localhost:8080
+# JPEG quality of the frames CVAT shows while labeling. The ball is small: keep it high.
+image_quality: 95
+
+projects:
+  detection:
+    name: "Detection (M2)"
+    # Labels follow docs/labeling.md, round 1. Change both together.
+    labels:
+      - { name: player, type: rectangle, color: "#ffd400" }
+      - { name: goalkeeper, type: rectangle, color: "#ff7a00" }
+      - { name: referee, type: rectangle, color: "#c000ff" }
+      - name: ball
+        type: rectangle
+        color: "#00e5ff"
+        attributes:
+          - { name: in_play, input_type: checkbox, default_value: "true", values: ["true"] }
+      - { name: unusable, type: tag, color: "#ff0000" }

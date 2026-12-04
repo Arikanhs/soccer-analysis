@@ -7,7 +7,8 @@ Video analytics for our amateur 6v6 (halı saha) team. An offline ML pipeline (`
 **M1 (data and labeling setup) is in progress** on branch `phase-m1`, which is stacked on `phase-0` (PR #1, still open).
 
 - Done so far: ingest, the coverage pass with its review video, the frame sampler, the Colab template, `docs/labeling.md` and `docs/evaluation.md`. Three matches are ingested.
-- Still to do: the captain reviews a coverage video; set up the labeling tool (CVAT, pending the captain's OK); choose the golden match.
+- Also done: CVAT is running with the 24-frame trial task.
+- Still to do: the captain reviews a coverage video, tries the trial frames in CVAT, and chooses the golden match.
 
 Next up is W1 (web skeleton).
 
@@ -26,6 +27,7 @@ Update this section when a phase starts and when it ends.
 | `make ingest URL=… MATCH=…` | Downloads a match into `data/videos/<id>/` (`video.mp4`, `proxy.mp4`, `video.json`) |
 | `make coverage MATCH=…` | Coverage pass, then the review video at `data/matches/<id>/review/coverage.mp4` |
 | `make sample-frames NAME=… COUNT=…` | Picks varied frames to label into `data/datasets/` |
+| `make cvat-up` / `make cvat-down` | Start or stop CVAT at http://localhost:8080; `saha cvat push <dataset>` uploads frames |
 | `cd ml && uv run saha --help` | Shows the pipeline CLI |
 
 ## Layout

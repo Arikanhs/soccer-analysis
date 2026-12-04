@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Offline ML pipeline for our 6v6 halı saha match analytics"
 requires-python = ">=3.12"
 dependencies = [
+    "cvat-sdk==2.84.0",             # talks to our local CVAT (pinned to the server version)
     "numpy>=2.1",                   # frame arrays for the quality pass and sampler
     "opencv-python-headless>=4.10", # video decoding and image measures (no GUI libs)
     "pyarrow>=20",                  # internal Parquet files (quality.parquet, later tracks)
