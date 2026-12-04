@@ -57,3 +57,10 @@ coverage/
 
 # Claude Code personal settings
 .claude/settings.local.json
+
+# Web (Next.js, Playwright)
+.next/
+next-env.d.ts
+*.tsbuildinfo
+test-results/
+playwright-report/

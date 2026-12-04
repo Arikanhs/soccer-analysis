@@ -1,0 +1,153 @@
+{
+  "meta": {
+    "title": "{team} · Match stats",
+    "description": "Stats from our small-sided matches, extracted from video"
+  },
+  "nav": {
+    "home": "Home",
+    "matches": "Matches",
+    "players": "Players",
+    "admin": "Admin",
+    "language": "Language",
+    "logout": "Log out",
+    "role": { "admin": "Admin", "player": "Player" },
+    "menu": "Menu"
+  },
+  "demo": {
+    "badge": "Demo",
+    "banner": "Showing demo (synthetic) data. The players and events are made up. They are hidden as soon as the first real match is published."
+  },
+  "common": {
+    "none": "—",
+    "minutes": "{value} min",
+    "percent": "{value}%",
+    "comingIn": "Coming in {phase}",
+    "back": "Back",
+    "vs": "–"
+  },
+  "result": {
+    "short": { "win": "W", "draw": "D", "loss": "L" },
+    "long": { "win": "Win", "draw": "Draw", "loss": "Loss" }
+  },
+  "home": {
+    "record": "Season",
+    "played": "{count, plural, one {# match} other {# matches}}",
+    "goals": "Goals: {for} scored, {against} conceded",
+    "latest": "Latest match",
+    "noMatches": "No matches published yet.",
+    "allMatches": "All matches",
+    "allPlayers": "All players"
+  },
+  "matches": {
+    "title": "Matches",
+    "empty": "No matches published yet.",
+    "date": "Date",
+    "opponent": "Opponent",
+    "score": "Score",
+    "competition": "Competition",
+    "coverage": "Footage coverage"
+  },
+  "match": {
+    "heading": "{team} – {opponent}",
+    "scoreVerified": "Score confirmed on the match sheet",
+    "scoreUnverified": "Score not confirmed yet",
+    "coverage": "Footage coverage: {value}%",
+    "coverageHelp": "The part of the match the camera captured clearly. Automatic stats come only from that part.",
+    "watch": "Watch on YouTube",
+    "period": "Half {period}",
+    "teamStats": "Team stats",
+    "us": "Us",
+    "opponent": "Opponent",
+    "possession": "Possession",
+    "passAccuracy": "Pass accuracy",
+    "lineup": "Lineup",
+    "opponentPlayer": "Opponent #{number}",
+    "opponentUnknown": "Opponent (number unreadable)",
+    "playerStats": "Player stats",
+    "player": "Player",
+    "events": "Events",
+    "eventCount": "{count, plural, one {# event} other {# events}}",
+    "visualsSoon": "Event timeline, video moments and pitch maps",
+    "notFound": "This match was not found."
+  },
+  "players": {
+    "title": "Players",
+    "empty": "The roster hasn't been uploaded yet.",
+    "number": "No.",
+    "name": "Name",
+    "positions": "Position",
+    "matchesPlayed": "Matches",
+    "goals": "Goals",
+    "inactive": "Inactive"
+  },
+  "player": {
+    "totals": "Totals",
+    "matchesPlayed": "{count, plural, one {# match} other {# matches}}",
+    "observed": "Observed time: {value} min",
+    "observedHelp": "Time on the pitch while the footage was good.",
+    "byMatch": "Match by match",
+    "noMatches": "No matches for this player yet.",
+    "visualsSoon": "Priority stats card, radar, touch map and pass map",
+    "notFound": "This player was not found."
+  },
+  "stats": {
+    "touches": "Touches",
+    "passes": "Passes",
+    "passes_completed": "Passes completed",
+    "shots": "Shots",
+    "shots_on_target": "Shots on target",
+    "goals": "Goals",
+    "dribbles": "Dribbles attempted",
+    "dribbles_won": "Dribbles won",
+    "tackles": "Tackles attempted",
+    "tackles_won": "Tackles won",
+    "dribbled_past": "Dribbled past",
+    "saves": "Saves",
+    "passesShort": "Passes (completed/total)",
+    "dribblesShort": "Dribbles (won/attempted)",
+    "tacklesShort": "Tackles (won/attempted)",
+    "minutes": "Min"
+  },
+  "positions": {
+    "goalkeeper": "Goalkeeper",
+    "defender": "Defender",
+    "midfielder": "Midfielder",
+    "forward": "Forward"
+  },
+  "role": { "outfield": "Outfield", "goalkeeper": "Goalkeeper" },
+  "eventType": {
+    "touch": "Touch",
+    "pass": "Pass",
+    "carry": "Carry",
+    "shot": "Shot",
+    "own_goal": "Own goal",
+    "save": "Save",
+    "duel": "Duel",
+    "interception": "Interception",
+    "recovery": "Recovery",
+    "block": "Block",
+    "clearance": "Clearance",
+    "foul": "Foul",
+    "card": "Card"
+  },
+  "login": {
+    "title": "Log in",
+    "intro": "This site is for team members only.",
+    "asPlayer": "Log in as a player",
+    "asAdmin": "Log in as an admin",
+    "stubNote": "Temporary login: real accounts come later. For now, picking a role is enough.",
+    "disabled": "Login isn't open yet."
+  },
+  "admin": {
+    "title": "Admin",
+    "published": "Published matches",
+    "version": "Version",
+    "importedAt": "Imported",
+    "soon": "Match sheet, event review and roster management",
+    "api": "API reference (OpenAPI)"
+  },
+  "notFound": {
+    "title": "Page not found",
+    "home": "Back to the home page"
+  }
+}

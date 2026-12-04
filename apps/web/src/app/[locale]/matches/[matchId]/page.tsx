@@ -1,0 +1,360 @@
+import type { CountStats, PlayerStats, TeamStats } from "@saha/contract";
+import { getFormatter, getTranslations } from "next-intl/server";
+import { notFound } from "next/navigation";
+import type { ReactNode } from "react";
+
+import {
+  ComingSoon,
+  DemoBadge,
+  MatchDate,
+  Num,
+  Percent,
+  Ratio,
+  ResultBadge,
+  Section,
+} from "@/components/display";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { getDb } from "@/db/client";
+import { Link } from "@/i18n/navigation";
+import type { LineupEntry } from "@/lib/api-schemas";
+import { getMatch, getMatchStats, getTeam } from "@/lib/queries";
+import { siteTeamName } from "@/lib/site";
+
+type Props = { params: Promise<{ locale: string; matchId: string }> };
+
+export default async function MatchPage({ params }: Props) {
+  const { matchId } = await params;
+  const db = getDb();
+  const [data, stats, team] = await Promise.all([
+    getMatch(db, matchId),
+    getMatchStats(db, matchId),
+    getTeam(db, siteTeamName()),
+  ]);
+  if (!data || !stats) notFound();
+  const t = await getTranslations("match");
+  const tStats = await getTranslations("stats");
+  const tEvent = await getTranslations("eventType");
+  const format = await getFormatter();
+  const { match, lineup } = data;
+  const us = stats.teams.find((s) => s.team === "us");
+  const them = stats.teams.find((s) => s.team === "opponent");
+  const ours = lineup.filter((p) => p.team === "us");
+  const theirs = lineup.filter((p) => p.team === "opponent");
+  const names = new Map(lineup.map((p) => [p.ref, p]));
+
+  return (
+    <div className="space-y-8">
+      <Card>
+        <CardContent className="space-y-4">
+          <p className="text-sm text-muted-foreground">
+            <MatchDate date={match.date} />
+            {match.competition && <> · {match.competition}</>}
+          </p>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <h1 className="font-heading text-xl font-semibold tracking-tight sm:text-2xl">
+              {t("heading", { team: team.name, opponent: match.opponent.name })}
+            </h1>
+            <p className="font-heading text-3xl font-bold tabular-nums">
+              {match.score.us}–{match.score.opponent}
+            </p>
+            <ResultBadge result={data.result} long />
+            {match.synthetic && <DemoBadge />}
+          </div>
+          <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-muted-foreground">
+            <span>{match.score.verified ? t("scoreVerified") : t("scoreUnverified")}</span>
+            <span title={t("coverageHelp")}>
+              {t("coverage", {
+                value: format.number(match.coverage.coverage_pct, { maximumFractionDigits: 1 }),
+              })}
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {match.periods.map((p) => (
+              <a
+                key={p.period}
+                href={`https://www.youtube.com/watch?v=${p.youtube_id}&t=${Math.floor(p.youtube_offset_s)}s`}
+                target="_blank"
+                rel="noreferrer"
+                className="rounded-lg border px-3 py-1.5 text-sm font-medium hover:bg-secondary"
+              >
+                ▶ {t("watch")} · {t("period", { period: p.period })}
+              </a>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+
+      {us && them && (
+        <Section title={t("teamStats")}>
+          <TeamStatsTable us={us} them={them} labels={{ us: t("us"), them: t("opponent") }} />
+        </Section>
+      )}
+
+      <Section title={t("lineup")}>
+        <div className="grid items-start gap-4 sm:grid-cols-[2fr_1fr]">
+          <ul className="divide-y rounded-xl border">
+            {ours.map((p) => (
+              <li key={p.ref} className="flex items-center gap-3 px-3 py-2">
+                <span className="w-7 text-right font-mono text-sm text-muted-foreground tabular-nums">
+                  {p.shirt_number ?? "–"}
+                </span>
+                {p.player_id ? (
+                  <Link
+                    href={`/players/${p.player_id}`}
+                    className="flex-1 font-medium hover:underline"
+                  >
+                    {p.display_name ?? p.player_id}
+                  </Link>
+                ) : (
+                  <span className="flex-1">{p.ref}</span>
+                )}
+                {p.role === "goalkeeper" && <Badge variant="secondary">GK</Badge>}
+                <span className="text-sm text-muted-foreground tabular-nums">
+                  {p.observed_min !== null && <Num value={p.observed_min} digits={0} />}
+                  {p.observed_min !== null && " ′"}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <div className="rounded-xl border p-3">
+            <p className="mb-2 text-sm font-medium">{match.opponent.name}</p>
+            <ul className="flex flex-wrap gap-1.5">
+              {theirs.map((p) => (
+                <li key={p.ref}>
+                  <Badge variant="outline">
+                    {p.shirt_number !== null ? `#${p.shirt_number}` : "?"}
+                    {p.role === "goalkeeper" && " GK"}
+                  </Badge>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      </Section>
+
+      <Section title={t("playerStats")}>
+        <PlayerStatsTable
+          rows={stats.players.filter((p) => p.team === "us")}
+          names={names}
+          labels={{
+            player: t("player"),
+            minutes: tStats("minutes"),
+            goals: tStats("goals"),
+            shots: tStats("shots"),
+            passes: tStats("passesShort"),
+            dribbles: tStats("dribblesShort"),
+            tackles: tStats("tacklesShort"),
+            dribbledPast: tStats("dribbled_past"),
+            touches: tStats("touches"),
+          }}
+        />
+      </Section>
+
+      <Section title={t("events")}>
+        <div className="overflow-x-auto rounded-xl border">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead />
+                <TableHead className="text-right">{t("us")}</TableHead>
+                <TableHead className="text-right">{t("opponent")}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {data.event_counts.map((c) => (
+                <TableRow key={c.type}>
+                  <TableCell>{tEvent(c.type)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{c.us}</TableCell>
+                  <TableCell className="text-right tabular-nums">{c.opponent}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      </Section>
+
+      <ComingSoon what={t("visualsSoon")} phase="W2" />
+    </div>
+  );
+}
+
+async function TeamStatsTable({
+  us,
+  them,
+  labels,
+}: {
+  us: TeamStats;
+  them: TeamStats;
+  labels: { us: string; them: string };
+}) {
+  const t = await getTranslations("stats");
+  const tm = await getTranslations("match");
+  const accuracy = (c: CountStats) =>
+    c.passes && c.passes_completed !== null ? (100 * c.passes_completed) / c.passes : null;
+  const rows: [string, ReactNode, ReactNode][] = [
+    [t("goals"), us.goals, them.goals],
+    [
+      tm("possession"),
+      <Percent key="u" value={us.possession_pct} />,
+      <Percent key="o" value={them.possession_pct} />,
+    ],
+    [
+      t("passesShort"),
+      <Ratio key="u" made={us.counts.passes_completed} total={us.counts.passes} />,
+      <Ratio key="o" made={them.counts.passes_completed} total={them.counts.passes} />,
+    ],
+    [
+      tm("passAccuracy"),
+      <Percent key="u" value={round1(accuracy(us.counts))} />,
+      <Percent key="o" value={round1(accuracy(them.counts))} />,
+    ],
+    [
+      `${t("shots")} (${t("shots_on_target").toLocaleLowerCase()})`,
+      <ShotCell key="u" c={us.counts} />,
+      <ShotCell key="o" c={them.counts} />,
+    ],
+    [
+      t("dribblesShort"),
+      <Ratio key="u" made={us.counts.dribbles_won} total={us.counts.dribbles} />,
+      <Ratio key="o" made={them.counts.dribbles_won} total={them.counts.dribbles} />,
+    ],
+    [
+      t("tacklesShort"),
+      <Ratio key="u" made={us.counts.tackles_won} total={us.counts.tackles} />,
+      <Ratio key="o" made={them.counts.tackles_won} total={them.counts.tackles} />,
+    ],
+    [
+      t("saves"),
+      <Num key="u" value={us.counts.saves} />,
+      <Num key="o" value={them.counts.saves} />,
+    ],
+  ];
+  return (
+    <div className="overflow-x-auto rounded-xl border">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead />
+            <TableHead className="text-right">{labels.us}</TableHead>
+            <TableHead className="text-right">{labels.them}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map(([label, a, b]) => (
+            <TableRow key={label}>
+              <TableCell>{label}</TableCell>
+              <TableCell className="text-right tabular-nums">{a}</TableCell>
+              <TableCell className="text-right tabular-nums">{b}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+  );
+}
+
+function round1(v: number | null): number | null {
+  return v === null ? null : Math.round(v * 10) / 10;
+}
+
+function ShotCell({ c }: { c: CountStats }) {
+  if (c.shots === null) return <Num value={null} />;
+  return (
+    <span className="tabular-nums">
+      {c.shots} ({c.shots_on_target ?? "—"})
+    </span>
+  );
+}
+
+function PlayerStatsTable({
+  rows,
+  names,
+  labels,
+}: {
+  rows: PlayerStats[];
+  names: Map<string, LineupEntry>;
+  labels: Record<
+    | "player"
+    | "minutes"
+    | "goals"
+    | "shots"
+    | "passes"
+    | "dribbles"
+    | "tackles"
+    | "dribbledPast"
+    | "touches",
+    string
+  >;
+}) {
+  return (
+    <div className="overflow-x-auto rounded-xl border">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead className="sticky left-0 bg-background">{labels.player}</TableHead>
+            <TableHead className="text-right">{labels.minutes}</TableHead>
+            <TableHead className="text-right">{labels.goals}</TableHead>
+            <TableHead className="text-right">{labels.shots}</TableHead>
+            <TableHead className="text-right">{labels.passes}</TableHead>
+            <TableHead className="text-right">{labels.dribbles}</TableHead>
+            <TableHead className="text-right">{labels.tackles}</TableHead>
+            <TableHead className="text-right">{labels.dribbledPast}</TableHead>
+            <TableHead className="text-right">{labels.touches}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map((p) => {
+            const who = names.get(p.ref);
+            const c = p.counts;
+            return (
+              <TableRow key={p.ref}>
+                <TableCell className="sticky left-0 bg-background font-medium">
+                  {p.player_id ? (
+                    <Link href={`/players/${p.player_id}`} className="hover:underline">
+                      {who?.display_name ?? p.player_id}
+                    </Link>
+                  ) : (
+                    p.ref
+                  )}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  <Num value={p.observed_min} />
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  <Num value={c.goals} />
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  <Num value={c.shots} />
+                </TableCell>
+                <TableCell className="text-right">
+                  <Ratio made={c.passes_completed} total={c.passes} />
+                </TableCell>
+                <TableCell className="text-right">
+                  <Ratio made={c.dribbles_won} total={c.dribbles} />
+                </TableCell>
+                <TableCell className="text-right">
+                  <Ratio made={c.tackles_won} total={c.tackles} />
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  <Num value={c.dribbled_past} />
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  <Num value={c.touches} />
+                </TableCell>
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
+    </div>
+  );
+}

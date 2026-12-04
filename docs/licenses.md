@@ -39,6 +39,35 @@ Licenses are taken from the installed package metadata.
 | tqdm (via cvat-sdk) | 4.70 | MPL-2.0 AND MIT | Used unmodified |
 | CVAT (Docker images, `~/cvat`) | 2.84.0 | MIT | The labeling server. Run in Docker, not linked |
 
+## Dependencies (Phase W1)
+
+The website in `apps/web`, except for the two ESLint plugins, which are root devDependencies.
+
+| Package | Version | License | Used for |
+|---|---|---|---|
+| next | 16.5 | MIT | The web framework: pages and the REST API |
+| react, react-dom | 19.3 | MIT | UI |
+| next-intl | 4.16 | MIT | Turkish and English text, number and date formats |
+| drizzle-orm | 0.45 | Apache-2.0 | Database queries and schema |
+| drizzle-kit (dev) | 0.31 | MIT | Generating SQL migrations from the schema |
+| postgres (postgres.js) | 4.2 | Unlicense | Postgres driver |
+| @electric-sql/pglite (dev) | 0.6 | Apache-2.0 | In-memory Postgres for the tests |
+| tailwindcss, @tailwindcss/postcss | 4.3 | MIT | Styling |
+| shadcn (dev) | 4.24 | MIT | Copies UI components (button, card, table, badge) into `src/components/ui` |
+| cn | 0.5 | MIT | Merging Tailwind class names (by the shadcn author) |
+| class-variance-authority | 0.7 | Apache-2.0 | Component style variants |
+| radix-ui | 1.8 | MIT | Accessible UI primitives under the shadcn components |
+| lucide-react | 1.87 | ISC | Icons |
+| tw-animate-css | 1.4 | MIT | Animations used by the shadcn components |
+| sharp (optional dependency of next) | 0.35 | Apache-2.0 | Next.js image optimization |
+| @img/sharp-libvips-* (via sharp) | 1.3 | LGPL-3.0-or-later | Image library inside sharp. Prebuilt, dynamically linked and unmodified; runs only on the server |
+| Geist font (via `next/font/google`) | — | OFL-1.1 | Site font. Downloaded at build time and served from our own site, so visitors make no requests to Google |
+| @playwright/test (dev) | 1.65 | Apache-2.0 | Browser tests at desktop and phone width |
+| Chromium for Playwright (downloaded to `~/Library/Caches/ms-playwright`) | 1255 | BSD-3-Clause and others (Chromium) | Browser the tests run in. Not part of the site |
+| tsx (dev) | 4.23 | MIT | Running the migrate and seed scripts |
+| @types/react, @types/react-dom (dev) | 19.3 | MIT | Types |
+| @next/eslint-plugin-next, eslint-plugin-react-hooks (dev) | 16.5, 7.1 | MIT | Lint rules for Next.js and React |
+
 ## Planned, with license implications
 
 | Component | License | Note |

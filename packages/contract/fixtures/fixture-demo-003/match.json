@@ -1,0 +1,105 @@
+{
+  "schema_version": "0.1.0",
+  "match_id": "fixture-demo-003",
+  "synthetic": true,
+  "date": "2026-11-05",
+  "competition": "Demo Turnuvası, Grup (sentetik veri)",
+  "venue_id": "home_arena",
+  "opponent": {
+    "name": "Deneme Gücü"
+  },
+  "score": {
+    "us": 2,
+    "opponent": 2,
+    "verified": true
+  },
+  "periods": [
+    {
+      "period": 1,
+      "duration_s": 1320.0,
+      "our_direction": "+x",
+      "youtube_id": "yTW5cxUMdMc",
+      "youtube_offset_s": 15.0
+    },
+    {
+      "period": 2,
+      "duration_s": 1320.0,
+      "our_direction": "-x",
+      "youtube_id": "yTW5cxUMdMc",
+      "youtube_offset_s": 1380.0
+    }
+  ],
+  "source_video": {
+    "origin": "youtube",
+    "fps": 30.0,
+    "width": 1920,
+    "height": 1080
+  },
+  "pitch": {
+    "config_id": "home_arena_v1",
+    "measured": false,
+    "length_m": 50.0,
+    "width_m": 29.0,
+    "goal_width_m": 4.45,
+    "goal_height_m": 2.3,
+    "center_circle_radius_m": 5.5,
+    "corner_radius_m": 0.0,
+    "penalty_area": {
+      "depth_m": 6.0,
+      "width_m": 12.0
+    },
+    "full_width_line_offset_m": 12.5,
+    "boundary_inset_m": 0.5
+  },
+  "participants": [
+    {"ref": "us:pl01", "team": "us", "player_id": "pl01", "shirt_number": 1, "role": "goalkeeper"},
+    {"ref": "us:pl03", "team": "us", "player_id": "pl03", "shirt_number": 4, "role": "outfield"},
+    {"ref": "us:pl04", "team": "us", "player_id": "pl04", "shirt_number": 5, "role": "outfield"},
+    {"ref": "us:pl05", "team": "us", "player_id": "pl05", "shirt_number": 8, "role": "outfield"},
+    {"ref": "us:pl06", "team": "us", "player_id": "pl06", "shirt_number": 10, "role": "outfield"},
+    {"ref": "us:pl07", "team": "us", "player_id": "pl07", "shirt_number": 9, "role": "outfield"},
+    {"ref": "us:pl08", "team": "us", "player_id": "pl08", "shirt_number": 7, "role": "outfield"},
+    {"ref": "us:pl09", "team": "us", "player_id": "pl09", "shirt_number": 3, "role": "outfield"},
+    {"ref": "us:pl10", "team": "us", "player_id": "pl10", "shirt_number": 11, "role": "outfield"},
+    {"ref": "opp:1", "team": "opponent", "player_id": null, "shirt_number": 1, "role": "goalkeeper"},
+    {"ref": "opp:10", "team": "opponent", "player_id": null, "shirt_number": 10, "role": "outfield"},
+    {"ref": "opp:4", "team": "opponent", "player_id": null, "shirt_number": 4, "role": "outfield"},
+    {"ref": "opp:5", "team": "opponent", "player_id": null, "shirt_number": 5, "role": "outfield"},
+    {"ref": "opp:8", "team": "opponent", "player_id": null, "shirt_number": 8, "role": "outfield"},
+    {"ref": "opp:9", "team": "opponent", "player_id": null, "shirt_number": 9, "role": "outfield"},
+    {"ref": "opp:u1", "team": "opponent", "player_id": null, "shirt_number": null, "role": "outfield"}
+  ],
+  "coverage": {
+    "coverage_pct": 88.1,
+    "segments": [
+      {"period": 1, "t_start": 0.0, "t_end": 74.5, "status": "good", "confidence": 0.9},
+      {"period": 1, "t_start": 74.5, "t_end": 85.9, "status": "ball_lost", "confidence": 0.69},
+      {"period": 1, "t_start": 85.9, "t_end": 643.8, "status": "good", "confidence": 0.93},
+      {"period": 1, "t_start": 643.8, "t_end": 662.5, "status": "ball_lost", "confidence": 0.86},
+      {"period": 1, "t_start": 662.5, "t_end": 752.8, "status": "good", "confidence": 0.96},
+      {"period": 1, "t_start": 752.8, "t_end": 799.2, "status": "blurry", "confidence": 0.8},
+      {"period": 1, "t_start": 799.2, "t_end": 851.5, "status": "good", "confidence": 0.92},
+      {"period": 1, "t_start": 851.5, "t_end": 878.7, "status": "replay_or_cut", "confidence": 0.74},
+      {"period": 1, "t_start": 878.7, "t_end": 906.6, "status": "good", "confidence": 0.92},
+      {"period": 1, "t_start": 906.6, "t_end": 931.3, "status": "ball_lost", "confidence": 0.88},
+      {"period": 1, "t_start": 931.3, "t_end": 1032.1, "status": "good", "confidence": 0.97},
+      {"period": 1, "t_start": 1032.1, "t_end": 1069.7, "status": "off_pitch", "confidence": 0.86},
+      {"period": 1, "t_start": 1069.7, "t_end": 1320.0, "status": "good", "confidence": 0.95},
+      {"period": 2, "t_start": 0.0, "t_end": 73.9, "status": "good", "confidence": 0.91},
+      {"period": 2, "t_start": 73.9, "t_end": 120.5, "status": "ball_lost", "confidence": 0.76},
+      {"period": 2, "t_start": 120.5, "t_end": 569.9, "status": "good", "confidence": 0.98},
+      {"period": 2, "t_start": 569.9, "t_end": 612.9, "status": "off_pitch", "confidence": 0.94},
+      {"period": 2, "t_start": 612.9, "t_end": 684.3, "status": "good", "confidence": 0.98},
+      {"period": 2, "t_start": 684.3, "t_end": 715.9, "status": "blurry", "confidence": 0.65},
+      {"period": 2, "t_start": 715.9, "t_end": 785.5, "status": "good", "confidence": 0.99},
+      {"period": 2, "t_start": 785.5, "t_end": 813.0, "status": "blurry", "confidence": 0.83},
+      {"period": 2, "t_start": 813.0, "t_end": 1320.0, "status": "good", "confidence": 0.94}
+    ]
+  },
+  "pipeline": {
+    "name": "saha-fixtures",
+    "version": "0.1.0",
+    "git_commit": null,
+    "processed_at": "2026-12-03T00:00:00Z"
+  }
+}

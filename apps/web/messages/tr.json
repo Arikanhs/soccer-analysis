@@ -1,0 +1,153 @@
+{
+  "meta": {
+    "title": "{team} · Maç istatistikleri",
+    "description": "Halı saha maçlarımızın videodan çıkarılan istatistikleri"
+  },
+  "nav": {
+    "home": "Ana sayfa",
+    "matches": "Maçlar",
+    "players": "Oyuncular",
+    "admin": "Yönetim",
+    "language": "Dil",
+    "logout": "Çıkış",
+    "role": { "admin": "Yönetici", "player": "Oyuncu" },
+    "menu": "Menü"
+  },
+  "demo": {
+    "badge": "Örnek",
+    "banner": "Örnek (sentetik) veriler gösteriliyor. Oyuncular ve olaylar uydurmadır. İlk gerçek maç yayınlandığında bu veriler gizlenir."
+  },
+  "common": {
+    "none": "—",
+    "minutes": "{value} dk",
+    "percent": "%{value}",
+    "comingIn": "{phase} aşamasında geliyor",
+    "back": "Geri",
+    "vs": "–"
+  },
+  "result": {
+    "short": { "win": "G", "draw": "B", "loss": "M" },
+    "long": { "win": "Galibiyet", "draw": "Beraberlik", "loss": "Mağlubiyet" }
+  },
+  "home": {
+    "record": "Sezon",
+    "played": "{count} maç",
+    "goals": "Gol: {for} atılan, {against} yenilen",
+    "latest": "Son maç",
+    "noMatches": "Henüz yayınlanmış maç yok.",
+    "allMatches": "Tüm maçlar",
+    "allPlayers": "Tüm oyuncular"
+  },
+  "matches": {
+    "title": "Maçlar",
+    "empty": "Henüz yayınlanmış maç yok.",
+    "date": "Tarih",
+    "opponent": "Rakip",
+    "score": "Skor",
+    "competition": "Turnuva",
+    "coverage": "Görüntü kapsamı"
+  },
+  "match": {
+    "heading": "{team} – {opponent}",
+    "scoreVerified": "Skor maç tutanağıyla doğrulandı",
+    "scoreUnverified": "Skor henüz doğrulanmadı",
+    "coverage": "Görüntü kapsamı: %{value}",
+    "coverageHelp": "Maçın kameranın net yakaladığı kısmı. Otomatik istatistikler yalnızca bu kısımdan çıkar.",
+    "watch": "YouTube'da izle",
+    "period": "{period}. devre",
+    "teamStats": "Takım istatistikleri",
+    "us": "Biz",
+    "opponent": "Rakip",
+    "possession": "Topa sahip olma",
+    "passAccuracy": "Pas isabeti",
+    "lineup": "Kadro",
+    "opponentPlayer": "Rakip #{number}",
+    "opponentUnknown": "Rakip (numara okunamadı)",
+    "playerStats": "Oyuncu istatistikleri",
+    "player": "Oyuncu",
+    "events": "Olaylar",
+    "eventCount": "{count, plural, one {# olay} other {# olay}}",
+    "visualsSoon": "Olay zaman çizelgesi, video anları ve saha haritaları",
+    "notFound": "Bu maç bulunamadı."
+  },
+  "players": {
+    "title": "Oyuncular",
+    "empty": "Kadro henüz yüklenmedi.",
+    "number": "No",
+    "name": "Ad",
+    "positions": "Mevki",
+    "matchesPlayed": "Maç",
+    "goals": "Gol",
+    "inactive": "Pasif"
+  },
+  "player": {
+    "totals": "Toplamlar",
+    "matchesPlayed": "{count} maç",
+    "observed": "Gözlenen süre: {value} dk",
+    "observedHelp": "Oyuncunun sahada olduğu ve görüntünün iyi olduğu süre.",
+    "byMatch": "Maç maç",
+    "noMatches": "Bu oyuncunun henüz maçı yok.",
+    "visualsSoon": "Öncelikli istatistik kartı, radar, topla buluştuğu alanlar ve pas haritası",
+    "notFound": "Bu oyuncu bulunamadı."
+  },
+  "stats": {
+    "touches": "Topla buluşma",
+    "passes": "Pas",
+    "passes_completed": "İsabetli pas",
+    "shots": "Şut",
+    "shots_on_target": "İsabetli şut",
+    "goals": "Gol",
+    "dribbles": "Çalım denemesi",
+    "dribbles_won": "Başarılı çalım",
+    "tackles": "Müdahale",
+    "tackles_won": "Başarılı müdahale",
+    "dribbled_past": "Çalımlanma",
+    "saves": "Kurtarış",
+    "passesShort": "Pas (isabetli/toplam)",
+    "dribblesShort": "Çalım (başarılı/deneme)",
+    "tacklesShort": "Müdahale (başarılı/deneme)",
+    "minutes": "Dk"
+  },
+  "positions": {
+    "goalkeeper": "Kaleci",
+    "defender": "Defans",
+    "midfielder": "Orta saha",
+    "forward": "Forvet"
+  },
+  "role": { "outfield": "Saha oyuncusu", "goalkeeper": "Kaleci" },
+  "eventType": {
+    "touch": "Topla buluşma",
+    "pass": "Pas",
+    "carry": "Top sürme",
+    "shot": "Şut",
+    "own_goal": "Kendi kalesine gol",
+    "save": "Kurtarış",
+    "duel": "İkili mücadele",
+    "interception": "Pas arası",
+    "recovery": "Top kazanma",
+    "block": "Blok",
+    "clearance": "Uzaklaştırma",
+    "foul": "Faul",
+    "card": "Kart"
+  },
+  "login": {
+    "title": "Giriş",
+    "intro": "Site yalnızca takım üyelerine açık.",
+    "asPlayer": "Oyuncu olarak gir",
+    "asAdmin": "Yönetici olarak gir",
+    "stubNote": "Geçici giriş: gerçek hesaplar daha sonra gelecek. Şimdilik bir rol seçmek yeterli.",
+    "disabled": "Giriş henüz açılmadı."
+  },
+  "admin": {
+    "title": "Yönetim",
+    "published": "Yayınlanan maçlar",
+    "version": "Sürüm",
+    "importedAt": "Yüklenme",
+    "soon": "Maç tutanağı, olay düzeltme ve kadro yönetimi",
+    "api": "API belgesi (OpenAPI)"
+  },
+  "notFound": {
+    "title": "Sayfa bulunamadı",
+    "home": "Ana sayfaya dön"
+  }
+}

@@ -19,7 +19,7 @@ def fixture_bundle() -> FixtureBundle:
 
 @pytest.fixture(scope="session")
 def fixture_dir() -> Path:
-    """The committed fixture match folder."""
+    """The committed folder of the first fixture match."""
     return contract_dir() / "fixtures" / MATCH_ID
 
 
