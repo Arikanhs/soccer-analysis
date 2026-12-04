@@ -57,7 +57,11 @@ The bench wears the same kit as the players, so the detector will still box some
 
 ### Ball
 
-- Label **every ball inside the boards**, including a spare ball lying by the boards during a stoppage. For each one, set the attribute **`in_play`**: yes for the match ball in play, no for any other.
+- Label **every ball inside the boards**, including a spare ball lying by the boards during a stoppage. For each one, set the attribute **`in_play`**. It says *which ball* this is, not whether play is stopped:
+  - **On** for the match ball, the one the game is played with. That includes stoppages: held for a kick-in, in the keeper's hands, waiting after a goal. It's on by default.
+  - **Off** for any other ball: a spare lying by the boards, a warm-up ball, a second ball kicked onto the pitch.
+  - When two balls are in view and you can't tell which is the match ball, watch the moment: the frame's `youtube` link in the dataset's `manifest.csv` opens the video there. Most frames have one ball, so there's nothing to decide.
+  - Whether play is live or stopped is worked out later, from the video, by the event stage (M5).
 - **Tight box** around the ball: zoom in until the ball fills a good part of the screen, and put the box's edges on the ball's edge. In the trial, half the ball boxes were far bigger than the ball, which teaches the model the wrong size. If the ball is blurred into a streak, box the whole streak.
 - **Partly hidden** (behind a foot, in the keeper's hands): box the visible part and tick **Occluded**.
 - **Not sure it's the ball** (a far-side white blob, a shoe, a line mark): don't label it. A wrong ball box teaches the model more harm than a missing one.
