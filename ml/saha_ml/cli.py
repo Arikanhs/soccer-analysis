@@ -391,6 +391,24 @@ def detect_bakeoff(
     run_bakeoff(only, log=typer.echo)
 
 
+@detect_app.command("drop-outside")
+def detect_drop_outside(
+    dataset: Annotated[Path, typer.Argument(help="Pre-filled dataset already pushed to CVAT")],
+    dry_run: Annotated[
+        bool, typer.Option("--dry-run", help="Only count the boxes it would delete")
+    ] = False,
+) -> None:
+    """Delete pre-filled boxes outside the boards from a CVAT task (`drop_outside` in
+    configs/detect.yaml). Boxes the captain has changed are never touched."""
+    from saha_ml.detect.prefill import drop_outside
+
+    try:
+        drop_outside(dataset, dry_run=dry_run, log=typer.echo)
+    except Exception as exc:  # network and API errors from the SDK
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
 @detect_app.command("prefill")
 def detect_prefill(
     dataset: Annotated[Path, typer.Argument(help="Dataset folder from `saha sample-frames`")],

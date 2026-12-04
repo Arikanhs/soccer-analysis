@@ -82,7 +82,7 @@ Label what you can make out, with boxes around the blurred shape. If you truly c
 To save drawing, a batch can come with boxes already drawn by a pretrained detector. In CVAT they show up as ordinary boxes; your job is to make each frame look as if you had labeled it yourself, by these same rules. Go through every box and then over the whole frame:
 
 1. **Relabel.** Every person starts as `player`: change goalkeepers and the referee.
-2. **Delete** boxes on anyone outside the boards (the bench, people leaning over the boards, spectators, staff), on reflections, and on balls outside the boards. The detector can't tell inside from outside, so expect a few of these on most frames.
+2. **Delete** boxes on anyone outside the boards (the bench, people leaning over the boards, spectators, staff), on reflections, and on balls outside the boards. The detector can't tell inside from outside. The clear cases (well away from the pitch, spare balls by the bench) are removed before you start (`saha detect drop-outside`). People leaning over the boards and anyone near the boards are left for you.
 3. **Check every ball box is really the ball.** If you're not sure, delete it.
 4. **Fix the box.** Tighten loose boxes (zoom in for the ball), and make a box cover the whole person.
 5. **Set what the detector can't:** tick **Occluded** where these rules say so (pre-filled boxes are never marked occluded). Set `in_play` off for a spare ball (pre-filled balls start with it on).

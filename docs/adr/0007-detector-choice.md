@@ -20,6 +20,11 @@ Published benchmarks don't settle that question for us:
 1. **Round 1, pretrained COCO weights.** `saha detect bakeoff`, scored on the 24 trial frames. Done; results below.
 2. **Round 2, fine-tuned.** Both families are trained on the same M2 labels and scored on held-out frames from the training matches. The winner is chosen on the criteria below. The M2 batch (2026-12-04) has two parts:
    - **Training:** `detect-v1`, 200 frames. RF-DETR-L 1280 pre-fills the boxes and the captain corrects them (`saha detect prefill`).
+     - The detector also boxes people and balls outside the boards, which aren't labeled. Boxes clearly outside are dropped first (`drop_outside` in `configs/detect.yaml`): the feet are more than 100 px outside the visible pitch with little turf around them. A ball is dropped only if no pitch lies below it, because a ball held or in the air sits above the turf line.
+     - Measured on the 64 frames labeled from scratch, the rule dropped 91 of 128 wrong person boxes and 1 of 7 wrong balls. It dropped none of the 504 real people or 34 real balls.
+     - At 25 px it dropped more, but near the line are people the captain labels (a referee at the gate) and yellow balls held above the pitch.
+     - The threshold was chosen on those test frames. That is acceptable here, because the rule only shapes pre-filled training labels, which the captain corrects anyway; models are never scored with it.
+     - On `detect-v1` it removed 263 of the 2,082 pre-filled boxes (256 people, 7 balls) before correction.
    - **Test:** `detect-v1-holdout`, 40 frames picked in the same run and set aside at random, plus the 24 round-1 trial frames. All are labeled from scratch, because frames pre-filled by one model would tilt a test towards it. The trial frames also give a direct before-and-after against the round-1 table. No test frame is within 6 s of a training frame.
 
    The criteria, in order:

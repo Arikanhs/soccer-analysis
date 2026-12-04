@@ -317,3 +317,59 @@ def test_prefill_refuses_holdout_and_golden_frames(tmp_path: Path) -> None:
     with pytest.raises(RuntimeError, match="golden"):
         prefill(gold, detector=_FixedDetector(), log=lambda _: None)
     assert not (held / "prefill.json").exists() and not (gold / "prefill.json").exists()
+
+
+def _pitch_frame() -> np.ndarray:
+    """640 x 360 (proxy size): grey floor, a turf pitch, and a small turf patch outside it."""
+    frame = np.full((360, 640, 3), 128, np.uint8)
+    frame[150:300, 200:440] = (50, 140, 60)  # turf green in BGR
+    frame[300:340, 560:600] = (50, 140, 60)  # too small to count as pitch
+    return frame
+
+
+def test_prefill_drops_boxes_clearly_outside_the_pitch() -> None:
+    from saha_ml.detect.prefill import split_outside
+    from saha_ml.quality.settings import load_quality_config
+
+    pf = load_detect_config().prefill
+    assert pf.drop_outside is not None
+    boxes = [
+        {"label": "player", "box": [300, 180, 330, 280], "score": 0.9},  # on the pitch
+        {"label": "player", "box": [20, 200, 50, 340], "score": 0.9},  # on the floor outside
+        {"label": "player", "box": [565, 230, 595, 330], "score": 0.9},  # outside, but on turf
+        {"label": "ball", "box": [300, 200, 313, 213], "score": 0.5},  # on the pitch
+        {"label": "ball", "box": [300, 20, 313, 33], "score": 0.5},  # in the air above it
+        {"label": "ball", "box": [20, 20, 33, 33], "score": 0.5},  # in the corner
+    ]
+    kept, dropped = split_outside(_pitch_frame(), boxes, pf, load_quality_config())
+    assert [b["box"] for b in dropped] == [boxes[1]["box"], boxes[5]["box"]]
+    assert [b["box"] for b in kept] == [boxes[i]["box"] for i in (0, 2, 3, 4)]
+    assert all(b["outside_px"] > 100 and b["turf"] < 0.2 for b in dropped)
+    # No pitch in view (a black frame): nothing can be judged, so nothing is dropped.
+    black = np.zeros((360, 640, 3), np.uint8)
+    assert split_outside(black, boxes, pf, load_quality_config()) == (boxes, [])
+
+
+def test_drop_outside_dry_run_plans_without_changing_anything(tmp_path: Path) -> None:
+    import cv2
+
+    from saha_ml.detect.prefill import drop_outside
+
+    (tmp_path / "images").mkdir()
+    cv2.imwrite(str(tmp_path / "images" / "m_f1.png"), _pitch_frame())
+    record = {
+        "images": {
+            "m_f1.png": [
+                {"label": "player", "box": [300, 180, 330, 280], "score": 0.9},
+                {"label": "player", "box": [20, 200, 50, 340], "score": 0.9},
+            ]
+        }
+    }
+    (tmp_path / "prefill.json").write_text(json.dumps(record))
+    planned = drop_outside(tmp_path, dry_run=True, log=lambda _: None)
+    assert [b["box"] for b in planned["m_f1.png"]] == [[20, 200, 50, 340]]
+    assert json.loads((tmp_path / "prefill.json").read_text()) == record
+    record["dropped"] = {}
+    (tmp_path / "prefill.json").write_text(json.dumps(record))
+    with pytest.raises(RuntimeError, match="already"):
+        drop_outside(tmp_path, dry_run=True, log=lambda _: None)

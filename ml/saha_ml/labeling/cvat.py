@@ -233,6 +233,70 @@ def export_path(dataset: Path, now: datetime | None = None) -> Path:
     return dataset / "labels" / f"cvat-images-1.1_{stamp}.zip"
 
 
+def _task(client: Any, dataset: Path, project_id: int) -> Any:
+    tasks = [t for t in client.tasks.list() if t.name == dataset.name]
+    tasks = [t for t in tasks if t.project_id == project_id]
+    if len(tasks) != 1:
+        raise RuntimeError(f"expected one task named {dataset.name!r}, found {len(tasks)}")
+    return tasks[0]
+
+
+def match_prefilled(
+    shapes: list[Any],
+    frames: dict[str, int],
+    label_ids: dict[str, int],
+    boxes: dict[str, list[dict[str, Any]]],
+) -> tuple[list[int], dict[str, list[dict[str, Any]]]]:
+    """(shape ids, boxes found): the task's shapes that are still exactly these pre-filled
+    boxes: same frame, label and corners, not marked occluded. A box the captain moved,
+    resized, relabeled or marked occluded doesn't match, so it is never touched."""
+    index: dict[tuple[Any, ...], list[int]] = {}
+    for s in shapes:
+        if getattr(s.type, "value", s.type) != "rectangle" or s.occluded:
+            continue
+        key = (s.frame, s.label_id, tuple(round(v, 1) for v in s.points))
+        index.setdefault(key, []).append(s.id)
+    ids: list[int] = []
+    found: dict[str, list[dict[str, Any]]] = {}
+    for name, bs in boxes.items():
+        for b in bs:
+            key = (frames[name], label_ids[b["label"]], tuple(b["box"]))
+            if index.get(key):
+                ids.append(index[key].pop())
+                found.setdefault(name, []).append(b)
+    return ids, found
+
+
+def remove_prefilled(
+    dataset: Path,
+    boxes: dict[str, list[dict[str, Any]]],
+    *,
+    project: str = "detection",
+    cfg: CvatConfig | None = None,
+    log: Callable[[str], None] = print,
+) -> dict[str, list[dict[str, Any]]]:
+    """Delete these pre-filled boxes from the dataset's task where they are unchanged (see
+    `match_prefilled`). Returns the boxes deleted."""
+    cfg = cfg or load_cvat_config()
+    with _client(cfg) as client:
+        project_id = ensure_project(client, cfg.projects[project], log)
+        task = _task(client, dataset, project_id)
+        frames = {Path(f.name).name: i for i, f in enumerate(task.get_frames_info())}
+        labels = client.projects.retrieve(project_id).get_labels()
+        shapes = task.get_annotations().shapes
+        ids, found = match_prefilled(shapes, frames, {lb.name: lb.id for lb in labels}, boxes)
+        wanted = sum(len(bs) for bs in boxes.values())
+        if ids:
+            task.remove_annotations(ids=ids)
+        left = len(task.get_annotations().shapes)
+        if len(shapes) - left != len(ids):
+            raise RuntimeError(
+                f"asked CVAT to delete {len(ids)} boxes, it deleted {len(shapes) - left}"
+            )
+    log(f"deleted {len(ids)} boxes from task {task.id}; {wanted - len(ids)} had been changed, kept")
+    return found
+
+
 def pull(
     dataset: Path,
     *,
@@ -248,11 +312,7 @@ def pull(
         raise RuntimeError(f"unknown project {project!r}; configured: {', '.join(cfg.projects)}")
     with _client(cfg) as client:
         project_id = ensure_project(client, cfg.projects[project], log)
-        tasks = [t for t in client.tasks.list() if t.name == dataset.name]
-        tasks = [t for t in tasks if t.project_id == project_id]
-        if len(tasks) != 1:
-            raise RuntimeError(f"expected one task named {dataset.name!r}, found {len(tasks)}")
-        task = tasks[0]
+        task = _task(client, dataset, project_id)
         for job in task.get_jobs():
             log(f"job {job.id}: stage {job.stage}, state {job.state}")
         out = export_path(dataset)

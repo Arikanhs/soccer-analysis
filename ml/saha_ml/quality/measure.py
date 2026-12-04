@@ -44,29 +44,32 @@ def histogram_change(previous: np.ndarray | None, current: np.ndarray) -> float:
     return float(1.0 - cv2.compareHist(previous, current, cv2.HISTCMP_CORREL))
 
 
-def count_player_blobs(mask: np.ndarray, players: PlayerSettings) -> int:
-    """Blobs of non-turf colour inside the pitch area, sized and shaped roughly like a person.
-
-    The pitch area is the convex hull of the large turf regions, so spectators, boards and the
-    stands outside it are ignored. Pitch lines split the turf into regions, so the mask is
-    closed first to bridge them. Thin lines are also removed from the blobs by a small opening.
-    """
+def pitch_hull(mask: np.ndarray, players: PlayerSettings) -> np.ndarray | None:
+    """The visible pitch: the convex hull of the large turf regions (None if there are none),
+    so spectators, boards and the stands outside it are left out. Pitch lines split the turf
+    into regions, so the mask is closed first to bridge them. Settings are for proxy size."""
     h, w = mask.shape
     clean = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
     bridged = cv2.morphologyEx(
         clean, cv2.MORPH_CLOSE, np.ones((players.line_bridge_px,) * 2, np.uint8)
     )
     n, labels, stats, _ = cv2.connectedComponentsWithStats(bridged, connectivity=8)
-    if n <= 1:
-        return 0
     big = [i for i in range(1, n) if stats[i, cv2.CC_STAT_AREA] >= players.min_pitch_region * h * w]
     if not big:
-        return 0
+        return None
     points = cv2.findNonZero(np.isin(labels, big).astype(np.uint8))
-    if points is None:
+    return None if points is None else cv2.convexHull(points)
+
+
+def count_player_blobs(mask: np.ndarray, players: PlayerSettings) -> int:
+    """Blobs of non-turf colour inside the visible pitch (`pitch_hull`), sized and shaped
+    roughly like a person. Thin lines are removed from the blobs by a small opening."""
+    h, w = mask.shape
+    hull = pitch_hull(mask, players)
+    if hull is None:
         return 0
     pitch = np.zeros_like(mask)
-    cv2.fillConvexPoly(pitch, cv2.convexHull(points), 255)
+    cv2.fillConvexPoly(pitch, hull, 255)
     others = cv2.bitwise_and(pitch, cv2.bitwise_not(mask))
     others = cv2.morphologyEx(others, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
     n, _, stats, _ = cv2.connectedComponentsWithStats(others, connectivity=8)

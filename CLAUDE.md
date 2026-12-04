@@ -34,7 +34,7 @@ Update this section when a phase starts and when it ends.
 | `make cvat-up` / `make cvat-down` | Start or stop CVAT at http://localhost:8080; `saha cvat push <dataset> [--prefill]` uploads frames (and pre-filled boxes); `saha cvat pull <dataset>` saves the labels |
 | `cd ml && uv sync --group bakeoff` | Installs the detector libraries (torch, ultralytics, rfdetr); `make setup` alone leaves them out |
 | `cd ml && uv run saha detect bakeoff` | Scores the detectors in `configs/detect.yaml` on labeled frames; report in `data/reports/detect/` |
-| `cd ml && uv run saha detect prefill <dataset>` | Pre-fills a dataset's boxes with a pretrained detector, to correct in CVAT; refuses held-out and golden frames |
+| `cd ml && uv run saha detect prefill <dataset>` | Pre-fills a dataset's boxes with a pretrained detector, to correct in CVAT; refuses held-out and golden frames. Boxes clearly outside the boards are dropped; `saha detect drop-outside <dataset>` does that for a task already in CVAT |
 | `cd ml && uv run saha --help` | Shows the pipeline CLI |
 
 ## Layout

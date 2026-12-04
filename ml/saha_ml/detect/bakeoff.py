@@ -56,15 +56,24 @@ class BakeoffConfig(ConfigModel):
     candidates: list[Candidate]
 
 
+class DropOutside(ConfigModel):
+    outside_px: float = Field(ge=0)
+    max_turf: float = Field(ge=0, le=1)
+    hull_width: int = Field(gt=0)
+
+
 class PrefillConfig(ConfigModel):
     candidate: str  # a bakeoff candidate, by name
     min_score: dict[str, float]  # per detector kind
     labels: dict[str, str]  # CVAT label per detector kind
+    drop_outside: DropOutside | None = None
 
     @model_validator(mode="after")
     def _same_kinds(self) -> PrefillConfig:
         if set(self.min_score) != set(self.labels):
             raise ValueError("prefill: min_score and labels must list the same kinds")
+        if len(set(self.labels.values())) != len(self.labels):
+            raise ValueError("prefill: each kind needs its own CVAT label")
         return self
 
 

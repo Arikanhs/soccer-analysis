@@ -71,3 +71,12 @@ prefill:
   min_score: { person: 0.5, ball: 0.3 }
   # CVAT label per detector kind: every person starts as a player.
   labels: { person: player, ball: ball }
+  # Drop boxes clearly outside the boards: the feet (a ball's centre) more than `outside_px`
+  # outside the visible pitch, with less than `max_turf` of turf around them; a ball only if
+  # no pitch lies below it in the picture (else it may be in the air or held above the pitch).
+  # The visible pitch is the turf hull of the coverage pass (configs/quality.yaml), found at
+  # `hull_width` (the proxy's width, which those settings are tuned for).
+  # Chosen on the 64 frames labeled from scratch (the trial and detect-v1-holdout); see
+  # ADR 0007 for the numbers. 25 px dropped more, but near the line are people the captain
+  # labels (a referee at the gate) and balls held above the pitch: only the obvious ones go.
+  drop_outside: { outside_px: 100, max_turf: 0.2, hull_width: 640 }

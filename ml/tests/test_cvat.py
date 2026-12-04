@@ -92,3 +92,37 @@ def test_exports_sort_by_time_after_older_date_only_names(tmp_path: Path) -> Non
     assert morning.name == "cvat-images-1.1_2026-12-04T090500Z.zip"
     older = tmp_path / "labels" / "cvat-images-1.1_2026-12-03.zip"  # the trial's manual export
     assert sorted([evening, older, morning]) == [older, morning, evening]
+
+
+def test_match_prefilled_never_touches_changed_boxes() -> None:
+    def shape(id_, frame, label_id, points, occluded=False):
+        return SimpleNamespace(
+            id=id_,
+            type="rectangle",
+            frame=frame,
+            label_id=label_id,
+            points=points,
+            occluded=occluded,
+        )
+
+    shapes = [
+        shape(1, 0, 1, [10.0, 20.0, 30.0, 80.0]),  # as pre-filled
+        shape(2, 0, 1, [12.0, 20.0, 30.0, 80.0]),  # moved by the captain
+        shape(3, 1, 2, [5.0, 5.0, 25.0, 60.0]),  # relabeled to goalkeeper
+        shape(4, 1, 1, [40.0, 5.0, 60.0, 60.0], occluded=True),  # marked occluded
+        shape(5, 1, 1, [70.00001, 5.0, 90.0, 60.0]),  # as pre-filled (float noise)
+    ]
+    boxes = {
+        "a.jpg": [{"label": "player", "box": [10.0, 20.0, 30.0, 80.0]}],
+        "b.jpg": [
+            {"label": "player", "box": [5.0, 5.0, 25.0, 60.0]},
+            {"label": "player", "box": [40.0, 5.0, 60.0, 60.0]},
+            {"label": "player", "box": [70.0, 5.0, 90.0, 60.0]},
+            {"label": "player", "box": [10.0, 20.0, 30.0, 80.0]},  # not on this frame
+        ],
+    }
+    ids, found = cvat.match_prefilled(
+        shapes, {"a.jpg": 0, "b.jpg": 1}, {"player": 1, "goalkeeper": 2}, boxes
+    )
+    assert sorted(ids) == [1, 5]
+    assert found == {"a.jpg": boxes["a.jpg"], "b.jpg": [boxes["b.jpg"][2]]}
