@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import json
 import zipfile
 from pathlib import Path
 
@@ -263,3 +264,56 @@ def test_read_clip_reads_consecutive_frames(tmp_path: Path) -> None:
     assert [round(float(f.mean()) / 20) for f in clip] == [3, 4, 5]
     with pytest.raises(ValueError):
         read_clip(video, -1, 3)
+
+
+class _FixedDetector:
+    """Fake detector: the same detections on every frame."""
+
+    def predict(self, frame_bgr: np.ndarray) -> list[Detection]:
+        return [
+            det(10, 10, 40, 90, 0.9),
+            det(50, 10, 80, 90, 0.45),  # person below the 0.5 cut-off
+            det(100, 50, 113, 63, 0.35, "ball"),
+            det(150, 50, 163, 63, 0.2, "ball"),  # ball below the 0.3 cut-off
+            det(-5, 100, 20, 150, 0.8),  # past the left edge: clipped to the frame
+        ]
+
+
+def _frames_dataset(root: Path, info: dict) -> Path:
+    import cv2
+
+    (root / "images").mkdir(parents=True)
+    for name in ("m_f1.jpg", "m_f2.jpg"):
+        cv2.imwrite(str(root / "images" / name), np.zeros((180, 320, 3), np.uint8))
+    (root / "dataset.json").write_text(json.dumps(info))
+    return root
+
+
+def test_prefill_keeps_boxes_above_the_cut_offs(tmp_path: Path) -> None:
+    from saha_ml.detect.prefill import prefill
+
+    ds = _frames_dataset(tmp_path / "batch", {"golden": False})
+    record = json.loads(prefill(ds, detector=_FixedDetector(), log=lambda _: None).read_text())
+    assert record["candidate"]["name"] == load_detect_config().prefill.candidate
+    assert set(record["images"]) == {"m_f1.jpg", "m_f2.jpg"}
+    boxes = record["images"]["m_f1.jpg"]
+    assert [(b["label"], b["score"]) for b in boxes] == [
+        ("player", 0.9),
+        ("player", 0.8),
+        ("ball", 0.35),
+    ]
+    assert boxes[1]["box"] == [0.0, 100.0, 20.0, 150.0]
+    with pytest.raises(RuntimeError, match="already exists"):
+        prefill(ds, detector=_FixedDetector(), log=lambda _: None)
+
+
+def test_prefill_refuses_holdout_and_golden_frames(tmp_path: Path) -> None:
+    from saha_ml.detect.prefill import prefill
+
+    held = _frames_dataset(tmp_path / "h", {"golden": False, "holdout_of": "batch"})
+    with pytest.raises(RuntimeError, match="labeled from scratch"):
+        prefill(held, detector=_FixedDetector(), log=lambda _: None)
+    gold = _frames_dataset(tmp_path / "g", {"golden": True})
+    with pytest.raises(RuntimeError, match="golden"):
+        prefill(gold, detector=_FixedDetector(), log=lambda _: None)
+    assert not (held / "prefill.json").exists() and not (gold / "prefill.json").exists()

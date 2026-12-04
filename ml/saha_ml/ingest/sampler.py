@@ -5,6 +5,13 @@ data/datasets/<YYYY-MM-DD>_<name>/
     manifest.csv   one row per image: where it comes from, its YouTube moment, its measures
     dataset.json   settings, matches, counts, git commit
 
+With --holdout N, N more frames are picked in the same run and set aside at random, spread over
+the matches, in data/datasets/<YYYY-MM-DD>_<name>-holdout/: labeled from scratch and never
+trained on, they are the fair test of models trained on the rest (ADR 0007).
+
+A new batch never picks a frame within min_gap_s of one already in a dataset, so nothing is
+labeled twice and held-out frames have no near-copy in training.
+
 Frames come from the coverage pass's samples (quality_samples.parquet), so a match must be
 ingested and have run `saha run-match <id> --stage quality` first.
 """
@@ -219,54 +226,52 @@ def read_frame(capture: cv2.VideoCapture, frame: int) -> np.ndarray:
     return image
 
 
-def sample_frames(
-    name: str,
-    *,
-    count: int,
-    matches: list[str] | None = None,
-    golden: bool = False,
-    purpose: str = "",
-    config: SamplerConfig | None = None,
-    log=print,
-) -> Path:
-    """Pick `count` frames over the given (or all ingested) matches and save the dataset."""
-    cfg = config or load_sampler_config()
-    gold = set(golden_matches())
-    if matches is None:
-        root = data_dir() / "videos"
-        matches = (
-            sorted(p.name for p in root.iterdir() if (p / "video.json").exists())
-            if root.exists()
-            else []
-        )
-        matches = [m for m in matches if (m in gold) == golden]
-    if golden:
-        outside = [m for m in matches if m not in gold]
-        if outside:
-            raise RuntimeError(f"not golden matches: {', '.join(outside)} (ml/configs/golden.yaml)")
-    else:
-        leaked = [m for m in matches if m in gold]
-        if leaked:
-            raise RuntimeError(
-                f"{', '.join(leaked)} is in the golden set: its frames are for evaluation only. "
-                "Use --golden to make evaluation labels."
-            )
-    if not matches:
-        raise RuntimeError("no matches to sample from: ingest some first")
-    if not name.replace("-", "").replace("_", "").isalnum():
-        raise ValueError(f"bad dataset name {name!r}: letters, digits, - and _ only")
+def frames_in_datasets(root: Path) -> dict[str, list[float]]:
+    """Times (s) of the frames already in a dataset under `root`, per match."""
+    taken: dict[str, list[float]] = {}
+    for manifest in sorted(root.glob("*/manifest.csv")):
+        with manifest.open(newline="", encoding="utf-8") as f:
+            for row in csv.DictReader(f):
+                taken.setdefault(row["match_id"], []).append(float(row["t_s"]))
+    return taken
 
-    out = data_dir() / "datasets" / f"{date.today().isoformat()}_{name}"
-    if out.exists():
-        raise RuntimeError(f"{out} already exists; datasets are never overwritten, pick a new name")
 
-    pool: list[Candidate] = []
-    for match in matches:
-        found = candidates(match, cfg)
-        log(f"{match}: {len(found)} candidate frames")
-        pool.extend(found)
-    picks = select(pool, count, cfg)
+def drop_near(
+    cands: list[Candidate], taken: dict[str, list[float]], gap_s: float
+) -> list[Candidate]:
+    """The candidates at least `gap_s` from every taken frame of their match."""
+    return [c for c in cands if all(abs(c.t - t) >= gap_s for t in taken.get(c.match_id, ()))]
 
+
+def split_holdout(
+    picks: list[Candidate], n: int, seed: int
+) -> tuple[list[Candidate], list[Candidate]]:
+    """(kept, held out): `n` picks set aside at random, each match giving its share, so the
+    held-out frames look like the rest of the batch."""
+    if n <= 0:
+        return picks, []
+    if n >= len(picks):
+        raise RuntimeError(f"only {len(picks)} frames picked: too few to hold out {n}")
+    by_match: dict[str, list[int]] = {}
+    for i, p in enumerate(picks):
+        by_match.setdefault(p.match_id, []).append(i)
+    exact = {m: n * len(ix) / len(picks) for m, ix in by_match.items()}
+    share = {m: int(v) for m, v in exact.items()}
+    for m in sorted(exact, key=lambda m: (share[m] - exact[m], m))[: n - sum(share.values())]:
+        share[m] += 1  # largest remainders first
+    rng = np.random.default_rng(seed)
+    held: set[int] = set()
+    for m, ix in sorted(by_match.items()):
+        held.update(int(i) for i in rng.choice(ix, size=share[m], replace=False))
+    return (
+        [p for i, p in enumerate(picks) if i not in held],
+        [p for i, p in enumerate(picks) if i in held],
+    )
+
+
+def _write_dataset(
+    out: Path, picks: list[Candidate], info: dict[str, Any], cfg: SamplerConfig, log
+) -> None:
     images = out / "images"
     images.mkdir(parents=True)
     rows = []
@@ -300,10 +305,8 @@ def sample_frames(
         writer.writerows(rows)
     info = {
         "name": out.name,
-        "purpose": purpose,
+        **info,
         "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
-        "golden": golden,
-        "matches": matches,
         "n_images": len(rows),
         "per_match": dict(Counter(r["match_id"] for r in rows)),
         "per_status": dict(Counter(r["status"] for r in rows)),
@@ -312,4 +315,95 @@ def sample_frames(
     }
     (out / "dataset.json").write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
     log(f"wrote {len(rows)} frames to {out} ({info['per_match']}, {info['per_status']})")
+
+
+def sample_frames(
+    name: str,
+    *,
+    count: int,
+    holdout: int = 0,
+    matches: list[str] | None = None,
+    golden: bool = False,
+    purpose: str = "",
+    config: SamplerConfig | None = None,
+    log=print,
+) -> Path:
+    """Pick `count` frames over the given (or all ingested) matches and save the dataset, plus
+    `holdout` more in a sibling <name>-holdout dataset."""
+    cfg = config or load_sampler_config()
+    gold = set(golden_matches())
+    if matches is None:
+        root = data_dir() / "videos"
+        matches = (
+            sorted(p.name for p in root.iterdir() if (p / "video.json").exists())
+            if root.exists()
+            else []
+        )
+        matches = [m for m in matches if (m in gold) == golden]
+    if golden:
+        outside = [m for m in matches if m not in gold]
+        if outside:
+            raise RuntimeError(f"not golden matches: {', '.join(outside)} (ml/configs/golden.yaml)")
+        if holdout:
+            raise ValueError("golden frames are all for evaluation: --holdout doesn't apply")
+    else:
+        leaked = [m for m in matches if m in gold]
+        if leaked:
+            raise RuntimeError(
+                f"{', '.join(leaked)} is in the golden set: its frames are for evaluation only. "
+                "Use --golden to make evaluation labels."
+            )
+    if not matches:
+        raise RuntimeError("no matches to sample from: ingest some first")
+    if not name.replace("-", "").replace("_", "").isalnum():
+        raise ValueError(f"bad dataset name {name!r}: letters, digits, - and _ only")
+    if holdout < 0:
+        raise ValueError("--holdout can't be negative")
+
+    datasets = data_dir() / "datasets"
+    out = datasets / f"{date.today().isoformat()}_{name}"
+    held_out = out.with_name(f"{out.name}-holdout") if holdout else None
+    for path in (out, held_out):
+        if path is not None and path.exists():
+            raise RuntimeError(
+                f"{path} already exists; datasets are never overwritten, pick a new name"
+            )
+
+    taken = frames_in_datasets(datasets) if datasets.exists() else {}
+    pool: list[Candidate] = []
+    for match in matches:
+        found = candidates(match, cfg)
+        kept = drop_near(found, taken, cfg.min_gap_s)
+        near = len(found) - len(kept)
+        log(
+            f"{match}: {len(kept)} candidate frames"
+            + (f" ({near} skipped: too close to frames already in a dataset)" if near else "")
+        )
+        pool.extend(kept)
+    picks = select(pool, count + holdout, cfg)
+    if not picks:
+        raise RuntimeError("no frames left to pick")
+    picks, held = split_holdout(picks, holdout, cfg.seed)
+
+    common = {"golden": golden, "matches": matches}
+    _write_dataset(
+        out,
+        picks,
+        {"purpose": purpose, **common, "holdout": held_out.name if held_out else None},
+        cfg,
+        log,
+    )
+    if held_out is not None:
+        _write_dataset(
+            held_out,
+            held,
+            {
+                "purpose": f"held out from {out.name}: labeled from scratch, never pre-filled "
+                "or trained on",
+                **common,
+                "holdout_of": out.name,
+            },
+            cfg,
+            log,
+        )
     return out

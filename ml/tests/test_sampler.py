@@ -17,7 +17,15 @@ import yaml
 
 from saha_ml.ingest import sampler
 from saha_ml.ingest.pipeline import ingest
-from saha_ml.ingest.sampler import Candidate, load_sampler_config, quotas, read_frame, select
+from saha_ml.ingest.sampler import (
+    Candidate,
+    drop_near,
+    load_sampler_config,
+    quotas,
+    read_frame,
+    select,
+    split_holdout,
+)
 
 from .test_ingest import data_root, fake_downloader, make_clip, needs_ffmpeg  # noqa: F401
 
@@ -127,6 +135,57 @@ def test_sample_frames_writes_a_dataset(
         sampler.sample_frames("leak", count=4, matches=["m-one", "m-two"], log=lambda _: None)
     only_training = sampler.sample_frames("train", count=2, log=lambda _: None)
     assert json.loads((only_training / "dataset.json").read_text())["matches"] == ["m-one"]
+
+
+def test_holdout_is_random_spread_over_matches_and_disjoint() -> None:
+    picks = select(fake_candidates(("a", "b", "c"), n=100), 60, CFG)
+    kept, held = split_holdout(picks, 10, seed=7)
+    assert len(kept) == 50 and len(held) == 10
+    assert not {(c.match_id, c.frame) for c in kept} & {(c.match_id, c.frame) for c in held}
+    assert sorted(Counter(c.match_id for c in held).values()) == [3, 3, 4]  # each its share
+    assert split_holdout(picks, 10, seed=7)[1] == held  # same seed, same split
+    assert split_holdout(picks, 0, seed=7) == (picks, [])
+    with pytest.raises(RuntimeError, match="too few"):
+        split_holdout(picks[:5], 5, seed=7)
+
+
+def test_frames_near_ones_already_in_a_dataset_are_skipped() -> None:
+    cands = fake_candidates(("a", "b"), n=10)  # one every 2 s
+    left = drop_near(cands, {"a": [10.0]}, gap_s=6.0)
+    assert {c.t for c in left if c.match_id == "a"} == {0.0, 2.0, 4.0, 16.0, 18.0}
+    assert len([c for c in left if c.match_id == "b"]) == 10
+
+
+@needs_ffmpeg
+def test_sample_frames_writes_a_holdout_and_avoids_earlier_datasets(
+    tmp_path: Path,
+    data_root: Path,  # noqa: F811
+) -> None:
+    from saha_ml.quality.run import run_quality
+
+    downloader, _ = fake_downloader(make_clip(tmp_path / "clip.mp4", seconds=40))
+    for match in ("m-one", "m-two"):
+        ingest("https://youtu.be/yTW5cxUMdMc", match, downloader=downloader, log=lambda _: None)
+        run_quality(match, log=lambda _: None)
+
+    out = sampler.sample_frames("batch", count=4, holdout=2, log=lambda _: None)
+    held = out.with_name(f"{out.name}-holdout")
+    rows = {d: list(csv.DictReader((d / "manifest.csv").open())) for d in (out, held)}
+    assert (len(rows[out]), len(rows[held])) == (4, 2)
+    assert not {r["image"] for r in rows[out]} & {r["image"] for r in rows[held]}
+    assert {r["match_id"] for r in rows[held]} == {"m-one", "m-two"}  # one from each
+    info = json.loads((out / "dataset.json").read_text())
+    held_info = json.loads((held / "dataset.json").read_text())
+    assert info["holdout"] == held.name and held_info["holdout_of"] == out.name
+    assert "never pre-filled" in held_info["purpose"]
+
+    taken = [(r["match_id"], float(r["t_s"])) for d in rows for r in rows[d]]
+    later = sampler.sample_frames("later", count=2, log=lambda _: None)
+    for r in csv.DictReader((later / "manifest.csv").open()):
+        for match, t in taken:
+            assert r["match_id"] != match or abs(float(r["t_s"]) - t) >= CFG.min_gap_s
+    with pytest.raises(ValueError, match="holdout"):
+        sampler.sample_frames("g", count=2, holdout=1, golden=True, log=lambda _: None)
 
 
 def test_golden_config_reads_unquoted_dates() -> None:

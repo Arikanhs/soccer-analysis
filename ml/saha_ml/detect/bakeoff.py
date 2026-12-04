@@ -17,7 +17,7 @@ from typing import Literal
 
 import cv2
 import numpy as np
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from saha_ml.config import ConfigModel, load_config
 from saha_ml.detect.backends import build_detector, pick_device
@@ -56,10 +56,29 @@ class BakeoffConfig(ConfigModel):
     candidates: list[Candidate]
 
 
+class PrefillConfig(ConfigModel):
+    candidate: str  # a bakeoff candidate, by name
+    min_score: dict[str, float]  # per detector kind
+    labels: dict[str, str]  # CVAT label per detector kind
+
+    @model_validator(mode="after")
+    def _same_kinds(self) -> PrefillConfig:
+        if set(self.min_score) != set(self.labels):
+            raise ValueError("prefill: min_score and labels must list the same kinds")
+        return self
+
+
 class DetectConfig(ConfigModel):
     eval: EvalConfig
     bakeoff: BakeoffConfig
     wasb: WASBConfig
+    prefill: PrefillConfig
+
+    @model_validator(mode="after")
+    def _prefill_candidate(self) -> DetectConfig:
+        if self.prefill.candidate not in {c.name for c in self.bakeoff.candidates}:
+            raise ValueError(f"prefill.candidate {self.prefill.candidate!r} is not a candidate")
+        return self
 
 
 def load_detect_config() -> DetectConfig:

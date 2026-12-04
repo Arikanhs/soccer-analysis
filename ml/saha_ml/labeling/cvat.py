@@ -5,6 +5,7 @@ CVAT runs in Docker on the Mac (`make cvat-up`) at http://localhost:8080 only.
 
 from __future__ import annotations
 
+import json
 import os
 from collections.abc import Callable
 from pathlib import Path
@@ -16,6 +17,7 @@ from saha_ml.config import ConfigModel, load_config
 from saha_ml.paths import repo_root
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png"}
+PREFILL_FILE = "prefill.json"  # written by `saha detect prefill` into a dataset folder
 
 
 class Attribute(ConfigModel):
@@ -126,18 +128,85 @@ def setup(*, cfg: CvatConfig | None = None, log: Callable[[str], None] = print) 
         return {key: ensure_project(client, spec, log) for key, spec in cfg.projects.items()}
 
 
+def prefill_shapes(
+    record: dict[str, Any], frames: dict[str, int], labels: list[Any]
+) -> list[dict[str, Any]]:
+    """CVAT rectangles for a prefill.json `record`. `frames`: image name -> the task's frame
+    index; `labels`: the project's labels (id, name, attributes). Attributes get their defaults,
+    and nothing is marked occluded: the captain sets both while correcting."""
+    by_name = {label.name: label for label in labels}
+    shapes = []
+    for image, boxes in record["images"].items():
+        if image not in frames:
+            raise RuntimeError(f"{image} is not in the task")
+        for box in boxes:
+            label = by_name.get(box["label"])
+            if label is None:
+                raise RuntimeError(f"label {box['label']!r} is not in the CVAT project")
+            shapes.append(
+                {
+                    "type": "rectangle",
+                    "frame": frames[image],
+                    "label_id": label.id,
+                    "points": box["box"],
+                    "occluded": False,
+                    "z_order": 0,
+                    "source": "auto",
+                    "score": box["score"],
+                    "attributes": [
+                        {"spec_id": a.id, "value": a.default_value} for a in label.attributes
+                    ],
+                }
+            )
+    return shapes
+
+
+def _upload_prefill(client: Any, task: Any, project_id: int, record: dict[str, Any]) -> int:
+    from cvat_sdk.api_client import models
+
+    frames = {Path(f.name).name: i for i, f in enumerate(task.get_frames_info())}
+    labels = client.projects.retrieve(project_id).get_labels()
+    shapes = [
+        models.LabeledShapeRequest(
+            **{
+                **shape,
+                "type": models.ShapeType(shape["type"]),
+                "attributes": [models.AttributeValRequest(**a) for a in shape["attributes"]],
+            }
+        )
+        for shape in prefill_shapes(record, frames, labels)
+    ]
+    task.set_annotations(models.LabeledDataRequest(shapes=shapes))
+    saved = len(task.get_annotations().shapes)
+    if saved != len(shapes):
+        raise RuntimeError(f"uploaded {len(shapes)} boxes but CVAT has {saved}")
+    return saved
+
+
 def push(
     dataset: Path,
     *,
     project: str = "detection",
+    prefill: bool = False,
     cfg: CvatConfig | None = None,
     log: Callable[[str], None] = print,
 ) -> int:
-    """Upload a dataset's images as one task, named after the dataset folder."""
+    """Upload a dataset's images as one task, named after the dataset folder. With `prefill`,
+    also upload the boxes in its prefill.json, for the captain to correct."""
     cfg = cfg or load_cvat_config()
     if project not in cfg.projects:
         raise RuntimeError(f"unknown project {project!r}; configured: {', '.join(cfg.projects)}")
     images = dataset_images(dataset)
+    record = None
+    prefill_path = dataset / PREFILL_FILE
+    if prefill:
+        if not prefill_path.exists():
+            raise RuntimeError(f"no {PREFILL_FILE}: run `saha detect prefill {dataset}` first")
+        record = json.loads(prefill_path.read_text(encoding="utf-8"))
+        if set(record["images"]) != {p.name for p in images}:
+            raise RuntimeError(f"{PREFILL_FILE} doesn't cover exactly the dataset's images")
+    elif prefill_path.exists():
+        log(f"note: {dataset.name} has a {PREFILL_FILE}; pass --prefill to upload its boxes")
     with _client(cfg) as client:
         project_id = ensure_project(client, cfg.projects[project], log)
         name = dataset.name
@@ -148,7 +217,9 @@ def push(
             resources=[str(p) for p in images],
             data_params={"image_quality": cfg.image_quality, "sorting_method": "natural"},
         )
-    log(
-        f"created task {name!r} (id {task.id}) with {len(images)} images: {cfg.host}/tasks/{task.id}"
-    )
+        log(f"created task {name!r} (id {task.id}) with {len(images)} images")
+        if record is not None:
+            saved = _upload_prefill(client, task, project_id, record)
+            log(f"pre-filled {saved} boxes from {record['candidate']['name']}")
+    log(f"open it at {cfg.host}/tasks/{task.id}")
     return int(task.id)

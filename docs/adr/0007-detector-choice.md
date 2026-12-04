@@ -18,7 +18,11 @@ Published benchmarks don't settle that question for us:
 **Pick the detector by measurement on our own labeled frames, in two rounds.** The golden matches are never used (`load_labeled_frames` refuses them).
 
 1. **Round 1, pretrained COCO weights.** `saha detect bakeoff`, scored on the 24 trial frames. Done; results below.
-2. **Round 2, fine-tuned.** Both families are trained on the same M2 labels and scored on held-out frames from the training matches. The winner is chosen on:
+2. **Round 2, fine-tuned.** Both families are trained on the same M2 labels and scored on held-out frames from the training matches. The winner is chosen on the criteria below. The M2 batch (2026-12-04) has two parts:
+   - **Training:** `detect-v1`, 200 frames. RF-DETR-L 1280 pre-fills the boxes and the captain corrects them (`saha detect prefill`).
+   - **Test:** `detect-v1-holdout`, 40 frames picked in the same run and set aside at random, plus the 24 round-1 trial frames. All are labeled from scratch, because frames pre-filled by one model would tilt a test towards it. The trial frames also give a direct before-and-after against the round-1 table. No test frame is within 6 s of a training frame.
+
+   The criteria, in order:
    1. ball AP and recall, first;
    2. then person AP per class (player, goalkeeper, referee);
    3. then speed, as long as a match can be processed in Colab in reasonable time.

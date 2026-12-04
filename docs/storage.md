@@ -23,6 +23,8 @@ data/
     quality.json              summary and the settings used
     review/coverage.mp4       colour-coded review video
   datasets/<YYYY-MM-DD>_<name>/   saha sample-frames: images/, manifest.csv, dataset.json
+                              (+ prefill.json from saha detect prefill; labels/ from CVAT)
+  datasets/<YYYY-MM-DD>_<name>-holdout/   --holdout: frames labeled from scratch, never trained on
 models/<model>/<YYYY-MM-DD>_<tag>/
 ```
 

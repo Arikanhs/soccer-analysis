@@ -73,11 +73,27 @@ Label what you can make out, with boxes around the blurred shape. If you truly c
 - **Pitch keypoints (M3):** points named as in `ml/configs/pitch/home_arena.yaml`. The rules come with M3.
 - **Events (golden match, M5–M6):** see [docs/evaluation.md](evaluation.md).
 
+## Pre-filled frames
+
+To save drawing, a batch can come with boxes already drawn by a pretrained detector. In CVAT they show up as ordinary boxes; your job is to make each frame look as if you had labeled it yourself, by these same rules. Go through every box and then over the whole frame:
+
+1. **Relabel.** Every person starts as `player`: change goalkeepers and the referee.
+2. **Delete** boxes on anyone outside the boards (the bench, people leaning over the boards, spectators, staff), on reflections, and on balls outside the boards. The detector can't tell inside from outside, so expect a few of these on most frames.
+3. **Check every ball box is really the ball.** If you're not sure, delete it.
+4. **Fix the box.** Tighten loose boxes (zoom in for the ball), and make a box cover the whole person.
+5. **Set what the detector can't:** tick **Occluded** where these rules say so (pre-filled boxes are never marked occluded). Set `in_play` off for a spare ball (pre-filled balls start with it on).
+6. **Add what it missed.** On round 1's test frames it missed about 1 person in 5 and about 1 ball in 3. Missed people are usually partly hidden or far away. Look for the ball near feet, in the air, and on the far side.
+
+**Held-out frames are never pre-filled.** A `-holdout` task starts empty: label it from scratch, by the same rules. These frames test the trained models, and boxes from one detector would tilt the test towards it. Label the held-out task before the pre-filled one if you can, so the detector's boxes don't shape how you draw.
+
 ## Where the frames come from
 
 ```bash
 cd ml
-uv run saha sample-frames --name detect-v1 --count 200 --purpose "first detection batch"
+uv run saha sample-frames --name detect-v1 --count 200 --holdout 40 --purpose "first detection batch"
+uv run saha detect prefill ../data/datasets/<date>_detect-v1            # optional: pre-fill the boxes
+uv run saha cvat push ../data/datasets/<date>_detect-v1-holdout          # empty task
+uv run saha cvat push ../data/datasets/<date>_detect-v1 --prefill        # task with the boxes
 ```
 
 `saha sample-frames` picks frames spread across matches, camera direction, lighting, blur and how crowded the view is. It never picks two frames within a few seconds of each other in the same match. It writes them to `data/datasets/<date>_<name>/`:
@@ -86,4 +102,6 @@ uv run saha sample-frames --name detect-v1 --count 200 --purpose "first detectio
 - `manifest.csv`: each frame's match, frame number and a YouTube link to that exact moment, so you can watch the play around it;
 - `dataset.json`: the settings, plus the git commit that made the dataset.
 
-Golden-match frames are refused unless you ask for evaluation labels with `--golden`. Datasets are never overwritten: a new batch gets a new name.
+With `--holdout 40`, 40 more frames are picked in the same run and set aside at random, a share from each match, in `<date>_<name>-holdout/`. A new batch never picks a frame within a few seconds of one already in a dataset, so nothing is labeled twice and a held-out frame has no near-copy among the training frames.
+
+Golden-match frames are refused unless you ask for evaluation labels with `--golden`; they are never pre-filled. Datasets are never overwritten: a new batch gets a new name.

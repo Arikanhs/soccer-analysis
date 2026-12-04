@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -43,3 +45,40 @@ def test_dataset_images(tmp_path: Path) -> None:
     (tmp_path / "images" / "a.jpg").write_bytes(b"x")
     (tmp_path / "images" / "notes.txt").write_text("skip me")
     assert [p.name for p in cvat.dataset_images(tmp_path)] == ["a.jpg", "b.jpg"]
+
+
+def _labels() -> list[SimpleNamespace]:
+    in_play = SimpleNamespace(id=11, default_value="true")
+    return [
+        SimpleNamespace(id=1, name="player", attributes=[]),
+        SimpleNamespace(id=4, name="ball", attributes=[in_play]),
+    ]
+
+
+def test_prefill_shapes_become_cvat_rectangles() -> None:
+    record = {
+        "images": {
+            "a.jpg": [{"label": "player", "box": [1, 2, 30, 80], "score": 0.9}],
+            "b.jpg": [{"label": "ball", "box": [100, 100, 113, 113], "score": 0.4}],
+        }
+    }
+    player, ball = cvat.prefill_shapes(record, {"a.jpg": 0, "b.jpg": 1}, _labels())
+    assert (player["frame"], player["label_id"], player["points"]) == (0, 1, [1, 2, 30, 80])
+    assert player["source"] == "auto" and player["occluded"] is False
+    assert (ball["frame"], ball["label_id"], ball["score"]) == (1, 4, 0.4)
+    assert ball["attributes"] == [{"spec_id": 11, "value": "true"}]
+    with pytest.raises(RuntimeError, match="not in the task"):
+        cvat.prefill_shapes(record, {"a.jpg": 0}, _labels())
+    record["images"]["a.jpg"][0]["label"] = "coach"
+    with pytest.raises(RuntimeError, match="not in the CVAT project"):
+        cvat.prefill_shapes(record, {"a.jpg": 0, "b.jpg": 1}, _labels())
+
+
+def test_push_with_prefill_checks_the_file_before_contacting_cvat(tmp_path: Path) -> None:
+    (tmp_path / "images").mkdir()
+    (tmp_path / "images" / "a.jpg").write_bytes(b"x")
+    with pytest.raises(RuntimeError, match="saha detect prefill"):
+        cvat.push(tmp_path, prefill=True)
+    (tmp_path / cvat.PREFILL_FILE).write_text(json.dumps({"images": {"other.jpg": []}}))
+    with pytest.raises(RuntimeError, match="doesn't cover"):
+        cvat.push(tmp_path, prefill=True)

@@ -59,3 +59,15 @@ wasb:
   weights: models/pretrained/wasb/wasb_soccer_best.pth.tar
   weights_url: https://drive.google.com/uc?export=download&id=1pg0MpMtKZ6ziYEr4oyfKYPOO3hjLw94l
   weights_sha256: d0369572807c2baf751880d6cdf3cce9fc6283fa8d153f18af6baf4e64d2646c
+
+# `saha detect prefill <dataset>`: boxes from a pretrained detector for the captain to correct in
+# CVAT (`saha cvat push --prefill`), instead of drawing every box. Held-out and golden datasets
+# are refused: they are labeled from scratch (ADR 0007).
+prefill:
+  candidate: rfdetr-l-1280 # the best single setup in round 1
+  # Measured on round 1's 24 frames. People at 0.5 kept 162 of the 202 labeled (164 at 0.3)
+  # with one wrong box fewer per frame. The ball at 0.3 kept 11 of 17 with no wrong ball;
+  # lower cut-offs add wrong balls, which do more harm than missing ones (docs/labeling.md).
+  min_score: { person: 0.5, ball: 0.3 }
+  # CVAT label per detector kind: every person starts as a player.
+  labels: { person: player, ball: ball }

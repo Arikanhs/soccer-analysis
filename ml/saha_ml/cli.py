@@ -214,6 +214,14 @@ def ingest(
 def sample_frames(
     name: Annotated[str, typer.Option("--name", help="Dataset name, e.g. detect-v1")],
     count: Annotated[int, typer.Option("--count", help="How many frames to pick")] = 200,
+    holdout: Annotated[
+        int,
+        typer.Option(
+            "--holdout",
+            help="Also pick this many frames into <name>-holdout: labeled from scratch, "
+            "never trained on, to test models fairly",
+        ),
+    ] = 0,
     match: Annotated[
         list[str] | None,
         typer.Option("--match", help="Only these matches (default: every ingested match)"),
@@ -228,7 +236,15 @@ def sample_frames(
     from saha_ml.ingest.sampler import sample_frames as run
 
     try:
-        run(name, count=count, matches=match, golden=golden, purpose=purpose, log=typer.echo)
+        run(
+            name,
+            count=count,
+            holdout=holdout,
+            matches=match,
+            golden=golden,
+            purpose=purpose,
+            log=typer.echo,
+        )
     except (IngestError, RuntimeError, ValueError) as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from exc
@@ -253,12 +269,16 @@ def cvat_push(
     project: Annotated[
         str, typer.Option("--project", help="Project key in cvat.yaml")
     ] = "detection",
+    prefill: Annotated[
+        bool,
+        typer.Option("--prefill", help="Also upload the boxes from `saha detect prefill`"),
+    ] = False,
 ) -> None:
     """Upload a dataset's frames to CVAT as one labeling task."""
     from saha_ml.labeling.cvat import push
 
     try:
-        push(dataset, project=project, log=typer.echo)
+        push(dataset, project=project, prefill=prefill, log=typer.echo)
     except Exception as exc:  # network and API errors from the SDK
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from exc
@@ -352,3 +372,18 @@ def detect_bakeoff(
     from saha_ml.detect.bakeoff import run_bakeoff
 
     run_bakeoff(only, log=typer.echo)
+
+
+@detect_app.command("prefill")
+def detect_prefill(
+    dataset: Annotated[Path, typer.Argument(help="Dataset folder from `saha sample-frames`")],
+) -> None:
+    """Pre-fill a dataset's boxes with a pretrained detector (configs/detect.yaml, `prefill`),
+    to correct in CVAT after `saha cvat push --prefill`. Needs `uv sync --group bakeoff`."""
+    from saha_ml.detect.prefill import prefill
+
+    try:
+        prefill(dataset, log=typer.echo)
+    except RuntimeError as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
