@@ -28,6 +28,7 @@ class LabeledFrame:
     image: Path
     match_id: str
     boxes: tuple[LabeledBox, ...]
+    frame: int | None = None  # frame number in data/videos/<match_id>/video.mp4
 
 
 def parse_cvat_images_xml(xml_text: str) -> dict[str, tuple[LabeledBox, ...]]:
@@ -71,8 +72,9 @@ def load_labeled_frames(
                 raise ValueError(f"{name} has frames from {row['match_id']}, a golden match")
             file_name = Path(row["image"]).name
             if file_name in labels:
+                frame = int(row["frame"]) if row.get("frame") else None
                 frames.append(
-                    LabeledFrame(dataset / row["image"], row["match_id"], labels[file_name])
+                    LabeledFrame(dataset / row["image"], row["match_id"], labels[file_name], frame)
                 )
     if not frames:
         raise ValueError(f"no labeled frames in {dataset}")

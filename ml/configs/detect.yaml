@@ -43,3 +43,19 @@ bakeoff:
     - { name: rfdetr-l-1280, backend: rfdetr, model: large, input: 1280 }
     - { name: rfdetr-l-tiled, backend: rfdetr, model: large, input: null, tiles: [3, 2] }
     - { name: rfdetr-l-1280-balltiles, backend: rfdetr, model: large, input: 1280, tiles: [3, 2], tile_kinds: [ball] }
+    # Ball-only: WASB reads three consecutive frames (`clip`: past = t-2..t, centered =
+    # t-1..t+1). `input`: width the frames are shrunk to (512 is WASB's own setting).
+    - { name: wasb-512-centered, backend: wasb, input: 512, clip: centered }
+    - { name: wasb-512-past, backend: wasb, input: 512, clip: past }
+    - { name: wasb-1024-centered, backend: wasb, input: 1024, clip: centered }
+    - { name: wasb-1536-centered, backend: wasb, input: 1536, clip: centered }
+
+# WASB ball detector (Tarashima et al., BMVC 2023), fetched on first use. Code: MIT, pinned to a
+# commit; weights: the authors' soccer model (license not stated), checked by SHA-256.
+wasb:
+  repo: models/third_party/WASB-SBDT
+  repo_url: https://github.com/nttcom/WASB-SBDT
+  commit: 923462cacdeb3353b84ddebdedb3f4b7a8553b0f
+  weights: models/pretrained/wasb/wasb_soccer_best.pth.tar
+  weights_url: https://drive.google.com/uc?export=download&id=1pg0MpMtKZ6ziYEr4oyfKYPOO3hjLw94l
+  weights_sha256: d0369572807c2baf751880d6cdf3cce9fc6283fa8d153f18af6baf4e64d2646c

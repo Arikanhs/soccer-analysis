@@ -10,7 +10,7 @@ One file per decision, named `NNNN-short-title.md`. To change a decision, write 
 | [0004](0004-website-hosting.md) | Website hosting | Proposed; confirm in W5 |
 | [0005](0005-annotation-tool.md) | Annotation tool | Accepted: CVAT, self-hosted |
 | [0006](0006-web-data-access.md) | Web data access, demo data and the auth stub | Accepted |
-| [0007](0007-detector-choice.md) | Detector choice by measurement | Accepted; round 2 (fine-tuned) picks the detector |
+| [0007](0007-detector-choice.md) | Detector choice by measurement, and a separate ball model | Accepted; round 2 (fine-tuned) picks the people detector |
 
 ## Template
 

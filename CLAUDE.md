@@ -7,6 +7,7 @@ Video analytics for our amateur 6v6 (halı saha) team. An offline ML pipeline (`
 **M2 (detection + tracking baseline) is in progress** on branch `phase-m2`. Phase 0, M1 and W1 are merged into `main`.
 
 - The detector is chosen by measurement (ADR 0007), because the captain wants the best-performing option and licensing isn't a concern. Round 1 (pretrained, `saha detect bakeoff`) is done and favours RF-DETR Large at 1280 px. Round 2 fine-tunes both families on the M2 labels.
+- The ball gets its own multi-frame model (captain's choice). WASB's ready-made soccer weights don't transfer to our footage (ball AP under 7), so it will be trained on our clips (ADR 0007).
 - Next: the captain labels the M2 batch in CVAT, then both detectors are fine-tuned in Colab.
 - The website runs on demo data (ADR 0006): English by default, Turkish under `/tr`, `make dev` on port 3030.
 - Four matches are ingested: three for training and `2026-10-21`, the golden match (`ml/configs/golden.yaml`). Never train or tune on the golden match.

@@ -224,3 +224,42 @@ def test_report_and_config() -> None:
     report = render_report([CandidateResult("x", person, ball, 12.0)], [frame], info, CFG)
     assert "| x | – | – | – | 0.0 | 0.0 | 0.0 | – | 12 |" in report
     assert "one ball is 100.0 points" in report
+
+
+def test_wasb_heatmap_peaks() -> None:
+    from saha_ml.detect.wasb import heatmap_peaks
+
+    yy, xx = np.mgrid[0:60, 0:100]
+    hm = 0.9 * np.exp(-((xx - 20) ** 2 + (yy - 30) ** 2) / 8.0)
+    hm += 0.6 * np.exp(-((xx - 70) ** 2 + (yy - 10) ** 2) / 8.0)
+    peaks = sorted(heatmap_peaks(hm.astype(np.float32), 0.3), key=lambda p: -p[2])
+    assert len(peaks) == 2
+    (x1, y1, s1), (x2, y2, s2) = peaks
+    assert (round(x1), round(y1)) == (20, 30) and s1 == pytest.approx(0.9, abs=0.01)
+    assert (round(x2), round(y2)) == (70, 10) and s2 == pytest.approx(0.6, abs=0.01)
+    assert heatmap_peaks(hm.astype(np.float32), 0.95) == []
+
+
+def test_wasb_config_reads_attribute_style() -> None:
+    from saha_ml.detect.wasb import _attrdict
+
+    cfg = _attrdict({"MODEL": {"EXTRA": {"STAGES": [{"N": 1}]}}, "frames_in": 3})
+    assert cfg.MODEL.EXTRA.STAGES[0].N == 1 and cfg["frames_in"] == 3
+    with pytest.raises(AttributeError):
+        _ = cfg.missing
+
+
+def test_read_clip_reads_consecutive_frames(tmp_path: Path) -> None:
+    import cv2
+
+    from saha_ml.detect.bakeoff import read_clip
+
+    video = tmp_path / "v.avi"
+    writer = cv2.VideoWriter(str(video), cv2.VideoWriter_fourcc(*"MJPG"), 30, (64, 48))
+    for i in range(10):
+        writer.write(np.full((48, 64, 3), 20 * i, np.uint8))
+    writer.release()
+    clip = read_clip(video, 3, 3)
+    assert [round(float(f.mean()) / 20) for f in clip] == [3, 4, 5]
+    with pytest.raises(ValueError):
+        read_clip(video, -1, 3)

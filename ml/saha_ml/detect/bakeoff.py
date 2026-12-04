@@ -13,13 +13,14 @@ from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from importlib import metadata
 from pathlib import Path
+from typing import Literal
 
 import cv2
 import numpy as np
 from pydantic import Field
 
 from saha_ml.config import ConfigModel, load_config
-from saha_ml.detect.backends import Backend, build_detector, pick_device
+from saha_ml.detect.backends import build_detector, pick_device
 from saha_ml.detect.base import Box, Detection, Detector
 from saha_ml.detect.dataset import LabeledFrame, load_labeled_frames
 from saha_ml.detect.metrics import (
@@ -30,14 +31,18 @@ from saha_ml.detect.metrics import (
     score_kind,
 )
 from saha_ml.detect.tiling import TiledDetector
+from saha_ml.detect.wasb import WASBBallDetector, WASBConfig, fetch_wasb
 from saha_ml.paths import data_dir, git_commit
 
 
 class Candidate(ConfigModel):
     name: str
-    backend: Backend
-    model: str
+    backend: Literal["ultralytics", "rfdetr", "wasb"]
+    model: str | None = None
     input: int | None = None
+    # wasb: the three frames fed for a labeled frame t. past = t-2, t-1, t; centered = t-1, t,
+    # t+1 (offline, the next frame is available too).
+    clip: Literal["past", "centered"] = "centered"
     tiles: tuple[int, int] | None = None
     tile_kinds: list[str] | None = None  # kinds taken from the tiles; default all
 
@@ -54,6 +59,7 @@ class BakeoffConfig(ConfigModel):
 class DetectConfig(ConfigModel):
     eval: EvalConfig
     bakeoff: BakeoffConfig
+    wasb: WASBConfig
 
 
 def load_detect_config() -> DetectConfig:
@@ -63,7 +69,7 @@ def load_detect_config() -> DetectConfig:
 @dataclass(frozen=True)
 class CandidateResult:
     name: str
-    person: ClassScore
+    person: ClassScore | None  # None for ball-only models
     ball: ClassScore
     ms_per_frame: float
 
@@ -98,6 +104,82 @@ def _detector(cand: Candidate, cfg: DetectConfig, device: str) -> Detector:
     return TiledDetector(
         inner, cols, rows, cfg.bakeoff.tile_overlap, cfg.bakeoff.tile_nms_iou, tile_kinds=kinds
     )
+
+
+CLIP_OFFSETS = {"past": (-2, -1, 0), "centered": (-1, 0, 1)}
+
+
+def read_clip(video: Path, start: int, count: int) -> list[np.ndarray]:
+    """`count` consecutive frames from `start` (one seek, then sequential reads)."""
+    from saha_ml.ingest.sampler import read_frame
+
+    if start < 0:
+        raise ValueError(f"clip starts before the first frame of {video}")
+    capture = cv2.VideoCapture(str(video))
+    try:
+        clip = [read_frame(capture, start)]
+        for i in range(1, count):
+            ok, image = capture.read()
+            if not ok:
+                raise RuntimeError(f"cannot read frame {start + i} of {video}")
+            clip.append(image)
+    finally:
+        capture.release()
+    return clip
+
+
+def _clips(frames: list[LabeledFrame], offsets: tuple[int, ...]) -> list[list[np.ndarray]]:
+    clips = []
+    for f in frames:
+        if f.frame is None:
+            raise ValueError(f"{f.image.name}: the manifest has no frame number")
+        video = data_dir() / "videos" / f.match_id / "video.mp4"
+        clips.append(read_clip(video, f.frame + offsets[0], len(offsets)))
+    return clips
+
+
+def _predict_all(
+    cand: Candidate,
+    cfg: DetectConfig,
+    device: str,
+    frames: list[LabeledFrame],
+    images: list[np.ndarray],
+    log: Callable[[str], None],
+) -> tuple[list[list[Detection]], float]:
+    """Detections per labeled frame, and inference milliseconds per frame (decoding excluded)."""
+    warmup = cfg.bakeoff.warmup_frames
+    preds: list[list[Detection]] = []
+    elapsed = 0.0
+    if cand.backend == "wasb":
+        fetch_wasb(cfg.wasb, log)
+        offsets = CLIP_OFFSETS[cand.clip]
+        target = offsets.index(0)
+        clips = _clips(frames, offsets)
+        drift = max(
+            float(np.abs(c[target].astype(np.int16) - img.astype(np.int16)).mean())
+            for c, img in zip(clips, images, strict=True)
+        )
+        log(
+            f"{cand.name}: clips read; largest mean pixel difference to the labeled JPEGs {drift:.1f}"
+        )
+        ball = WASBBallDetector(cfg.wasb, cand.input or 512, device, cfg.eval.min_score)
+        for clip in clips[:warmup]:
+            ball.predict_clip(clip)
+        for clip in clips:
+            start = time.perf_counter()
+            preds.append(ball.predict_clip(clip)[target])
+            _sync(device)
+            elapsed += time.perf_counter() - start
+        return preds, 1000 * elapsed / len(clips)
+    detector = _detector(cand, cfg, device)
+    for image in images[:warmup]:
+        detector.predict(image)
+    for image in images:
+        start = time.perf_counter()
+        preds.append(detector.predict(image))
+        _sync(device)
+        elapsed += time.perf_counter() - start
+    return preds, 1000 * elapsed / len(images)
 
 
 def _sync(device: str) -> None:
@@ -136,7 +218,7 @@ def render_report(
     results: list[CandidateResult], frames: list[LabeledFrame], info: RunInfo, cfg: EvalConfig
 ) -> str:
     op = cfg.operating_score
-    persons = results[0].person.labeled if results else 0
+    persons = next((r.person.labeled for r in results if r.person), 0)
     balls = results[0].ball.labeled if results else 0
     lines = [
         f"# Detector bake-off: {info.dataset}",
@@ -157,9 +239,10 @@ def render_report(
         "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for r in results:
+        p = r.person
         lines.append(
-            f"| {r.name} | {_pct(r.person.ap)} | {_pct(r.person.recall)} | "
-            f"{_pct(r.person.precision)} | {_pct(r.ball.ap)} | {_pct(r.ball.recall_any)} | "
+            f"| {r.name} | {_pct(p and p.ap)} | {_pct(p and p.recall)} | "
+            f"{_pct(p and p.precision)} | {_pct(r.ball.ap)} | {_pct(r.ball.recall_any)} | "
             f"{_pct(r.ball.recall)} | {_pct(r.ball.precision)} | {r.ms_per_frame:.0f} |"
         )
     lines += [
@@ -236,25 +319,15 @@ def run_bakeoff(only: list[str] | None = None, log: Callable[[str], None] = prin
     all_preds: dict[str, list[list[Detection]]] = {}
     for cand in candidates:
         log(f"{cand.name}: loading")
-        detector = _detector(cand, cfg, device)
-        for image in images[: cfg.bakeoff.warmup_frames]:
-            detector.predict(image)
-        preds: list[list[Detection]] = []
-        elapsed = 0.0
-        for image in images:
-            start = time.perf_counter()
-            preds.append(detector.predict(image))
-            _sync(device)
-            elapsed += time.perf_counter() - start
+        preds, ms = _predict_all(cand, cfg, device, frames, images, log)
         person, ball = evaluate(frames, preds, cfg.eval)
-        result = CandidateResult(cand.name, person, ball, 1000 * elapsed / len(images))
+        result = CandidateResult(cand.name, None if cand.backend == "wasb" else person, ball, ms)
         results.append(result)
         all_preds[cand.name] = preds
         log(
-            f"{cand.name}: person AP {_pct(person.ap)}, ball AP {_pct(ball.ap)}, "
-            f"ball recall (any) {_pct(ball.recall_any)}, {result.ms_per_frame:.0f} ms/frame"
+            f"{cand.name}: person AP {_pct(result.person.ap if result.person else None)}, "
+            f"ball AP {_pct(ball.ap)}, ball recall (any) {_pct(ball.recall_any)}, {ms:.0f} ms/frame"
         )
-        del detector
 
     info = RunInfo(
         dataset=cfg.bakeoff.dataset,
@@ -295,14 +368,14 @@ def run_bakeoff(only: list[str] | None = None, log: Callable[[str], None] = prin
 
     # Overlays for the best candidate of each backend (by ball AP, then person AP).
     by_name = {c.name: c for c in candidates}
+
+    def rank(r: CandidateResult) -> tuple[float, float]:
+        return (r.ball.ap or 0.0, (r.person.ap if r.person else None) or 0.0)
+
     best: dict[str, CandidateResult] = {}
     for r in results:
         backend = by_name[r.name].backend
-        key = (r.ball.ap or 0.0, r.person.ap or 0.0)
-        if backend not in best or key > (
-            best[backend].ball.ap or 0.0,
-            best[backend].person.ap or 0.0,
-        ):
+        if backend not in best or rank(r) > rank(best[backend]):
             best[backend] = r
     for r in best.values():
         folder = out_dir / "overlays" / r.name

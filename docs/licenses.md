@@ -99,6 +99,7 @@ Weights are downloaded to `models/pretrained/` (gitignored): YOLO26 from Ultraly
 |---|---|---|---|
 | YOLO26 m, l, x (COCO) | github.com/ultralytics/assets releases, v8.4.0 | AGPL-3.0 | Detector comparison, round 1 (ADR 0007) |
 | RF-DETR Medium, Large (COCO) | repo.roboflow.com/rfdetr | Apache-2.0 | Detector comparison, round 1 (ADR 0007) |
+| WASB soccer weights (`wasb_soccer_best.pth.tar`) | Google Drive link in github.com/nttcom/WASB-SBDT (code MIT, pinned commit `923462c`, cloned into `models/third_party/`, not into git) | Not stated for the weights | Ball model comparison (ADR 0007). Loaded with `weights_only=True`, checked by SHA-256 |
 
 COCO itself (the images these were trained on) is CC BY 4.0 for the annotations, with images under their Flickr terms; we don't use the dataset directly.
 

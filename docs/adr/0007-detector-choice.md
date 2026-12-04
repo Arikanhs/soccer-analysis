@@ -1,6 +1,6 @@
 # 0007. Detector choice by measurement
 
-- Status: Accepted. Round 1 is done; round 2 picks the detector
+- Status: Accepted. Round 1 is done; round 2 picks the people detector. The ball gets its own model, trained on our clips (see below)
 - Date: 2026-12-04
 - Supersedes steps 1–2 of [0002](0002-detector-licensing.md)
 
@@ -63,6 +63,31 @@ Smaller sizes are in the report: yolo26m and yolo26l at 640, and rfdetr-M at 576
 - **Two balls are missed by every candidate:** one against a player's foot near the camera, and one at a far player's feet. Fine-tuning has to fix cases like these.
 
 So round 1 favours RF-DETR, with Large at 1280 px as the best single setup. These are COCO weights, though, and fine-tuning can change the order. Round 2 decides.
+
+## A separate ball model (captain, 2026-12-04)
+
+The captain chose a dedicated model for the ball, separate from the one for people. Ball specialists such as the TrackNet family, WASB and TOTNet read several consecutive frames at once and output a heatmap of where the ball is. Seeing motion helps with exactly the balls single-frame detectors miss: small, blurred, or half hidden.
+
+**WASB's ready-made soccer model, tested on the same 24 frames (2026-12-04).** WASB is from BMVC 2023; its code is MIT and pinned in `configs/detect.yaml`. For each labeled frame, its neighbours were read from the video. They match the labeled JPEGs to within 1.3 grey levels on average.
+
+| Candidate | Ball AP | Ball recall (any) | Ball recall at 0.3 | ms / frame (Mac) |
+|---|---:|---:|---:|---:|
+| wasb, 512 × 288 (its own setting), frames t-1..t+1 | 1.1 | 35.3 | 0.0 | 68 |
+| wasb, 512 × 288, frames t-2..t | 3.7 | 35.3 | 5.9 | 68 |
+| wasb, 1024 × 576, t-1..t+1 | 6.9 | 64.7 | 23.5 | 590 |
+| wasb, 1536 × 864, t-1..t+1 | 0.9 | 70.6 | 11.8 | 1678 |
+
+It doesn't transfer to our footage. It makes many confident false detections: at 1536 px, a median of 8.5 per frame above 0.3, and up to 76. On a frame with a clearly visible 25 px ball, its heatmap read 0.009 at the ball, and its strongest spot (0.39) was on the far wall.
+
+The pre- and post-processing follow the authors' code: resize to 512 × 288, RGB, ImageNet normalisation, three frames stacked, sigmoid heatmaps, blob centres. So the cause is the training data, not the setup. Its soccer weights come from four fixed-camera clips of one outdoor stadium (D'Orazio et al., 2009), far from a wide-angle indoor arena with boards, glass and lights.
+
+**Plan for the ball, so that a specialist is trained on our footage:**
+
+1. **Fine-tune the single-frame detector** (round 2) on the M2 batch. People need it anyway, and it gives a strong ball baseline.
+2. **Pre-fill the ball** on short clips of consecutive frames with that detector. The captain corrects the positions; a ball is one point per frame, faster than boxes.
+3. **Train a multi-frame ball model on those clips.** We'd use WASB's network: its repository ships no training code, so we write the training loop, with TOTNet's MIT-licensed trainer as a reference. Then compare it with the fine-tuned detector's ball on held-out frames.
+
+The ball used downstream comes from whichever of the two scores better. The trackers and the event engine use the ball and people outputs together, as described in the brief, M2 step 3 and §7.
 
 ## Consequences
 
