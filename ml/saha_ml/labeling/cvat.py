@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
@@ -18,6 +19,7 @@ from saha_ml.paths import repo_root
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png"}
 PREFILL_FILE = "prefill.json"  # written by `saha detect prefill` into a dataset folder
+EXPORT_FORMAT = "CVAT for images 1.1"  # what saha_ml.detect.dataset reads
 
 
 class Attribute(ConfigModel):
@@ -223,3 +225,38 @@ def push(
             log(f"pre-filled {saved} boxes from {record['candidate']['name']}")
     log(f"open it at {cfg.host}/tasks/{task.id}")
     return int(task.id)
+
+
+def export_path(dataset: Path, now: datetime | None = None) -> Path:
+    """labels/cvat-images-1.1_<UTC time>.zip: names sort by time, so the newest is last."""
+    stamp = (now or datetime.now(UTC)).strftime("%Y-%m-%dT%H%M%SZ")
+    return dataset / "labels" / f"cvat-images-1.1_{stamp}.zip"
+
+
+def pull(
+    dataset: Path,
+    *,
+    project: str = "detection",
+    cfg: CvatConfig | None = None,
+    log: Callable[[str], None] = print,
+) -> Path:
+    """Export the labels of the dataset's task (no images) into its labels/ folder."""
+    from cvat_sdk.core.proxies.types import Location
+
+    cfg = cfg or load_cvat_config()
+    if project not in cfg.projects:
+        raise RuntimeError(f"unknown project {project!r}; configured: {', '.join(cfg.projects)}")
+    with _client(cfg) as client:
+        project_id = ensure_project(client, cfg.projects[project], log)
+        tasks = [t for t in client.tasks.list() if t.name == dataset.name]
+        tasks = [t for t in tasks if t.project_id == project_id]
+        if len(tasks) != 1:
+            raise RuntimeError(f"expected one task named {dataset.name!r}, found {len(tasks)}")
+        task = tasks[0]
+        for job in task.get_jobs():
+            log(f"job {job.id}: stage {job.stage}, state {job.state}")
+        out = export_path(dataset)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        task.export_dataset(EXPORT_FORMAT, out, include_images=False, location=Location.LOCAL)
+    log(f"saved the labels of task {task.id} to {out}")
+    return out

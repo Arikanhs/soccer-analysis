@@ -284,6 +284,23 @@ def cvat_push(
         raise typer.Exit(1) from exc
 
 
+@cvat_app.command("pull")
+def cvat_pull(
+    dataset: Annotated[Path, typer.Argument(help="Dataset folder pushed with `saha cvat push`")],
+    project: Annotated[
+        str, typer.Option("--project", help="Project key in cvat.yaml")
+    ] = "detection",
+) -> None:
+    """Save a task's labels (CVAT for images 1.1, no images) into the dataset's labels/."""
+    from saha_ml.labeling.cvat import pull
+
+    try:
+        pull(dataset, project=project, log=typer.echo)
+    except Exception as exc:  # network and API errors from the SDK
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
 STAGES = ("quality",)
 """Pipeline stages in order. Detection, tracking, pitch, identity and events join in M2-M6."""
 

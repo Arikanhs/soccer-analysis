@@ -82,3 +82,13 @@ def test_push_with_prefill_checks_the_file_before_contacting_cvat(tmp_path: Path
     (tmp_path / cvat.PREFILL_FILE).write_text(json.dumps({"images": {"other.jpg": []}}))
     with pytest.raises(RuntimeError, match="doesn't cover"):
         cvat.push(tmp_path, prefill=True)
+
+
+def test_exports_sort_by_time_after_older_date_only_names(tmp_path: Path) -> None:
+    from datetime import UTC, datetime
+
+    morning = cvat.export_path(tmp_path, datetime(2026, 12, 4, 9, 5, tzinfo=UTC))
+    evening = cvat.export_path(tmp_path, datetime(2026, 12, 4, 21, 0, tzinfo=UTC))
+    assert morning.name == "cvat-images-1.1_2026-12-04T090500Z.zip"
+    older = tmp_path / "labels" / "cvat-images-1.1_2026-12-03.zip"  # the trial's manual export
+    assert sorted([evening, older, morning]) == [older, morning, evening]

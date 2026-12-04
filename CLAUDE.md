@@ -31,7 +31,7 @@ Update this section when a phase starts and when it ends.
 | `make ingest URL=… MATCH=…` | Downloads a match into `data/videos/<id>/` (`video.mp4`, `proxy.mp4`, `video.json`) |
 | `make coverage MATCH=…` | Coverage pass, then the review video at `data/matches/<id>/review/coverage.mp4` |
 | `make sample-frames NAME=… COUNT=… HOLDOUT=…` | Picks varied frames to label into `data/datasets/`; `HOLDOUT` more go to `<name>-holdout`, labeled from scratch and never trained on |
-| `make cvat-up` / `make cvat-down` | Start or stop CVAT at http://localhost:8080; `saha cvat push <dataset> [--prefill]` uploads frames (and pre-filled boxes) |
+| `make cvat-up` / `make cvat-down` | Start or stop CVAT at http://localhost:8080; `saha cvat push <dataset> [--prefill]` uploads frames (and pre-filled boxes); `saha cvat pull <dataset>` saves the labels |
 | `cd ml && uv sync --group bakeoff` | Installs the detector libraries (torch, ultralytics, rfdetr); `make setup` alone leaves them out |
 | `cd ml && uv run saha detect bakeoff` | Scores the detectors in `configs/detect.yaml` on labeled frames; report in `data/reports/detect/` |
 | `cd ml && uv run saha detect prefill <dataset>` | Pre-fills a dataset's boxes with a pretrained detector, to correct in CVAT; refuses held-out and golden frames |

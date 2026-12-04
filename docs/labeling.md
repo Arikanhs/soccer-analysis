@@ -16,7 +16,7 @@ cd ml && uv run saha cvat push ../data/datasets/<dataset>   # a frame set become
 make cvat-down      # stop when you're done; the labels are kept
 ```
 
-In CVAT, open the task and then its job. Draw a box, pick its label, and tick **Occluded** where these rules say so: hover over the box and press **Q**, and its outline turns dashed. Save often. Press F1 for the keyboard shortcuts.
+In CVAT, open the task and then its job. **Your work is stored only when you save** (the Save button, or Ctrl+S); until then it lives in the browser tab. Draw a box, pick its label, and tick **Occluded** where these rules say so: hover over the box and press **Q**, and its outline turns dashed. Save often. Press F1 for the keyboard shortcuts.
 
 CVAT only runs on this Mac (`127.0.0.1`), so nobody else on the network can open it.
 
@@ -25,7 +25,7 @@ CVAT only runs on this Mac (`127.0.0.1`), so nobody else on the network can open
 - One camera at the near-side boards, level with the halfway line, panning left and right. It's wide-angle and shows most of the pitch most of the time.
 - **In the foreground:** the plexiglass boards and their posts, the "STAFF ONLY" gate, and substitutes or spectators leaning over the boards.
 - **Overlays:** a wall clock (bottom left) and the camera logo (bottom right). Ignore both.
-- **The ball is small:** about 12–14 px across at mid-pitch in a 1080p frame, less on the far side, and about 35–40 px close to the camera. Zoom in to label it.
+- **The ball is small:** about 12–14 px across at mid-pitch in a 1080p frame, less on the far side, and 40–80 px close to the camera. Zoom in to label it.
 - Fast pans blur everything for a moment. Blurred frames are still labeled (see [Blur](#blur)).
 
 ## Round 1: boxes (Phase M2)
@@ -98,6 +98,7 @@ uv run saha sample-frames --name detect-v1 --count 200 --holdout 40 --purpose "f
 uv run saha detect prefill ../data/datasets/<date>_detect-v1            # optional: pre-fill the boxes
 uv run saha cvat push ../data/datasets/<date>_detect-v1-holdout          # empty task
 uv run saha cvat push ../data/datasets/<date>_detect-v1 --prefill        # task with the boxes
+uv run saha cvat pull ../data/datasets/<date>_detect-v1                  # when labeled: save the labels to labels/
 ```
 
 `saha sample-frames` picks frames spread across matches, camera direction, lighting, blur and how crowded the view is. It never picks two frames within a few seconds of each other in the same match. It writes them to `data/datasets/<date>_<name>/`:
