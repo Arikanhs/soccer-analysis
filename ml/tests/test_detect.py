@@ -1,0 +1,226 @@
+"""Detection scoring, labeled-frame loading and tiling. No detector library needed."""
+
+from __future__ import annotations
+
+import csv
+import zipfile
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from saha_ml.detect.bakeoff import (
+    CandidateResult,
+    RunInfo,
+    evaluate,
+    load_detect_config,
+    render_report,
+)
+from saha_ml.detect.base import Box, Detection, iou, nms
+from saha_ml.detect.dataset import (
+    LabeledBox,
+    LabeledFrame,
+    load_labeled_frames,
+    parse_cvat_images_xml,
+)
+from saha_ml.detect.metrics import (
+    EvalConfig,
+    average_precision,
+    ball_quality,
+    match_frame,
+    person_quality,
+    score_kind,
+)
+from saha_ml.detect.tiling import TiledDetector, tile_grid
+
+CFG = EvalConfig(
+    person_labels=["player", "goalkeeper", "referee"],
+    person_iou=0.5,
+    ball_center_px=8,
+    ball_center_rel=0.5,
+    min_score=0.05,
+    operating_score=0.3,
+)
+
+
+def det(
+    x1: float, y1: float, x2: float, y2: float, score: float, kind: str = "person"
+) -> Detection:
+    return Detection(Box(x1, y1, x2, y2), kind, score)
+
+
+def test_iou() -> None:
+    a = Box(0, 0, 10, 10)
+    assert iou(a, a) == 1
+    assert iou(a, Box(5, 0, 15, 10)) == pytest.approx(50 / 150)
+    assert iou(a, Box(20, 20, 30, 30)) == 0
+
+
+def test_ball_matches_by_centre_distance() -> None:
+    quality = ball_quality(CFG)
+    gt = Box(100, 100, 114, 114)  # 14 px ball: radius max(8, 7) = 8 px
+    assert quality(Box(105, 105, 119, 119), gt) is not None  # 7.1 px off: IoU only 0.34
+    assert quality(Box(109, 107, 123, 121), gt) is None  # 11.4 px off
+    big = Box(100, 100, 140, 140)  # 40 px ball near the camera: radius 20 px
+    assert quality(Box(112, 112, 152, 152), big) is not None  # 17 px off
+    assert quality(Box(115, 115, 155, 155), big) is None  # 21.2 px off
+
+
+def test_greedy_matching_highest_score_first() -> None:
+    gts = [Box(0, 0, 10, 20)]
+    preds = [det(0, 0, 10, 20, 0.4), det(1, 0, 11, 20, 0.9)]
+    # The 0.9 detection takes the only box; the 0.4 duplicate is a false positive.
+    assert match_frame(preds, gts, person_quality(CFG)) == [True, False]
+
+
+def test_average_precision() -> None:
+    assert average_precision([0.9, 0.8], [True, True], 2) == pytest.approx(1.0)
+    assert average_precision([0.9], [True], 2) == pytest.approx(0.5)  # half the boxes found
+    # A false positive ranked first: precision 0.5 at full recall.
+    assert average_precision([0.9, 0.8], [False, True], 1) == pytest.approx(0.5)
+    assert average_precision([], [], 3) == 0.0
+    assert average_precision([0.5], [False], 0) is None
+
+
+def test_score_kind_reports_recall_and_precision_at_operating_score() -> None:
+    frames = [
+        (
+            [det(0, 0, 10, 20, 0.9), det(50, 0, 60, 20, 0.2)],
+            [Box(0, 0, 10, 20), Box(50, 0, 60, 20)],
+        ),
+        ([det(0, 0, 10, 20, 0.6)], []),  # a detection with nothing labeled: false positive
+    ]
+    score = score_kind("person", frames, person_quality(CFG), CFG)
+    assert score.labeled == 2
+    assert score.recall_any == 1.0  # both found above min_score
+    assert score.recall == 0.5  # only one at confidence >= 0.3
+    assert score.precision == 0.5  # 0.9 hit, 0.6 miss
+    assert score.detected == 2
+
+
+def test_evaluate_merges_person_labels_and_skips_other_kinds() -> None:
+    frame = LabeledFrame(
+        Path("a.jpg"),
+        "2026-12-02",
+        (
+            LabeledBox("goalkeeper", Box(0, 0, 10, 20), False),
+            LabeledBox("referee", Box(100, 0, 110, 20), False),
+            LabeledBox("ball", Box(200, 200, 214, 214), False),
+        ),
+    )
+    preds = [det(0, 0, 10, 20, 0.9), det(201, 201, 215, 215, 0.5, "ball")]
+    person, ball = evaluate([frame], [preds], CFG)
+    assert (person.labeled, person.recall) == (2, 0.5)
+    assert (ball.labeled, ball.recall) == (1, 1.0)
+
+
+CVAT_XML = """<?xml version="1.0" encoding="utf-8"?>
+<annotations>
+  <image id="0" name="m_f1.jpg" width="1920" height="1080">
+    <box label="player" occluded="1" xtl="10" ytl="20" xbr="30" ybr="80" z_order="0"></box>
+    <box label="ball" occluded="0" xtl="100.5" ytl="200" xbr="114" ybr="213.5" z_order="0">
+      <attribute name="in_play">true</attribute>
+    </box>
+  </image>
+  <image id="1" name="m_f2.jpg" width="1920" height="1080">
+    <tag label="unusable" source="manual"></tag>
+    <box label="player" occluded="0" xtl="1" ytl="2" xbr="3" ybr="4" z_order="0"></box>
+  </image>
+</annotations>"""
+
+
+def test_parse_cvat_xml_skips_unusable_frames() -> None:
+    labels = parse_cvat_images_xml(CVAT_XML)
+    assert list(labels) == ["m_f1.jpg"]
+    player, ball = labels["m_f1.jpg"]
+    assert player == LabeledBox("player", Box(10, 20, 30, 80), True)
+    assert ball.label == "ball" and ball.box.x1 == 100.5 and not ball.occluded
+
+
+def _dataset(root: Path, match_id: str) -> None:
+    ds = root / "datasets" / "trial"
+    (ds / "labels").mkdir(parents=True)
+    with zipfile.ZipFile(ds / "labels" / "cvat-images-1.1_2026-12-03.zip", "w") as z:
+        z.writestr("annotations.xml", CVAT_XML)
+    with (ds / "manifest.csv").open("w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["image", "match_id"])
+        w.writerow(["images/m_f1.jpg", match_id])
+        w.writerow(["images/m_f2.jpg", match_id])
+
+
+def test_load_labeled_frames(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SAHA_DATA_DIR", str(tmp_path))
+    _dataset(tmp_path, "2026-12-02")
+    frames = load_labeled_frames("trial")
+    assert [f.image.name for f in frames] == ["m_f1.jpg"]  # m_f2 is tagged unusable
+    assert frames[0].match_id == "2026-12-02" and len(frames[0].boxes) == 2
+
+
+def test_load_labeled_frames_refuses_golden_matches(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SAHA_DATA_DIR", str(tmp_path))
+    _dataset(tmp_path, "2026-10-21")
+    with pytest.raises(ValueError, match="golden"):
+        load_labeled_frames("trial", forbidden_matches={"2026-10-21"})
+
+
+def test_tile_grid_covers_the_frame_with_overlap() -> None:
+    tiles = tile_grid(1920, 1080, 3, 2, 0.15)
+    assert len(tiles) == 6
+    assert min(t[0] for t in tiles) == 0 and max(t[2] for t in tiles) == 1920
+    assert min(t[1] for t in tiles) == 0 and max(t[3] for t in tiles) == 1080
+    w = tiles[0][2] - tiles[0][0]
+    assert tiles[1][0] < tiles[0][2]  # neighbours overlap
+    assert tiles[0][2] - tiles[1][0] == pytest.approx(0.15 * w, abs=2)
+    assert tile_grid(100, 50, 1, 1, 0.2) == [(0, 0, 100, 50)]
+
+
+class _BallAtTileCentre:
+    """Fake detector: one ball at the centre of whatever image it gets."""
+
+    def predict(self, frame_bgr: np.ndarray) -> list[Detection]:
+        h, w = frame_bgr.shape[:2]
+        return [det(w / 2 - 5, h / 2 - 5, w / 2 + 5, h / 2 + 5, 0.5, "ball")]
+
+
+def test_tiled_detector_maps_tiles_back_to_frame_pixels() -> None:
+    frame = np.zeros((1080, 1920, 3), np.uint8)
+    tiled = TiledDetector(_BallAtTileCentre(), 3, 2, 0.15, nms_iou=0.5)
+    found = tiled.predict(frame)
+    centres = sorted((round(d.box.cx), round(d.box.cy)) for d in found)
+    expected = sorted(
+        (round((x1 + x2) / 2), round((y1 + y2) / 2))
+        for x1, y1, x2, y2 in tile_grid(1920, 1080, 3, 2, 0.15)
+    )
+    assert (960, 540) in centres  # the whole-frame pass
+    assert set(expected) <= set(centres)
+
+
+def test_tiled_detector_can_take_only_some_kinds_from_tiles() -> None:
+    frame = np.zeros((1080, 1920, 3), np.uint8)
+    only_people = TiledDetector(
+        _BallAtTileCentre(), 3, 2, 0.15, 0.5, tile_kinds=frozenset({"person"})
+    )
+    assert [(round(d.box.cx), round(d.box.cy)) for d in only_people.predict(frame)] == [(960, 540)]
+
+
+def test_nms_keeps_the_best_of_overlapping_boxes_per_kind() -> None:
+    kept = nms(
+        [det(0, 0, 10, 10, 0.5), det(1, 0, 11, 10, 0.9), det(0, 0, 10, 10, 0.4, "ball")], 0.5
+    )
+    assert sorted((d.kind, d.score) for d in kept) == [("ball", 0.4), ("person", 0.9)]
+
+
+def test_report_and_config() -> None:
+    cfg = load_detect_config()
+    assert cfg.bakeoff.candidates and cfg.eval.person_iou == 0.5
+    frame = LabeledFrame(
+        Path("a.jpg"), "2026-12-02", (LabeledBox("ball", Box(0, 0, 14, 14), False),)
+    )
+    person, ball = evaluate([frame], [[]], CFG)
+    info = RunInfo("trial", "cpu", "abc1234", "2026-12-04T00:00:00+00:00", {"torch": "2.15.0"})
+    report = render_report([CandidateResult("x", person, ball, 12.0)], [frame], info, CFG)
+    assert "| x | – | – | – | 0.0 | 0.0 | 0.0 | – | 12 |" in report
+    assert "one ball is 100.0 points" in report

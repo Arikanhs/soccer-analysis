@@ -1,0 +1,71 @@
+# 0007. Detector choice by measurement
+
+- Status: Accepted. Round 1 is done; round 2 picks the detector
+- Date: 2026-12-04
+- Supersedes steps 1–2 of [0002](0002-detector-licensing.md)
+
+## Context
+
+ADR 0002 asked the captain to choose between two paths: license this repository under AGPL-3.0 to use Ultralytics YOLO, or use a permissively licensed detector such as RF-DETR. The captain's answer (2026-12-04) was that licensing isn't a concern for now, and that we should go with the best-performing option.
+
+Published benchmarks don't settle that question for us:
+
+- They come from the vendors, and are measured on COCO or Roboflow's RF100-VL.
+- None of them covers a 13 px ball in wide-angle indoor footage.
+
+## Decision
+
+**Pick the detector by measurement on our own labeled frames, in two rounds.** The golden matches are never used (`load_labeled_frames` refuses them).
+
+1. **Round 1, pretrained COCO weights.** `saha detect bakeoff`, scored on the 24 trial frames. Done; results below.
+2. **Round 2, fine-tuned.** Both families are trained on the same M2 labels and scored on held-out frames from the training matches. The winner is chosen on:
+   1. ball AP and recall, first;
+   2. then person AP per class (player, goalkeeper, referee);
+   3. then speed, as long as a match can be processed in Colab in reasonable time.
+
+**Candidates:**
+
+- Ultralytics **YOLO26** m, l and x (AGPL-3.0).
+- **RF-DETR** Medium and Large (Apache-2.0).
+- RF-DETR's XL, 2XL and small "plus" models are out. Their license (PML-1.0) requires a Roboflow platform plan and allows built-in usage tracking. Adding them needs the captain's OK, because it means an account with an outside service.
+
+**Both libraries stay in the `bakeoff` dependency group** until round 2 is done. The winner then moves to the main dependencies and the other is removed. If Ultralytics wins, this repository gets an AGPL-3.0 LICENSE file in the same change, as ADR 0002 explains.
+
+**Privacy and hygiene:**
+
+- Ultralytics' usage analytics are switched off (`sync=False`), and so are its runtime pip installs (`YOLO_AUTOINSTALL=false`).
+- Weights live in `models/pretrained/` (gitignored).
+- The detector sits behind `saha_ml.detect` (ADR 0002, step 3).
+
+## Round 1 results (2026-12-04)
+
+The test set was 24 frames from 2026-11-11, 2026-11-26 and 2026-12-02, with 202 people and 17 balls, on the Mac's GPU (MPS). The full report is in `data/reports/detect/` (gitignored).
+
+| Candidate | Person AP | Ball AP | Ball recall (any) | Ball precision at 0.3 | ms / frame (Mac) |
+|---|---:|---:|---:|---:|---:|
+| yolo26x, 640 | 59.8 | 50.6 | 64.7 | 61.5 | 45 |
+| yolo26x, 1280 | 64.0 | 72.3 | 82.4 | 76.9 | 167 |
+| yolo26x, 640, tiled 3×2 | 47.7 | 76.0 | 94.1 | 63.2 | 415 |
+| yolo26x, 1280, ball also from tiles | 64.0 | 80.5 | 94.1 | 68.8 | 1879 |
+| rfdetr-L, 704 | 68.3 | 68.6 | 76.5 | 84.6 | 63 |
+| **rfdetr-L, 1280** | **68.1** | **81.5** | **94.1** | **91.7** | **217** |
+| rfdetr-L, 704, tiled 3×2 | 52.1 | 84.1 | 100.0 | 68.2 | 430 |
+| rfdetr-L, 1280, ball also from tiles | 67.9 | 78.9 | 94.1 | 70.6 | 1553 |
+
+Smaller sizes are in the report: yolo26m and yolo26l at 640, and rfdetr-M at 576. Each scored below the largest model of its family.
+
+**What we read from it:**
+
+- **People:** RF-DETR is ahead by 4–8 AP points at every input size. With 202 boxes, that gap is meaningful.
+- **Ball:** RF-DETR is ahead or level at every like-for-like setting. With 17 balls, one ball is 5.9 points, so only large gaps count.
+- **Input size matters most for the ball.** Going from the default size to 1280 px raises ball AP by 13–22 points for both families.
+- **Tiling hurts people.** A player cut by a tile edge yields extra partial boxes. When tiling is used, people should come from the whole frame.
+- **Two balls are missed by every candidate:** one against a player's foot near the camera, and one at a far player's feet. Fine-tuning has to fix cases like these.
+
+So round 1 favours RF-DETR, with Large at 1280 px as the best single setup. These are COCO weights, though, and fine-tuning can change the order. Round 2 decides.
+
+## Consequences
+
+- The labels the captain draws in M2 serve both families. Nothing is labeled twice.
+- Round 2 costs two training runs in Colab instead of one. Any run longer than about an hour is cleared with the captain first.
+- Every candidate and threshold lives in `ml/configs/detect.yaml`, so re-running the comparison after new labels or library versions is one command.

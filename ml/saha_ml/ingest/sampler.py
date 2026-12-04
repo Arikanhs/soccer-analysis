@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import csv
 import json
-import subprocess
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
@@ -26,7 +25,7 @@ from pydantic import Field, field_validator, model_validator
 
 from saha_ml.config import ConfigModel, load_config
 from saha_ml.ingest.pipeline import load_ingested, video_dir
-from saha_ml.paths import data_dir, repo_root
+from saha_ml.paths import data_dir, git_commit
 from saha_ml.quality.run import load_samples, match_dir
 from saha_ml.schemas.match import SegmentStatus
 
@@ -220,19 +219,6 @@ def read_frame(capture: cv2.VideoCapture, frame: int) -> np.ndarray:
     return image
 
 
-def _git_commit() -> str | None:
-    try:
-        out = subprocess.run(
-            ["git", "-C", str(repo_root()), "rev-parse", "--short", "HEAD"],
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-    except (OSError, subprocess.CalledProcessError):
-        return None
-    return out.stdout.strip() or None
-
-
 def sample_frames(
     name: str,
     *,
@@ -321,7 +307,7 @@ def sample_frames(
         "n_images": len(rows),
         "per_match": dict(Counter(r["match_id"] for r in rows)),
         "per_status": dict(Counter(r["status"] for r in rows)),
-        "git_commit": _git_commit(),
+        "git_commit": git_commit(),
         "config": cfg.model_dump(mode="json"),
     }
     (out / "dataset.json").write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")

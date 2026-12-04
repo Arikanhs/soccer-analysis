@@ -22,6 +22,8 @@ The work is spread over the phases that need it. Nothing here has to happen at o
 | M4 | Identity of every player in those frames | Identity accuracy |
 | M5–M6 | Every touch, pass (✓/✗), shot, duel (outcome) and goal, with its time | Event precision and recall within a time tolerance, plus per-player count error on each priority stat |
 
+How detections are matched to labels (IoU for people, centre distance for the ball) is set in `ml/configs/detect.yaml` (`eval`) and shared by the detector comparison and `saha eval`.
+
 The frame interval and counts above are a starting plan, not measurements. The CVAT trial measured about 40–50 s a frame for boxes, so the M2 boxes for one golden match are roughly 3–4 hours of labeling, which can be spread over several sessions.
 
 ## Rules

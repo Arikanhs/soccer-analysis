@@ -19,11 +19,20 @@ dependencies = [
 saha = "saha_ml.cli:app"
 
 [dependency-groups]
+bakeoff = [
+    "rfdetr>=1.12.1",
+    "ultralytics>=8.4.226",
+]
 dev = [
     "jsonschema>=4.23", # checks fixtures against the exported JSON Schema
     "pytest>=8.4",
     "ruff>=0.12",
 ]
+
+[tool.uv]
+# ultralytics asks for the GUI build of OpenCV. We use opencv-python-headless, which provides the
+# same cv2 module; installing both makes them overwrite each other. This drops the GUI build.
+override-dependencies = ["opencv-python; sys_platform == 'never'"]
 
 [build-system]
 requires = ["hatchling>=1.27"]

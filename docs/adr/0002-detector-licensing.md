@@ -1,6 +1,6 @@
 # 0002. Detector licensing
 
-- Status: Accepted. The repository license choice in step 2 is due before Phase M2
+- Status: Steps 1–2 superseded by [0007](0007-detector-choice.md): the captain chose "best performance", so the detector is picked by measurement. Steps 3–5 still hold
 - Date: 2026-12-03
 
 ## Context

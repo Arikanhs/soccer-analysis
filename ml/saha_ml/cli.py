@@ -28,6 +28,8 @@ cvat_app = typer.Typer(no_args_is_help=True, help="Our local CVAT labeling serve
 app.add_typer(config_app, name="config")
 app.add_typer(render_app, name="render")
 app.add_typer(cvat_app, name="cvat")
+detect_app = typer.Typer(no_args_is_help=True, help="Detection (Phase M2).")
+app.add_typer(detect_app, name="detect")
 
 CheckOption = Annotated[
     bool, typer.Option("--check", help="Only report stale files (exit 1); write nothing.")
@@ -154,6 +156,7 @@ def config_check() -> None:
                     f"{config.periods} x {config.period_length_min:g} min "
                     f"(rates per {config.rate_basis_min:g} min); unknown: {', '.join(unknown) or 'none'}"
                 )
+    from saha_ml.detect.bakeoff import DetectConfig
     from saha_ml.ingest.sampler import GoldenConfig, SamplerConfig
     from saha_ml.ingest.settings import IngestConfig
     from saha_ml.labeling.cvat import CvatConfig
@@ -165,6 +168,7 @@ def config_check() -> None:
         ("quality", QualityConfig),
         ("sampler", SamplerConfig),
         ("golden", GoldenConfig),
+        ("detect", DetectConfig),
     ):
         path = config_dir() / f"{name}.yaml"
         try:
@@ -334,3 +338,17 @@ def train(model: Annotated[str, typer.Argument(help="Which model, e.g. detector"
 def eval_(match: Annotated[str, typer.Argument(help="Golden match id")]) -> None:
     """Write the evaluation report for a hand-labeled match (Phase M2+)."""
     _not_yet("eval", "M2")
+
+
+@detect_app.command("bakeoff")
+def detect_bakeoff(
+    only: Annotated[
+        list[str] | None,
+        typer.Option("--only", help="Run only this candidate (repeatable); default: all."),
+    ] = None,
+) -> None:
+    """Score pretrained detectors on labeled frames (configs/detect.yaml). Needs the detector
+    libraries: `cd ml && uv sync --group bakeoff`."""
+    from saha_ml.detect.bakeoff import run_bakeoff
+
+    run_bakeoff(only, log=typer.echo)

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import os
+import subprocess
 from pathlib import Path
 
 _PACKAGE_DIR = Path(__file__).resolve().parent
@@ -32,3 +33,17 @@ def models_dir() -> Path:
 def contract_dir() -> Path:
     """packages/contract: generated JSON Schema, zod/TS types and fixtures."""
     return repo_root() / "packages" / "contract"
+
+
+def git_commit() -> str | None:
+    """Short commit hash of the checkout, recorded in datasets and reports. None outside git."""
+    try:
+        out = subprocess.run(
+            ["git", "-C", str(repo_root()), "rev-parse", "--short", "HEAD"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return out.stdout.strip() or None

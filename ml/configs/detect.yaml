@@ -1,0 +1,45 @@
+# Phase M2: detection. How detections are scored against labeled frames, and the detector
+# comparison (`saha detect bakeoff`). Labels follow docs/labeling.md.
+
+eval:
+  # These labels are all "person" when scoring a COCO-pretrained model, which has no
+  # goalkeeper or referee class.
+  person_labels: [player, goalkeeper, referee]
+  # A person detection matches a labeled box when their IoU is at least this.
+  person_iou: 0.5
+  # The ball is tiny (12-14 px at mid-pitch), so IoU punishes a few pixels of offset too hard.
+  # A ball detection matches when its centre is within max(ball_center_px,
+  # ball_center_rel x the larger side of the labeled box) of the labeled centre.
+  ball_center_px: 8
+  ball_center_rel: 0.5
+  # Detections below this confidence are dropped before scoring. AP is computed over the rest.
+  min_score: 0.05
+  # Recall and precision are also reported at this confidence (a typical working threshold).
+  operating_score: 0.3
+
+bakeoff:
+  # Labeled frames to score on: a folder in data/datasets/ with images/, manifest.csv and a
+  # CVAT for images 1.1 export in labels/. Never a golden match (docs/evaluation.md).
+  dataset: 2026-12-03_tool-trial
+  device: auto # cuda in Colab, mps on the Mac, else cpu
+  warmup_frames: 2 # not timed
+  # Pretrained (COCO) models, before any fine-tuning. `input`: the model's input size in
+  # pixels (null = the model's own default). `tiles`: [columns, rows] to cut each frame into,
+  # each tile run at `input`, overlapping by `tile_overlap`.
+  # The whole frame is always run too. `tile_kinds`: keep only these kinds from the tiles
+  # (default all); people cut by a tile edge become extra partial boxes.
+  tile_overlap: 0.15
+  # Tiles and the whole frame are merged by non-maximum suppression at this IoU.
+  tile_nms_iou: 0.5
+  candidates:
+    - { name: yolo26m-640, backend: ultralytics, model: yolo26m, input: 640 }
+    - { name: yolo26l-640, backend: ultralytics, model: yolo26l, input: 640 }
+    - { name: yolo26x-640, backend: ultralytics, model: yolo26x, input: 640 }
+    - { name: yolo26x-1280, backend: ultralytics, model: yolo26x, input: 1280 }
+    - { name: yolo26x-tiled, backend: ultralytics, model: yolo26x, input: 640, tiles: [3, 2] }
+    - { name: yolo26x-1280-balltiles, backend: ultralytics, model: yolo26x, input: 1280, tiles: [3, 2], tile_kinds: [ball] }
+    - { name: rfdetr-m-576, backend: rfdetr, model: medium, input: null }
+    - { name: rfdetr-l-704, backend: rfdetr, model: large, input: null }
+    - { name: rfdetr-l-1280, backend: rfdetr, model: large, input: 1280 }
+    - { name: rfdetr-l-tiled, backend: rfdetr, model: large, input: null, tiles: [3, 2] }
+    - { name: rfdetr-l-1280-balltiles, backend: rfdetr, model: large, input: 1280, tiles: [3, 2], tile_kinds: [ball] }

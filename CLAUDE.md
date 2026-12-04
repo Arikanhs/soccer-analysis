@@ -4,13 +4,12 @@ Video analytics for our amateur 6v6 (halı saha) team. An offline ML pipeline (`
 
 ## Current phase
 
-**W1 (web skeleton) is done** on branch `phase-w1` (PR #3). Phase 0, M1 and W1 are merged into `main`.
+**M2 (detection + tracking baseline) is in progress** on branch `phase-m2`. Phase 0, M1 and W1 are merged into `main`.
 
-- The site runs on the three synthetic fixture matches in demo mode. Real matches arrive in W3. Pages read only through `apps/web/src/lib/queries.ts`, the same functions behind the API (ADR 0006).
-- The login is a stub with role buttons (`AUTH_STUB=1`). Real accounts must replace it before the first deploy (W5).
+- The detector is chosen by measurement (ADR 0007), because the captain wants the best-performing option and licensing isn't a concern. Round 1 (pretrained, `saha detect bakeoff`) is done and favours RF-DETR Large at 1280 px. Round 2 fine-tunes both families on the M2 labels.
+- Next: the captain labels the M2 batch in CVAT, then both detectors are fine-tuned in Colab.
+- The website runs on demo data (ADR 0006): English by default, Turkish under `/tr`, `make dev` on port 3030.
 - Four matches are ingested: three for training and `2026-10-21`, the golden match (`ml/configs/golden.yaml`). Never train or tune on the golden match.
-
-Next up: W2 (signature visuals, on fixtures), or M2 (detection), which first needs the detector license decision (ADR 0002).
 
 Update this section when a phase starts and when it ends.
 
@@ -31,6 +30,8 @@ Update this section when a phase starts and when it ends.
 | `make coverage MATCH=…` | Coverage pass, then the review video at `data/matches/<id>/review/coverage.mp4` |
 | `make sample-frames NAME=… COUNT=…` | Picks varied frames to label into `data/datasets/` |
 | `make cvat-up` / `make cvat-down` | Start or stop CVAT at http://localhost:8080; `saha cvat push <dataset>` uploads frames |
+| `cd ml && uv sync --group bakeoff` | Installs the detector libraries (torch, ultralytics, rfdetr); `make setup` alone leaves them out |
+| `cd ml && uv run saha detect bakeoff` | Scores the detectors in `configs/detect.yaml` on labeled frames; report in `data/reports/detect/` |
 | `cd ml && uv run saha --help` | Shows the pipeline CLI |
 
 ## Layout

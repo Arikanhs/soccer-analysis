@@ -5,11 +5,12 @@ One file per decision, named `NNNN-short-title.md`. To change a decision, write 
 | # | Decision | Status |
 |---|---|---|
 | [0001](0001-stack.md) | Stack and tooling | Accepted |
-| [0002](0002-detector-licensing.md) | Detector licensing | Accepted; the license choice is due before M2 |
+| [0002](0002-detector-licensing.md) | Detector licensing | Steps 1–2 superseded by 0007 |
 | [0003](0003-mac-colab-workflow.md) | Mac + Colab workflow | Accepted |
 | [0004](0004-website-hosting.md) | Website hosting | Proposed; confirm in W5 |
 | [0005](0005-annotation-tool.md) | Annotation tool | Accepted: CVAT, self-hosted |
 | [0006](0006-web-data-access.md) | Web data access, demo data and the auth stub | Accepted |
+| [0007](0007-detector-choice.md) | Detector choice by measurement | Accepted; round 2 (fine-tuned) picks the detector |
 
 ## Template
 
