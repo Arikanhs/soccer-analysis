@@ -1,0 +1,8 @@
+pnpm-lock.yaml
+**/*.md
+ml/
+data/
+models/
+packages/contract/schema/
+packages/contract/fixtures/
+packages/contract/src/generated/

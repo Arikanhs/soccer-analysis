@@ -1,0 +1,66 @@
+# Common tasks. Run `make` to list them.
+SHELL := /bin/bash
+.DEFAULT_GOAL := help
+ML := cd ml && uv run
+
+.PHONY: help setup test lint format contract fixtures config-check db-up db-down db-psql dev \
+	ingest run-match review publish eval
+
+help: ## List the targets
+	@grep -hE '^[a-z][a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
+
+setup: ## Install the Python 3.12 env (uv) and JS deps (pnpm); create .env
+	cd ml && uv sync
+	pnpm install
+	@test -f .env || (cp .env.example .env && echo "created .env from .env.example")
+
+test: ## Python + TypeScript tests and type checks
+	$(ML) pytest
+	pnpm test
+	pnpm typecheck
+
+lint: ## ruff + eslint + prettier
+	$(ML) ruff check .
+	$(ML) ruff format --check .
+	pnpm lint
+
+format: ## Auto-format Python and TypeScript
+	$(ML) ruff format .
+	$(ML) ruff check --fix .
+	pnpm format
+
+contract: ## Regenerate JSON Schema + zod/TS from the Pydantic models
+	$(ML) saha contract export
+
+fixtures: ## Regenerate the synthetic fixture match
+	$(ML) saha fixtures build
+
+config-check: ## Validate the YAML configs
+	$(ML) saha config check
+
+db-up: ## Start local Postgres (Docker) and wait until it is healthy
+	docker compose up -d --wait db
+
+db-down: ## Stop local Postgres (data stays in the Docker volume)
+	docker compose down
+
+db-psql: ## Open psql in the local database
+	docker compose exec db psql -U saha -d saha
+
+dev: db-up ## Local dev environment (the web app arrives in Phase W1)
+	@echo "Postgres is up. The Next.js app is created in Phase W1."
+
+ingest: ## Download + normalize a match: make ingest URL=<youtube-url> (Phase M1)
+	$(ML) saha ingest "$(URL)"
+
+run-match: ## Run the pipeline on a match: make run-match MATCH=<id> (Phases M2-M6)
+	$(ML) saha run-match "$(MATCH)"
+
+review: ## Local review tools: make review WHAT=identities (Phase M4)
+	$(ML) saha review "$(WHAT)"
+
+publish: ## Push a processed match to the website: make publish MATCH=<id> (Phase W3)
+	$(ML) saha publish "$(MATCH)"
+
+eval: ## Evaluation report: make eval MATCH=<id> (Phase M2+)
+	$(ML) saha eval "$(MATCH)"

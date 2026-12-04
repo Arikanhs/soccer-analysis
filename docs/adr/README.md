@@ -1,0 +1,29 @@
+# Architecture decision records
+
+One file per decision, named `NNNN-short-title.md`. To change a decision, write a new record and mark the old one "Superseded by NNNN". Don't rewrite history.
+
+| # | Decision | Status |
+|---|---|---|
+| [0001](0001-stack.md) | Stack and tooling | Accepted |
+| [0002](0002-detector-licensing.md) | Detector licensing | Accepted; the license choice is due before M2 |
+| [0003](0003-mac-colab-workflow.md) | Mac + Colab workflow | Accepted |
+| [0004](0004-website-hosting.md) | Website hosting | Proposed; confirm in W5 |
+| [0005](0005-annotation-tool.md) | Annotation tool | Proposed; decide in M1 |
+
+## Template
+
+```markdown
+# NNNN. Title
+
+- Status: Proposed | Accepted | Superseded by NNNN
+- Date: YYYY-MM-DD
+
+## Context
+The situation and constraints that call for a decision.
+
+## Decision
+What we will do.
+
+## Consequences
+What gets easier, what gets harder, and what would make us revisit it.
+```

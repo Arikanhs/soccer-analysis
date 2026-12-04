@@ -1,0 +1,74 @@
+# Pitch config for our usual venue. All values in meters.
+#
+# NOT MEASURED YET (see docs/project-facts.md). Length, width, goal and centre circle are
+# estimates from venue photos (crossbar ~2.2-2.4 m as the scale reference). Values marked
+# `placeholder` are not estimates at all: they only let us draw the pitch and must be
+# measured before meter-based stats go live (Phase M6). Changing any number here only
+# means re-running homography -> events -> stats on cached detections; no retraining.
+#
+# Coordinates: origin at a corner of the playing surface inside the boards, x along the
+# length (0 .. length_m), y along the width (0 .. width_m). y = 0 is the long side nearest
+# the camera; which goal is x = 0 gets fixed when we label keypoints in Phase M3.
+
+config_id: home_arena_v1 # bump the suffix whenever a value changes
+venue_id: home_arena
+description: US-style indoor arena, artificial turf, dasher boards (plexiglass on one side), netting above
+measured: false # true only when every dimension below has `source: measured`
+origin: corner of the playing surface inside the boards; y = 0 on the camera side
+
+boundary:
+  kind: boards
+  net_above: true
+  notes: plexiglass on one side (which side not recorded yet)
+
+dimensions:
+  length_m: {value: 50.0, source: photo_estimate, range: [46.0, 57.0]}
+  width_m: {value: 29.0, source: photo_estimate, range: [26.0, 33.0]}
+  goal_width_m: {value: 4.45, source: photo_estimate, range: [4.3, 4.6]}
+  goal_height_m: {value: 2.3, source: photo_estimate, range: [2.2, 2.4]}
+  center_circle_radius_m: {value: 5.5, source: photo_estimate, range: [5.0, 6.0]}
+  corner_radius_m: {value: 0.0, source: placeholder, note: corner shape unknown (square or rounded boards)}
+  penalty_area_depth_m: {value: 6.0, source: placeholder, note: shape and size unknown; drawn as a rectangle}
+  penalty_area_width_m: {value: 12.0, source: placeholder}
+  full_width_line_offset_m: {value: 12.5, source: placeholder, note: distance from each goal line to the full-width line in that half}
+  boundary_inset_m: {value: 0.5, source: placeholder, note: distance of the yellow line from the boards}
+
+# Keypoint schema for the pitch-keypoint model (Phase M3). Coordinates are arithmetic on
+# the dimension names above, so they follow the dimensions automatically.
+# If the corners turn out rounded, drop the corner_* points (they don't exist on the turf).
+keypoints:
+  # Corners of the playing surface
+  - {name: corner_l_near, x: "0", y: "0"}
+  - {name: corner_l_far, x: "0", y: "width_m"}
+  - {name: corner_r_near, x: "length_m", y: "0"}
+  - {name: corner_r_far, x: "length_m", y: "width_m"}
+  # Halfway line where it meets the boards, centre spot and circle
+  - {name: halfway_near, x: "length_m / 2", y: "0"}
+  - {name: halfway_far, x: "length_m / 2", y: "width_m"}
+  - {name: center_spot, x: "length_m / 2", y: "width_m / 2"}
+  - {name: circle_near, x: "length_m / 2", y: "width_m / 2 - center_circle_radius_m"}
+  - {name: circle_far, x: "length_m / 2", y: "width_m / 2 + center_circle_radius_m"}
+  - {name: circle_l, x: "length_m / 2 - center_circle_radius_m", y: "width_m / 2"}
+  - {name: circle_r, x: "length_m / 2 + center_circle_radius_m", y: "width_m / 2"}
+  # Full-width line in each half, where it meets the boards
+  - {name: fwline_l_near, x: "full_width_line_offset_m", y: "0"}
+  - {name: fwline_l_far, x: "full_width_line_offset_m", y: "width_m"}
+  - {name: fwline_r_near, x: "length_m - full_width_line_offset_m", y: "0"}
+  - {name: fwline_r_far, x: "length_m - full_width_line_offset_m", y: "width_m"}
+  # Penalty areas (placeholder rectangle until measured)
+  - {name: box_l_goal_near, x: "0", y: "width_m / 2 - penalty_area_width_m / 2"}
+  - {name: box_l_goal_far, x: "0", y: "width_m / 2 + penalty_area_width_m / 2"}
+  - {name: box_l_front_near, x: "penalty_area_depth_m", y: "width_m / 2 - penalty_area_width_m / 2"}
+  - {name: box_l_front_far, x: "penalty_area_depth_m", y: "width_m / 2 + penalty_area_width_m / 2"}
+  - {name: box_r_goal_near, x: "length_m", y: "width_m / 2 - penalty_area_width_m / 2"}
+  - {name: box_r_goal_far, x: "length_m", y: "width_m / 2 + penalty_area_width_m / 2"}
+  - {name: box_r_front_near, x: "length_m - penalty_area_depth_m", y: "width_m / 2 - penalty_area_width_m / 2"}
+  - {name: box_r_front_far, x: "length_m - penalty_area_depth_m", y: "width_m / 2 + penalty_area_width_m / 2"}
+  # Goal posts at ground level (crossbar points are off the ground plane, so not used)
+  - {name: post_l_near, x: "0", y: "width_m / 2 - goal_width_m / 2"}
+  - {name: post_l_far, x: "0", y: "width_m / 2 + goal_width_m / 2"}
+  - {name: post_r_near, x: "length_m", y: "width_m / 2 - goal_width_m / 2"}
+  - {name: post_r_far, x: "length_m", y: "width_m / 2 + goal_width_m / 2"}
+  # Yellow line where it crosses the halfway line (its full shape gets confirmed in M3)
+  - {name: yellow_halfway_near, x: "length_m / 2", y: "boundary_inset_m"}
+  - {name: yellow_halfway_far, x: "length_m / 2", y: "width_m - boundary_inset_m"}

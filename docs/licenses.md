@@ -1,0 +1,36 @@
+# Licenses
+
+Before using any dependency, pretrained model or dataset, check its license and add a row here.
+
+## This repository
+
+Public on GitHub with **no license** (decided 2026-12-03). The code is visible, but all rights are reserved. Adding a license later takes one file; AGPL-3.0 would match Ultralytics (ADR 0002).
+
+## Dependencies (Phase 0)
+
+Licenses are taken from the installed package metadata.
+
+| Package | Version | License | Used for |
+|---|---|---|---|
+| pydantic | 2.14 | MIT | Data contract, config validation |
+| PyYAML | 6.0 | MIT | YAML configs |
+| typer | 0.29 | MIT | The `saha` CLI |
+| hatchling | 1.33 | MIT | Python build backend |
+| pytest, ruff, jsonschema (dev) | 9.2, 0.17, 4.26 | MIT | Tests, lint, checking fixtures against the JSON Schema |
+| zod | 4.6 | MIT | Validating contract files at runtime (web, later mobile) |
+| typescript (dev) | 6.0 | Apache-2.0 | Types. Pinned to 6.0 because typescript-eslint doesn't support 7.x yet |
+| vitest, eslint, @eslint/js, typescript-eslint, prettier, @types/node (dev) | 5.1, 10.16, 10.0, 8.74, 3.10, 24.19 | MIT | Tests, lint, formatting |
+| postgres:17-alpine (Docker image) | 17 | PostgreSQL License | Local development database |
+
+## Planned, with license implications
+
+| Component | License | Note |
+|---|---|---|
+| Ultralytics YOLO (YOLO26 / YOLO11) | AGPL-3.0 | Acceptable while non-commercial (ADR 0002) |
+| RF-DETR | Apache-2.0 (check each checkpoint) | Permissive fallback detector |
+| yt-dlp | Unlicense | Ingest (M1) |
+| FFmpeg | LGPL-2.1+ or GPL, depending on the build | Run as a separate program, not linked |
+
+## Pretrained models and datasets
+
+None used yet. Before using one, add: its name, source URL, license, what that license allows (commercial use? redistribution?), and where we use it.

@@ -1,0 +1,328 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "EventSubtype": {
+      "description": "Refines the type: how play (re)started for pass/shot/carry, ground or aerial for duels, card colour.",
+      "enum": [
+        "open_play",
+        "kick_off",
+        "kick_in",
+        "corner",
+        "goal_kick",
+        "free_kick",
+        "penalty",
+        "ground",
+        "aerial",
+        "yellow",
+        "red"
+      ],
+      "title": "EventSubtype",
+      "type": "string"
+    },
+    "EventType": {
+      "description": "What happened. A restart (kick-in, goal kick, ...) is the subtype of the pass or shot that restarts play.",
+      "enum": [
+        "touch",
+        "pass",
+        "carry",
+        "shot",
+        "own_goal",
+        "save",
+        "duel",
+        "interception",
+        "recovery",
+        "block",
+        "clearance",
+        "foul",
+        "card"
+      ],
+      "title": "EventType",
+      "type": "string"
+    },
+    "MatchEvent": {
+      "additionalProperties": false,
+      "description": "One event. Coordinates are meters in the our-attack frame: we always attack toward +x.",
+      "properties": {
+        "id": {
+          "description": "Unique within the match.",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+          "type": "string"
+        },
+        "type": {
+          "$ref": "#/$defs/EventType"
+        },
+        "subtype": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EventSubtype"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Required for pass/shot/carry (open_play or the restart), duel (ground/aerial) and card (colour)."
+        },
+        "outcome": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Outcome"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Required for pass, shot and duel; null for every other type."
+        },
+        "period": {
+          "maximum": 5,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "t": {
+          "description": "Seconds since this period's kickoff.",
+          "minimum": 0,
+          "type": "number"
+        },
+        "t_end": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "End of the action (pass arrival, end of a carry or duel), when it has a duration."
+        },
+        "youtube_t": {
+          "description": "Seconds into the period's YouTube video: period.youtube_offset_s + t.",
+          "minimum": 0,
+          "type": "number"
+        },
+        "frame": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Frame index in the processed source video, for tracing back to the pipeline."
+        },
+        "team": {
+          "$ref": "#/$defs/Team",
+          "description": "Team that performed the action. Duels: the ball carrier's team."
+        },
+        "player": {
+          "anyOf": [
+            {
+              "pattern": "^(us|opp):[a-z0-9][a-z0-9_-]{0,63}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Who did it (duels: the ball carrier). Null when the player could not be identified."
+        },
+        "recipient": {
+          "anyOf": [
+            {
+              "pattern": "^(us|opp):[a-z0-9][a-z0-9_-]{0,63}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Passes only: the intended teammate, when known."
+        },
+        "opponent": {
+          "anyOf": [
+            {
+              "pattern": "^(us|opp):[a-z0-9][a-z0-9_-]{0,63}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Duels: the defender. Fouls: the player who was fouled."
+        },
+        "x": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Meters along the length; 0 = our goal line, pitch length = the opponent's goal line."
+        },
+        "y": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Meters across the width."
+        },
+        "end_x": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Where the ball ended up (passes, carries, shots)."
+        },
+        "end_y": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "via_wall": {
+          "description": "The ball was played off the boards.",
+          "type": "boolean"
+        },
+        "xg": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Shots only: expected goals."
+        },
+        "related_event_ids": {
+          "description": "Linked events, e.g. pass -> its touch, save -> the shot.",
+          "items": {
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "confidence": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        "source": {
+          "$ref": "#/$defs/Source"
+        },
+        "verified": {
+          "description": "A human checked this event. Human-entered events are always verified.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "subtype",
+        "outcome",
+        "period",
+        "t",
+        "t_end",
+        "youtube_t",
+        "frame",
+        "team",
+        "player",
+        "recipient",
+        "opponent",
+        "x",
+        "y",
+        "end_x",
+        "end_y",
+        "via_wall",
+        "xg",
+        "related_event_ids",
+        "confidence",
+        "source",
+        "verified"
+      ],
+      "title": "MatchEvent",
+      "type": "object"
+    },
+    "Outcome": {
+      "description": "Result of a pass (complete/intercepted/out), shot (goal/saved/off_target/blocked/woodwork) or duel.",
+      "enum": [
+        "complete",
+        "intercepted",
+        "out",
+        "goal",
+        "saved",
+        "off_target",
+        "blocked",
+        "woodwork",
+        "attacker_won",
+        "defender_won",
+        "contested",
+        "foul"
+      ],
+      "title": "Outcome",
+      "type": "string"
+    },
+    "Source": {
+      "description": "Who produced a record. Human corrections always win and become training data.",
+      "enum": [
+        "auto",
+        "human"
+      ],
+      "title": "Source",
+      "type": "string"
+    },
+    "Team": {
+      "description": "Side of the match: `us` is always our team, whoever plays at home.",
+      "enum": [
+        "us",
+        "opponent"
+      ],
+      "title": "Team",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "events.json: all events of one match, ordered by period then time.",
+  "properties": {
+    "schema_version": {
+      "const": "0.1.0",
+      "default": "0.1.0",
+      "type": "string"
+    },
+    "match_id": {
+      "pattern": "^[a-z0-9][a-z0-9-]{2,63}$",
+      "type": "string"
+    },
+    "events": {
+      "items": {
+        "$ref": "#/$defs/MatchEvent"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "match_id",
+    "events"
+  ],
+  "title": "EventsDoc",
+  "type": "object"
+}

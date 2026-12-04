@@ -1,0 +1,18 @@
+{
+  "schema_version": "0.1.0",
+  "team_name": "Demo FC",
+  "players": [
+    {"player_id": "pl01", "display_name": "Volkan S.", "shirt_number": 1, "positions": ["goalkeeper"], "active": true},
+    {"player_id": "pl02", "display_name": "Cem B.", "shirt_number": 12, "positions": ["goalkeeper"], "active": true},
+    {"player_id": "pl03", "display_name": "Emre Ç.", "shirt_number": 4, "positions": ["defender"], "active": true},
+    {"player_id": "pl04", "display_name": "Barış Ö.", "shirt_number": 5, "positions": ["defender"], "active": true},
+    {"player_id": "pl05", "display_name": "Oğuz Ş.", "shirt_number": 8, "positions": ["midfielder"], "active": true},
+    {"player_id": "pl06", "display_name": "İlker Y.", "shirt_number": 10, "positions": ["midfielder", "forward"], "active": true},
+    {"player_id": "pl07", "display_name": "Gökhan Ü.", "shirt_number": 9, "positions": ["forward"], "active": true},
+    {"player_id": "pl08", "display_name": "Serkan A.", "shirt_number": 7, "positions": ["midfielder"], "active": true},
+    {"player_id": "pl09", "display_name": "Uğur D.", "shirt_number": 3, "positions": ["defender"], "active": true},
+    {"player_id": "pl10", "display_name": "Kaan T.", "shirt_number": 11, "positions": ["forward"], "active": true},
+    {"player_id": "pl11", "display_name": "Mert K.", "shirt_number": 14, "positions": ["midfielder"], "active": true},
+    {"player_id": "pl12", "display_name": "Tolga İ.", "shirt_number": 23, "positions": ["defender", "midfielder"], "active": true}
+  ]
+}

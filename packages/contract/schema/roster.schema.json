@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "PlayingPosition": {
+      "description": "Usual positions a player plays.",
+      "enum": [
+        "goalkeeper",
+        "defender",
+        "midfielder",
+        "forward"
+      ],
+      "title": "PlayingPosition",
+      "type": "string"
+    },
+    "RosterPlayer": {
+      "additionalProperties": false,
+      "properties": {
+        "player_id": {
+          "description": "Stable id; never reuse one for a different person.",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+          "type": "string"
+        },
+        "display_name": {
+          "maxLength": 60,
+          "minLength": 1,
+          "type": "string"
+        },
+        "shirt_number": {
+          "anyOf": [
+            {
+              "maximum": 99,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "positions": {
+          "items": {
+            "$ref": "#/$defs/PlayingPosition"
+          },
+          "type": "array"
+        },
+        "active": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "player_id",
+        "display_name",
+        "shirt_number",
+        "positions",
+        "active"
+      ],
+      "title": "RosterPlayer",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "0.1.0",
+      "default": "0.1.0",
+      "type": "string"
+    },
+    "team_name": {
+      "maxLength": 80,
+      "minLength": 1,
+      "type": "string"
+    },
+    "players": {
+      "items": {
+        "$ref": "#/$defs/RosterPlayer"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "team_name",
+    "players"
+  ],
+  "title": "RosterDoc",
+  "type": "object"
+}
