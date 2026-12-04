@@ -6,3 +6,4 @@ models/
 packages/contract/schema/
 packages/contract/fixtures/
 packages/contract/src/generated/
+apps/web/drizzle/
