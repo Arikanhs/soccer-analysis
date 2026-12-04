@@ -16,7 +16,7 @@ cd ml && uv run saha cvat push ../data/datasets/<dataset>   # a frame set become
 make cvat-down      # stop when you're done; the labels are kept
 ```
 
-In CVAT, open the task and then its job. Draw a box, pick its label, and tick **Occluded** where these rules say so. Save often. Press F1 for the keyboard shortcuts.
+In CVAT, open the task and then its job. Draw a box, pick its label, and tick **Occluded** where these rules say so: hover over the box and press **Q**, and its outline turns dashed. Save often. Press F1 for the keyboard shortcuts.
 
 CVAT only runs on this Mac (`127.0.0.1`), so nobody else on the network can open it.
 
@@ -25,7 +25,7 @@ CVAT only runs on this Mac (`127.0.0.1`), so nobody else on the network can open
 - One camera at the near-side boards, level with the halfway line, panning left and right. It's wide-angle and shows most of the pitch most of the time.
 - **In the foreground:** the plexiglass boards and their posts, the "STAFF ONLY" gate, and substitutes or spectators leaning over the boards.
 - **Overlays:** a wall clock (bottom left) and the camera logo (bottom right). Ignore both.
-- **The ball is small:** about 12–14 px across at mid-pitch in a 1080p frame, and less on the far side. Zoom in to label it.
+- **The ball is small:** about 12–14 px across at mid-pitch in a 1080p frame, less on the far side, and about 35–40 px close to the camera. Zoom in to label it.
 - Fast pans blur everything for a moment. Blurred frames are still labeled (see [Blur](#blur)).
 
 ## Round 1: boxes (Phase M2)
@@ -45,10 +45,12 @@ Four labels. Draw a box around each person or ball **inside the boards**.
 - people or balls on posters and banners;
 - anything in the overlays.
 
+The bench wears the same kit as the players, so the detector will still box some of them. That's expected: from M3, every detection is placed on the pitch map, and anyone standing outside the boards is dropped. A substitute who comes on is labeled from the moment they're inside the boards.
+
 ### People
 
 - **Box the visible extent:** from the top of the head to the lowest visible foot, and from the outermost visible arm or leg on each side. Don't guess at hidden parts.
-- **Partly hidden** (by another player, a post or the board): label anyone you can see at least about a quarter of, and tick CVAT's **Occluded** flag.
+- **Partly hidden** (by another player, a post or the board): label anyone you can see at least about a quarter of, and tick CVAT's **Occluded** flag. A leg or a foot on its own is less than that: no box. A leg with the hip or some of the body is enough. If it's borderline, box it and tick Occluded.
 - **Split by a post** into two visible pieces: draw **one** box covering both pieces, and tick **Occluded**.
 - **Cut off by the frame edge:** label what's inside the frame if it's at least about a quarter of the person.
 - **Crowded scenes:** one box per person, even when the boxes overlap. In a goalmouth scramble, zoom in and take your time. These frames are worth the most.
@@ -56,7 +58,7 @@ Four labels. Draw a box around each person or ball **inside the boards**.
 ### Ball
 
 - Label **every ball inside the boards**, including a spare ball lying by the boards during a stoppage. For each one, set the attribute **`in_play`**: yes for the match ball in play, no for any other.
-- **Tight box** around the ball. If it's blurred into a streak, box the whole streak.
+- **Tight box** around the ball: zoom in until the ball fills a good part of the screen, and put the box's edges on the ball's edge. In the trial, half the ball boxes were far bigger than the ball, which teaches the model the wrong size. If the ball is blurred into a streak, box the whole streak.
 - **Partly hidden** (behind a foot, in the keeper's hands): box the visible part and tick **Occluded**.
 - **Not sure it's the ball** (a far-side white blob, a shoe, a line mark): don't label it. A wrong ball box teaches the model more harm than a missing one.
 - Balls outside the boards (in staff hands at the gate, in the stands) are not labeled.

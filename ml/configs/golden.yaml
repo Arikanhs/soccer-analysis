@@ -2,5 +2,6 @@
 # to measure accuracy. Never sample training frames from them and never tune thresholds on
 # them (brief §11). `saha sample-frames` refuses to use them unless asked for golden labels.
 #
-# Chosen with the captain in Phase M1. Empty until then.
-matches: []
+# Chosen with the captain in Phase M1 (2026-12-03). See docs/evaluation.md.
+matches:
+  - 2026-10-21  # full match, second pitch

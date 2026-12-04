@@ -22,7 +22,7 @@ from typing import Any
 
 import cv2
 import numpy as np
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 
 from saha_ml.config import ConfigModel, load_config
 from saha_ml.ingest.pipeline import load_ingested, video_dir
@@ -52,6 +52,14 @@ class SamplerConfig(ConfigModel):
 
 class GoldenConfig(ConfigModel):
     matches: list[str]
+
+    @field_validator("matches", mode="before")
+    @classmethod
+    def _dates_as_ids(cls, value: Any) -> Any:
+        # Match IDs look like dates, and YAML turns an unquoted 2026-10-21 into a date.
+        if isinstance(value, list):
+            return [v.isoformat() if isinstance(v, date) else v for v in value]
+        return value
 
 
 def load_sampler_config() -> SamplerConfig:

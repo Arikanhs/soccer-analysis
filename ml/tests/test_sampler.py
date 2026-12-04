@@ -13,6 +13,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 import pytest
+import yaml
 
 from saha_ml.ingest import sampler
 from saha_ml.ingest.pipeline import ingest
@@ -126,3 +127,10 @@ def test_sample_frames_writes_a_dataset(
         sampler.sample_frames("leak", count=4, matches=["m-one", "m-two"], log=lambda _: None)
     only_training = sampler.sample_frames("train", count=2, log=lambda _: None)
     assert json.loads((only_training / "dataset.json").read_text())["matches"] == ["m-one"]
+
+
+def test_golden_config_reads_unquoted_dates() -> None:
+    cfg = sampler.GoldenConfig.model_validate(
+        yaml.safe_load("matches:\n  - 2026-10-21\n  - other-match\n")
+    )
+    assert cfg.matches == ["2026-10-21", "other-match"]

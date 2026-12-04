@@ -4,13 +4,12 @@ Video analytics for our amateur 6v6 (halı saha) team. An offline ML pipeline (`
 
 ## Current phase
 
-**M1 (data and labeling setup) is in progress** on branch `phase-m1`, which is stacked on `phase-0` (PR #1, still open).
+**M1 (data and labeling setup) is done** on branch `phase-m1` and waits for the captain's OK in its pull request. The branch is stacked on `phase-0` (PR #1, still open).
 
-- Done so far: ingest, the coverage pass with its review video, the frame sampler, the Colab template, `docs/labeling.md` and `docs/evaluation.md`. Three matches are ingested.
-- Also done: CVAT is running with the 24-frame trial task.
-- Still to do: the captain reviews a coverage video, tries the trial frames in CVAT, and chooses the golden match.
+- Four matches are ingested: three for training and `2026-10-21`, the golden match (`ml/configs/golden.yaml`). Never train or tune on the golden match.
+- CVAT holds the 24-frame trial task, fully labeled (219 boxes, about 40 s a frame).
 
-Next up is W1 (web skeleton).
+Next up is W1 (web skeleton). M2 then needs the detector license decision (ADR 0002).
 
 Update this section when a phase starts and when it ends.
 
