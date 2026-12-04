@@ -1,0 +1,20 @@
+# `saha sample-frames`: pick varied frames to label (Phase M1).
+# Picks spread over matches, where the camera points, lighting, blur and how crowded the view
+# is. With no detector yet, "ball in the air" or "ball near the wall" can't be targeted; M2's
+# detector makes that possible (active learning).
+
+candidate_every_s: 2.0 # consider one frame every 2 s of video
+min_gap_s: 6.0 # never pick two frames closer than this within one match
+seed: 7
+
+# Share of picks per footage status from the coverage pass. Statuses not listed are skipped.
+status_share:
+  good: 0.9
+  blurry: 0.1
+
+# Diversity is measured on these, after scaling each to unit variance.
+layout_size: [8, 4] # colour layout: the frame shrunk to 8 x 4 pixels (Lab colour)
+layout_weight: 1.0 # weight of the layout block as a whole
+scalar_weight: 1.0 # weight of each scalar measure (turf share, sharpness, blobs, brightness)
+
+jpeg_quality: 95 # full-resolution frames are saved as JPEG at this quality

@@ -13,9 +13,15 @@ The facts the build relies on: the brief's Section 3 answers, plus what has been
 | Venue | Almost always the same venue and camera spot. US-style indoor arena: artificial turf, dasher boards (plexiglass on one side), netting above | Brief §3 |
 | Shirts | Numbered. A few players wear a different T-shirt of the same colour | Brief §3 |
 | Roster | Fixed, about 10–20 people. Opponents change every game; for them "Opponent #7 in this match" is enough | Brief §2 |
-| Camera | Auto-follows the ball (pans and zooms) and sometimes loses it. Model unknown | Brief §2–3 |
+| Camera | Auto-follows the ball and sometimes loses it (brief). In the footage: low at the near-side boards, level with the halfway line, wide-angle, pans left and right. It keeps most of the pitch in view, even when it has lost the ball | Brief §2–3; footage of 3 matches, 2026-12-03 |
+| Camera model | Probably an XbotGo Falcon: its logo is in the corner of every video. To confirm | Footage, 2026-12-03 |
 | Footage | 10+ matches on YouTube, **one video per match** | Brief §3; captain, 2026-12-03 |
 | Latest match video | 2026-12-02 quarter-final, id `yTW5cxUMdMc`: public, embeddable, 1920×1080, 30 fps, 45:29 long | yt-dlp metadata, 2026-12-03 |
+| Videos | One continuous recording per match, with a wall clock burned in (bottom left). Halftime is inside the video; there are no edits except when someone handles the camera | Footage of 3 matches, 2026-12-03 |
+| Video quality | YouTube's best is H.264 1080p at 30 fps, about 3 Mbps. Its HLS and DASH copies are bit-identical, and ingest copies it without re-encoding | yt-dlp formats and a frame comparison, 2026-12-03 |
+| Original camera files | Not accessible for now, so we ingest from YouTube | Captain, 2026-12-03 |
+| Ingested so far | `2026-12-02` (45:29), `2026-11-26` (43:22; folder named after the upload date, as the title has no date) and `2026-11-11` (51:04). All public and embeddable | `saha ingest`, 2026-12-03 |
+| Venues | `2026-12-02` and `2026-11-26` are on the same pitch (flags, blue-trimmed boards). `2026-11-11` is on a **different pitch** (red-trimmed boards, no flags), and the camera was moved to another spot about 25 minutes in | Footage, 2026-12-03 |
 | Second camera, GPS | None. Distance comes from the ball-following camera only | Brief §3 |
 | Compute | MacBook Pro (Apple Silicon) for development; Google Colab subscription for GPU work | Brief §3 |
 | Website | Shows stats only and embeds YouTube for moments. Hosts no video | Brief §3 |
@@ -47,11 +53,13 @@ Each is asked before the phase it blocks. Until then, the default applies and no
 |---|---|---|
 | Is the ball still in play when it bounces off the boards or the net? | M5 (pass logic, wall passes) | `via_wall` is never set; `ball_off_wall_in_play: null` |
 | Are there corners? | M5 (restart detection) | `corner: null`; the fixture uses kick-ins instead |
-| Do the original camera files still exist? They are sharper than YouTube's copy | M1 (ingest source) | Ingest from YouTube |
-| Are all match videos public or unlisted (embeddable)? | W2 (YouTube moments) | Checked for the latest match only |
-| Kickoff time of each half in each video | M1 (match time to YouTube time) | The fixture uses made-up offsets |
+| Do the original camera files still exist? They are sharper than YouTube's copy | Nothing now (not accessible for now) | Ingest from YouTube |
+| Are all match videos public or unlisted (embeddable)? | W2 (YouTube moments) | `saha ingest` checks each one; the three so far are public and embeddable |
+| Kickoff time of each half in each video. The videos run 43–51 minutes and include halftime, so kickoffs can't be inferred from the length. The burned-in clock can help | M2 onward (match time to YouTube time); not needed for M1 | The fixture uses made-up offsets |
+| `2026-11-11`: where was it played, and how often do we play on that pitch? Do we play anywhere else? | M3 (one pitch config and keypoint set per pitch) | Only the usual pitch has a config |
+| Which match(es) form the golden evaluation set? | M1 (plan) / M2 (first labels) | None chosen; see `docs/evaluation.md` |
 | Roster: names, shirt numbers, usual positions. Do numbers ever change? | M4 (identity), W3 (real data) | The fixture uses invented names |
 | Rolling substitutions? | M4 (who is on the pitch) | The fixture assumes rolling subs |
 | Knockout games: extra time? Penalty shootouts? | M6 (periods, stats) | The contract allows up to 5 periods; shootouts aren't modelled |
 | Team name to show on the website | W1 | "Demo FC" in the fixture |
-| Camera model | Nothing (nice to know) | |
+| Camera model: is it an XbotGo Falcon? | Nothing (nice to know) | |

@@ -1,1 +1,1 @@
-"""Debug overlays and the minimap video. Phases M1-M3."""
+"""Review videos and debug overlays: the coverage video (M1), later the minimap (M3)."""

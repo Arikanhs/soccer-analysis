@@ -225,3 +225,8 @@ def load_pitch(venue_id: str = "home_arena") -> PitchConfig:
 
 def load_rules(name: str = "halisaha_6v6") -> RulesConfig:
     return RulesConfig.model_validate(load_yaml(config_dir() / "rules" / f"{name}.yaml"))
+
+
+def load_config[M: BaseModel](name: str, model: type[M]) -> M:
+    """A stage config, ml/configs/<name>.yaml (ingest, quality, sampler, ...)."""
+    return model.model_validate(load_yaml(config_dir() / f"{name}.yaml"))

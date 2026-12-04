@@ -1,0 +1,45 @@
+# First rule-based coverage pass (Phase M1), run on proxy.mp4.
+# Starting values: tune them on matches outside the golden set (brief §11).
+#
+# Our camera stays on the pitch even when it has lost the ball, so these rules can't see
+# "ball lost": that needs the ball detector (M2). Until then, `good` means the pitch is in
+# view and the picture is clear, not that the ball is in view.
+
+sample_fps: 5 # frames analysed per second of video
+
+turf:
+  # Artificial turf colour in OpenCV HSV (hue 0-179; saturation and value 0-255).
+  hue: [30, 95]
+  min_saturation: 35
+  min_value: 30
+
+dark:
+  max_mean_value: 25 # mean brightness below this: a black or faded frame -> replay_or_cut
+
+cut:
+  # Change between consecutive samples: 1 - correlation of their HSV colour histograms.
+  min_histogram_change: 0.6
+  window_s: 1.0 # mark this long on each side of a cut as replay_or_cut
+
+off_pitch:
+  max_turf_fraction: 0.15 # less of the frame is turf than this -> off_pitch
+
+blur:
+  # Sharpness is the variance of the Laplacian, relative to this match's median over
+  # samples that show the pitch. Below this ratio -> blurry.
+  max_relative_sharpness: 0.35
+
+players:
+  # Player-sized blobs of non-turf colour inside the visible pitch, as a fraction of the
+  # frame area. Not used to classify footage (see the top); the frame sampler uses the count
+  # to find crowded and empty scenes.
+  min_blob_area: 0.00015
+  max_blob_area: 0.04
+  # The visible pitch = hull of turf regions at least this share of the frame, after closing
+  # gaps up to line_bridge_px wide (pitch lines split the turf into regions).
+  min_pitch_region: 0.02
+  line_bridge_px: 9
+
+smoothing:
+  window_s: 1.4 # majority vote over this window, centred on each sample
+  min_segment_s: 2.0 # shorter segments are merged into a neighbour

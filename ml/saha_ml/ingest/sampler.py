@@ -1,0 +1,321 @@
+"""`saha sample-frames`: pick varied frames for labeling and save them at full resolution.
+
+data/datasets/<YYYY-MM-DD>_<name>/
+    images/<match_id>_f<frame>.jpg
+    manifest.csv   one row per image: where it comes from, its YouTube moment, its measures
+    dataset.json   settings, matches, counts, git commit
+
+Frames come from the coverage pass's samples (quality_samples.parquet), so a match must be
+ingested and have run `saha run-match <id> --stage quality` first.
+"""
+
+from __future__ import annotations
+
+import csv
+import json
+import subprocess
+from collections import Counter
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime
+from pathlib import Path
+from typing import Any
+
+import cv2
+import numpy as np
+from pydantic import Field, model_validator
+
+from saha_ml.config import ConfigModel, load_config
+from saha_ml.ingest.pipeline import load_ingested, video_dir
+from saha_ml.paths import data_dir, repo_root
+from saha_ml.quality.run import load_samples, match_dir
+from saha_ml.schemas.match import SegmentStatus
+
+SCALARS = ("turf_fraction", "relative_sharpness", "player_blobs", "mean_value")
+
+
+class SamplerConfig(ConfigModel):
+    candidate_every_s: float = Field(gt=0)
+    min_gap_s: float = Field(ge=0)
+    seed: int
+    status_share: dict[SegmentStatus, float]
+    layout_size: tuple[int, int]
+    layout_weight: float = Field(ge=0)
+    scalar_weight: float = Field(ge=0)
+    jpeg_quality: int = Field(ge=50, le=100)
+
+    @model_validator(mode="after")
+    def _shares(self) -> SamplerConfig:
+        if not self.status_share or any(v <= 0 for v in self.status_share.values()):
+            raise ValueError("status_share needs at least one status with a positive share")
+        return self
+
+
+class GoldenConfig(ConfigModel):
+    matches: list[str]
+
+
+def load_sampler_config() -> SamplerConfig:
+    return load_config("sampler", SamplerConfig)
+
+
+def golden_matches() -> list[str]:
+    return load_config("golden", GoldenConfig).matches
+
+
+@dataclass
+class Candidate:
+    match_id: str
+    frame: int
+    t: float
+    status: str
+    measures: dict[str, float]
+    layout: np.ndarray = field(repr=False)
+
+
+def candidates(match_id: str, cfg: SamplerConfig) -> list[Candidate]:
+    """One candidate per `candidate_every_s` among samples whose status we sample from."""
+    meta = load_ingested(match_id)
+    if not (match_dir(match_id) / "quality_samples.parquet").exists():
+        raise RuntimeError(f"{match_id}: run `saha run-match {match_id} --stage quality` first")
+    fps = meta.proxy.fps_value
+    step = max(1, round(cfg.candidate_every_s * fps))
+    wanted = {s.value for s in cfg.status_share}
+    picked: dict[int, dict[str, Any]] = {}
+    seen_buckets: set[int] = set()
+    for row in load_samples(match_id):
+        bucket = row["frame"] // step
+        if bucket in seen_buckets:
+            continue
+        seen_buckets.add(bucket)
+        if row["status"] in wanted:
+            picked[row["frame"]] = row
+    layouts = _layouts(video_dir(match_id) / meta.proxy.path, sorted(picked), cfg.layout_size)
+    return [
+        Candidate(
+            match_id=match_id,
+            frame=frame,
+            t=row["t"],
+            status=row["status"],
+            measures={k: float(row[k]) for k in SCALARS},
+            layout=layouts[frame],
+        )
+        for frame, row in sorted(picked.items())
+    ]
+
+
+def _layouts(proxy: Path, frames: list[int], size: tuple[int, int]) -> dict[int, np.ndarray]:
+    """Colour layout (tiny Lab image) of each wanted frame, decoding the proxy in order."""
+    out: dict[int, np.ndarray] = {}
+    if not frames:
+        return out
+    capture = cv2.VideoCapture(str(proxy))
+    targets = iter(frames)
+    target = next(targets)
+    index = 0
+    try:
+        while capture.grab():
+            if index == target:
+                ok, image = capture.retrieve()
+                if not ok:
+                    raise RuntimeError(f"{proxy}: cannot decode frame {index}")
+                tiny = cv2.resize(image, size, interpolation=cv2.INTER_AREA)
+                out[index] = cv2.cvtColor(tiny, cv2.COLOR_BGR2LAB).astype(np.float32).ravel()
+                target = next(targets, None)
+                if target is None:
+                    break
+            index += 1
+    finally:
+        capture.release()
+    if len(out) != len(frames):
+        raise RuntimeError(f"{proxy}: decoded {len(out)} of {len(frames)} wanted frames")
+    return out
+
+
+def features(cands: list[Candidate], cfg: SamplerConfig) -> np.ndarray:
+    """Standardised features. layout_weight 1.0 = the layout block counts as much as all the
+    scalar measures together."""
+    scalars = np.array([[c.measures[k] for k in SCALARS] for c in cands], dtype=np.float64)
+    layout = np.stack([c.layout for c in cands]).astype(np.float64)
+
+    def z(a: np.ndarray) -> np.ndarray:
+        std = a.std(axis=0)
+        return (a - a.mean(axis=0)) / np.where(std > 0, std, 1.0)
+
+    block = z(layout) * cfg.layout_weight * np.sqrt(len(SCALARS) / layout.shape[1])
+    return np.hstack([z(scalars) * cfg.scalar_weight, block])
+
+
+def quotas(cands: list[Candidate], count: int, cfg: SamplerConfig) -> dict[tuple[str, str], int]:
+    """Picks per (match, status): equal per match, split by status_share, capped by supply."""
+    matches = sorted({c.match_id for c in cands})
+    supply = Counter((c.match_id, c.status) for c in cands)
+    total_share = sum(cfg.status_share.values())
+    out: dict[tuple[str, str], int] = {}
+    for n, match in enumerate(matches):
+        per_match = count // len(matches) + (1 if n < count % len(matches) else 0)
+        shares = {s.value: v / total_share for s, v in cfg.status_share.items()}
+        cells = {s: int(per_match * share) for s, share in shares.items()}
+        main = max(shares, key=lambda s: shares[s])
+        cells[main] += per_match - sum(cells.values())
+        for status, want in cells.items():
+            out[(match, status)] = min(want, supply[(match, status)])
+    return out
+
+
+def select(cands: list[Candidate], count: int, cfg: SamplerConfig) -> list[Candidate]:
+    """Farthest-point sampling: each pick is the candidate least like anything picked so far,
+    within the quotas and never within min_gap_s of another pick from the same match. If the
+    quotas can't be filled, the rest is picked without them."""
+    if count <= 0 or not cands:
+        return []
+    x = features(cands, cfg)
+    rng = np.random.default_rng(cfg.seed)
+    left = quotas(cands, count, cfg)
+    cell = [(c.match_id, c.status) for c in cands]
+    times = np.array([c.t for c in cands])
+    match_of = np.array([c.match_id for c in cands])
+    available = np.ones(len(cands), dtype=bool)
+    nearest = np.full(len(cands), np.inf)
+    chosen: list[int] = []
+    use_quotas = True
+    while len(chosen) < min(count, len(cands)):
+        allowed = available.copy()
+        if use_quotas:
+            allowed &= np.array([left.get(k, 0) > 0 for k in cell])
+        if not allowed.any():
+            if use_quotas:
+                use_quotas = False
+                continue
+            break
+        if not chosen:
+            pick = int(rng.choice(np.flatnonzero(allowed)))
+        else:
+            score = np.where(allowed, nearest, -1.0)
+            pick = int(np.argmax(score))
+        chosen.append(pick)
+        if use_quotas:
+            left[cell[pick]] -= 1
+        available &= ~((match_of == match_of[pick]) & (np.abs(times - times[pick]) < cfg.min_gap_s))
+        available[pick] = False
+        nearest = np.minimum(nearest, np.sqrt(((x - x[pick]) ** 2).sum(axis=1)))
+    return sorted((cands[i] for i in chosen), key=lambda c: (c.match_id, c.frame))
+
+
+def read_frame(capture: cv2.VideoCapture, frame: int) -> np.ndarray:
+    capture.set(cv2.CAP_PROP_POS_FRAMES, frame)
+    ok, image = capture.read()
+    if not ok:
+        raise RuntimeError(f"cannot read frame {frame}")
+    landed = int(capture.get(cv2.CAP_PROP_POS_FRAMES)) - 1
+    if landed != frame:
+        raise RuntimeError(f"seek to frame {frame} landed on {landed}")
+    return image
+
+
+def _git_commit() -> str | None:
+    try:
+        out = subprocess.run(
+            ["git", "-C", str(repo_root()), "rev-parse", "--short", "HEAD"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return out.stdout.strip() or None
+
+
+def sample_frames(
+    name: str,
+    *,
+    count: int,
+    matches: list[str] | None = None,
+    golden: bool = False,
+    purpose: str = "",
+    config: SamplerConfig | None = None,
+    log=print,
+) -> Path:
+    """Pick `count` frames over the given (or all ingested) matches and save the dataset."""
+    cfg = config or load_sampler_config()
+    gold = set(golden_matches())
+    if matches is None:
+        root = data_dir() / "videos"
+        matches = (
+            sorted(p.name for p in root.iterdir() if (p / "video.json").exists())
+            if root.exists()
+            else []
+        )
+        matches = [m for m in matches if (m in gold) == golden]
+    if golden:
+        outside = [m for m in matches if m not in gold]
+        if outside:
+            raise RuntimeError(f"not golden matches: {', '.join(outside)} (ml/configs/golden.yaml)")
+    else:
+        leaked = [m for m in matches if m in gold]
+        if leaked:
+            raise RuntimeError(
+                f"{', '.join(leaked)} is in the golden set: its frames are for evaluation only. "
+                "Use --golden to make evaluation labels."
+            )
+    if not matches:
+        raise RuntimeError("no matches to sample from: ingest some first")
+    if not name.replace("-", "").replace("_", "").isalnum():
+        raise ValueError(f"bad dataset name {name!r}: letters, digits, - and _ only")
+
+    out = data_dir() / "datasets" / f"{date.today().isoformat()}_{name}"
+    if out.exists():
+        raise RuntimeError(f"{out} already exists; datasets are never overwritten, pick a new name")
+
+    pool: list[Candidate] = []
+    for match in matches:
+        found = candidates(match, cfg)
+        log(f"{match}: {len(found)} candidate frames")
+        pool.extend(found)
+    picks = select(pool, count, cfg)
+
+    images = out / "images"
+    images.mkdir(parents=True)
+    rows = []
+    for match in sorted({p.match_id for p in picks}):
+        meta = load_ingested(match)
+        capture = cv2.VideoCapture(str(video_dir(match) / meta.video.path))
+        try:
+            for p in (p for p in picks if p.match_id == match):
+                image = read_frame(capture, p.frame)
+                file = f"{match}_f{p.frame:06d}.jpg"
+                cv2.imwrite(str(images / file), image, [cv2.IMWRITE_JPEG_QUALITY, cfg.jpeg_quality])
+                yt = meta.source.youtube_id
+                rows.append(
+                    {
+                        "image": f"images/{file}",
+                        "match_id": match,
+                        "frame": p.frame,
+                        "t_s": round(p.t, 2),
+                        # video.mp4 is the YouTube video copied as-is, so video time = YouTube time
+                        "youtube": f"https://youtu.be/{yt}?t={int(p.t)}" if yt else "",
+                        "status": p.status,
+                        **{k: round(v, 4) for k, v in p.measures.items()},
+                    }
+                )
+        finally:
+            capture.release()
+
+    with (out / "manifest.csv").open("w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+    info = {
+        "name": out.name,
+        "purpose": purpose,
+        "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "golden": golden,
+        "matches": matches,
+        "n_images": len(rows),
+        "per_match": dict(Counter(r["match_id"] for r in rows)),
+        "per_status": dict(Counter(r["status"] for r in rows)),
+        "git_commit": _git_commit(),
+        "config": cfg.model_dump(mode="json"),
+    }
+    (out / "dataset.json").write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
+    log(f"wrote {len(rows)} frames to {out} ({info['per_match']}, {info['per_status']})")
+    return out

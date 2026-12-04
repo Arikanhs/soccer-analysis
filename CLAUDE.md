@@ -4,9 +4,12 @@ Video analytics for our amateur 6v6 (halı saha) team. An offline ML pipeline (`
 
 ## Current phase
 
-**Phase 0 (Foundations) is done and waiting for the captain's OK**, which is given by merging the `phase-0` pull request.
+**M1 (data and labeling setup) is in progress** on branch `phase-m1`, which is stacked on `phase-0` (PR #1, still open).
 
-Next up are **W1** (web skeleton) and **M1** (data and labeling). They can run in parallel.
+- Done so far: ingest, the coverage pass with its review video, the frame sampler, the Colab template, `docs/labeling.md` and `docs/evaluation.md`. Three matches are ingested.
+- Still to do: the captain reviews a coverage video; set up the labeling tool (CVAT, pending the captain's OK); choose the golden match.
+
+Next up is W1 (web skeleton).
 
 Update this section when a phase starts and when it ends.
 
@@ -20,12 +23,15 @@ Update this section when a phase starts and when it ends.
 | `make contract` | Regenerates the JSON Schema and zod/TS from the Pydantic models |
 | `make fixtures` | Rebuilds the fixture match |
 | `make db-up` / `make db-down` / `make db-psql` | Start, stop or open the local Postgres 17 (docker compose) |
+| `make ingest URL=… MATCH=…` | Downloads a match into `data/videos/<id>/` (`video.mp4`, `proxy.mp4`, `video.json`) |
+| `make coverage MATCH=…` | Coverage pass, then the review video at `data/matches/<id>/review/coverage.mp4` |
+| `make sample-frames NAME=… COUNT=…` | Picks varied frames to label into `data/datasets/` |
 | `cd ml && uv run saha --help` | Shows the pipeline CLI |
 
 ## Layout
 
 - `ml/saha_ml/schemas/`: the data contract, which is the source of truth.
-- `ml/configs/`: YAML pitch and rules configs.
+- `ml/configs/`: YAML configs: pitch, rules, and one file per stage (`ingest`, `quality`, `sampler`, `golden`).
 - `ml/saha_ml/<stage>/`: one package per pipeline stage. Most stay empty until their phase.
 - `packages/contract/`: generated JSON Schema, zod validators and TS types, plus the fixture match.
 - `docs/`: the brief, [project facts](docs/project-facts.md), [data contract](docs/data-contract.md), [storage](docs/storage.md), [licenses](docs/licenses.md) and [ADRs](docs/adr/).
