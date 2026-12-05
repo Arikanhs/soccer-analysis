@@ -25,6 +25,16 @@ Published benchmarks don't settle that question for us:
      - At 25 px it dropped more, but near the line are people the captain labels (a referee at the gate) and yellow balls held above the pitch.
      - The threshold was chosen on those test frames. That is acceptable here, because the rule only shapes pre-filled training labels, which the captain corrects anyway; models are never scored with it.
      - On `detect-v1` it removed 263 of the 2,082 pre-filled boxes (256 people, 7 balls) before correction.
+     - **Role assist (2026-12-05).** The captain corrected frames 0–64 and asked for help with the rest. Their main changes were players to goalkeeper (42) and to referee (42), and gloves taken for balls.
+       - For frames 65–199, a pre-filled `player` became `goalkeeper` or `referee` when at least 3 of the 5 labeled people with the most similar shirt colours (same match) agreed. At most 1 referee and 2 keepers per frame; the most confident are kept.
+       - A ball at a goalkeeper's hands is deleted.
+       - Testing on the 1,061 labeled people (trial, held-out and frames 0–64), with each frame's people hidden and predicted from the other frames:
+         - goalkeepers: found 55 of 93, with 4 wrong calls;
+         - referees: found 63 of 75, with 8 wrong calls;
+         - gloves: the hands rule catches 4 of the 7 deleted balls, and would delete 1 of 84 real balls.
+       - Applied: 71 keepers and 75 referees, no balls deleted. The captain reviews every frame.
+       - The script and a record of every change (`assist.py` with `assist_people.py`, and `assist.json`) are kept with the dataset. It isn't part of the pipeline, because the fine-tuned detector predicts the roles itself.
+       - Orange marks the referee in one match only: 88% of referees in 2026-11-11, but 0% in the other two.
    - **Test:** `detect-v1-holdout`, 40 frames picked in the same run and set aside at random, plus the 24 round-1 trial frames. All are labeled from scratch, because frames pre-filled by one model would tilt a test towards it. The trial frames also give a direct before-and-after against the round-1 table. No test frame is within 6 s of a training frame.
 
    The criteria, in order:

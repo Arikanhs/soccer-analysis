@@ -36,7 +36,7 @@ Four labels. Draw a box around each person or ball **inside the boards**.
 |---|---|---|
 | `player` | Anyone playing, either team | Includes a player taking a kick-in at the boards |
 | `goalkeeper` | The designated keeper of either team | Usually a different shirt or gloves. Stays `goalkeeper` outside the box. If you can't tell, use `player` |
-| `referee` | The match official | |
+| `referee` | The match official | Usually in orange; in some matches green or black. Never more than one per frame so far |
 | `ball` | Every ball inside the boards | Set `in_play` (below) |
 
 **Don't label:**
@@ -83,7 +83,7 @@ To save drawing, a batch can come with boxes already drawn by a pretrained detec
 
 1. **Relabel.** Every person starts as `player`: change goalkeepers and the referee.
 2. **Delete** boxes on anyone outside the boards (the bench, people leaning over the boards, spectators, staff), on reflections, and on balls outside the boards. The detector can't tell inside from outside. The clear cases (well away from the pitch, spare balls by the bench) are removed before you start (`saha detect drop-outside`). People leaning over the boards and anyone near the boards are left for you.
-3. **Check every ball box is really the ball.** If you're not sure, delete it.
+3. **Check every ball box is really the ball.** If you're not sure, delete it. The detector often takes a goalkeeper's gloves (yellow, at hand height) for a ball.
 4. **Fix the box.** Tighten loose boxes (zoom in for the ball), and make a box cover the whole person.
 5. **Set what the detector can't:** tick **Occluded** where these rules say so (pre-filled boxes are never marked occluded). Set `in_play` off for a spare ball (pre-filled balls start with it on).
 6. **Add what it missed.** On round 1's test frames it missed about 1 person in 5 and about 1 ball in 3. Missed people are usually partly hidden or far away. Look for the ball near feet, in the air, and on the far side.
