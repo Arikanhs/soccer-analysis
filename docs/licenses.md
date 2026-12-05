@@ -84,6 +84,19 @@ In the `bakeoff` dependency group of `ml/pyproject.toml` (`uv sync --group bakeo
 | nvidia-* and cuda-* packages, triton (via torch, Linux only) | — | NVIDIA's own licenses; triton MIT | GPU runtime in Colab. Not installed on the Mac |
 | Everything else the two pulled in (matplotlib, scipy, polars, sympy, networkx, httpx, requests, jinja2, psutil and others; see `ml/uv.lock`) | — | MIT, BSD, Apache-2.0, PSF, or MPL-2.0 (certifi) | |
 
+Round 2 (fine-tuning, `saha detect train`) needs RF-DETR's training code, the `rfdetr[train]` extra:
+
+| Package | Version | License | Used for |
+|---|---|---|---|
+| pytorch-lightning, lightning-utilities, torchmetrics | 2.6, 0.15, 1.8 | Apache-2.0 | RF-DETR's training loop |
+| accelerate, peft | 1.16, 0.22 | Apache-2.0 | Imported by RF-DETR's training code |
+| faster-coco-eval, torch-hungarian | 1.8, 0.1 | Apache-2.0 | Scoring during training; box matching in the loss |
+| pycocotools, ultrafast-pycocotools | 2.0, 0.1 | FreeBSD (BSD-2-Clause), BSD-2-Clause | COCO scoring during training |
+| hotcoco, vernier | 1.2, 0.6 | MIT; MIT OR Apache-2.0 | COCO scoring during training |
+| roboflow | 1.7 | Apache-2.0 | Client for Roboflow's platform. RF-DETR imports it only in a model-upload function, which we don't call |
+| simplejpeg, pillow-avif-plugin, filetype | 1.10, 1.6, 1.2 | MIT | Image reading during training |
+| aiohttp and its helpers (aiosignal, aiohappyeyeballs, frozenlist, multidict, propcache, yarl), requests-toolbelt, python-dotenv, six | — | Apache-2.0, MIT, PSF-2.0 (aiohappyeyeballs), BSD-3-Clause (python-dotenv) | Pulled in by the packages above |
+
 Weights are downloaded to `models/pretrained/` (gitignored): YOLO26 from Ultralytics' GitHub releases (AGPL-3.0), RF-DETR from Roboflow's file server (Apache-2.0). Both are COCO-trained.
 
 ## Planned, with license implications

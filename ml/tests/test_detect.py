@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import json
 import zipfile
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -29,6 +30,7 @@ from saha_ml.detect.metrics import (
     average_precision,
     ball_quality,
     match_frame,
+    merge_roles,
     person_quality,
     score_kind,
 )
@@ -41,6 +43,7 @@ CFG = EvalConfig(
     ball_center_rel=0.5,
     min_score=0.05,
     operating_score=0.3,
+    role_merge_iou=0.7,
 )
 
 
@@ -110,9 +113,51 @@ def test_evaluate_merges_person_labels_and_skips_other_kinds() -> None:
         ),
     )
     preds = [det(0, 0, 10, 20, 0.9), det(201, 201, 215, 215, 0.5, "ball")]
-    person, ball = evaluate([frame], [preds], CFG)
+    person, ball, roles = evaluate([frame], [preds], CFG)
     assert (person.labeled, person.recall) == (2, 0.5)
     assert (ball.labeled, ball.recall) == (1, 1.0)
+    assert roles == ()
+
+
+def test_merge_roles_keeps_the_most_confident_role_per_person() -> None:
+    preds = [
+        det(0, 0, 10, 20, 0.6, "player"),
+        det(0, 0, 10, 20, 0.3, "goalkeeper"),  # same person, weaker role: dropped
+        det(1, 0, 11, 20, 0.2, "player"),  # same role: left to the model's own suppression
+        det(0, 0, 10, 20, 0.5, "ball"),  # not a role
+        det(50, 0, 60, 20, 0.4, "referee"),
+    ]
+    kept = merge_roles(preds, {"player", "goalkeeper", "referee"}, 0.7)
+    assert sorted((d.kind, d.score) for d in kept) == [
+        ("ball", 0.5),
+        ("player", 0.2),
+        ("player", 0.6),
+        ("referee", 0.4),
+    ]
+
+
+def test_evaluate_scores_fine_tuned_models_per_role() -> None:
+    frame = LabeledFrame(
+        Path("a.jpg"),
+        "2026-12-02",
+        (
+            LabeledBox("player", Box(0, 0, 10, 20), False),
+            LabeledBox("goalkeeper", Box(100, 0, 110, 20), False),
+            LabeledBox("referee", Box(200, 0, 210, 20), False),
+        ),
+    )
+    preds = [
+        det(0, 0, 10, 20, 0.9, "player"),
+        det(100, 0, 110, 20, 0.8, "player"),  # the keeper taken for a player
+        det(100, 0, 110, 20, 0.4, "goalkeeper"),  # merged away: the player box is surer
+        det(200, 0, 210, 20, 0.7, "referee"),
+    ]
+    person, _, roles = evaluate([frame], [preds], CFG, roles=True)
+    assert (person.labeled, person.recall, person.precision) == (3, 1.0, 1.0)
+    by_kind = {s.kind: s for s in roles}
+    assert (by_kind["player"].recall, by_kind["player"].precision) == (1.0, 0.5)
+    assert (by_kind["goalkeeper"].recall, by_kind["goalkeeper"].detected) == (0.0, 0)
+    assert by_kind["referee"].ap == pytest.approx(1.0)
 
 
 CVAT_XML = """<?xml version="1.0" encoding="utf-8"?>
@@ -220,11 +265,33 @@ def test_report_and_config() -> None:
     frame = LabeledFrame(
         Path("a.jpg"), "2026-12-02", (LabeledBox("ball", Box(0, 0, 14, 14), False),)
     )
-    person, ball = evaluate([frame], [[]], CFG)
-    info = RunInfo("trial", "cpu", "abc1234", "2026-12-04T00:00:00+00:00", {"torch": "2.15.0"})
+    person, ball, _ = evaluate([frame], [[]], CFG)
+    info = RunInfo(["trial"], "cpu", "abc1234", "2026-12-04T00:00:00+00:00", {"torch": "2.15.0"})
     report = render_report([CandidateResult("x", person, ball, 12.0)], [frame], info, CFG)
     assert "| x | – | – | – | 0.0 | 0.0 | 0.0 | – | 12 |" in report
     assert "one ball is 100.0 points" in report
+    assert "Per role" not in report and "By test set" not in report
+
+    person, ball, roles = evaluate([frame], [[det(0, 0, 14, 14, 0.9, "ball")]], CFG, roles=True)
+    ft = CandidateResult("x-ft", person, ball, 20.0, roles, {"trial": (person, ball)})
+    info = RunInfo(
+        ["trial"], "cpu", None, "2026-12-06T00:00:00+00:00", {}, {"x-ft": "x/2026-12-06_v1"}
+    )
+    report = render_report([ft], [frame], info, CFG)
+    assert "x-ft from `models/x/2026-12-06_v1`" in report
+    assert "## Per role, fine-tuned models" in report
+    assert "| x-ft | – | – | – | – | – | – | – | – | – |" in report  # no people labeled
+    assert "| x-ft | – | 100.0 | 100.0 |" in report  # by test set
+
+
+def test_candidate_config_for_fine_tuned_models() -> None:
+    from saha_ml.detect.config import Candidate
+
+    Candidate(name="a-ft", backend="rfdetr", trained="a")
+    with pytest.raises(ValueError, match="wasb"):
+        Candidate(name="w", backend="wasb", trained="a")
+    cfg = load_detect_config()
+    assert not set(cfg.bakeoff.datasets) & set(cfg.train.datasets)
 
 
 def test_wasb_heatmap_peaks() -> None:
@@ -373,3 +440,113 @@ def test_drop_outside_dry_run_plans_without_changing_anything(tmp_path: Path) ->
     (tmp_path / "prefill.json").write_text(json.dumps(record))
     with pytest.raises(RuntimeError, match="already"):
         drop_outside(tmp_path, dry_run=True, log=lambda _: None)
+
+
+def _frame(name: str, match: str, boxes: tuple[LabeledBox, ...] = ()) -> LabeledFrame:
+    return LabeledFrame(Path(name), match, boxes)
+
+
+def test_split_frames_sets_aside_a_share_of_each_match() -> None:
+    from saha_ml.detect.train import split_frames
+
+    frames = [_frame(f"a_{i}.jpg", "a") for i in range(20)] + [
+        _frame(f"b_{i}.jpg", "b") for i in range(10)
+    ]
+    train, valid = split_frames(frames, 0.15, seed=7)
+    assert len(train) + len(valid) == 30 and not {f.image for f in train} & {f.image for f in valid}
+    assert Counter(f.match_id for f in valid) == {"a": 3, "b": 2}
+    assert split_frames(frames, 0.15, seed=7) == (train, valid)  # same seed, same split
+    assert split_frames([_frame("c.jpg", "c")], 0.15, seed=7)[1] == []
+
+
+def test_yolo_dataset_layout_and_labels(tmp_path: Path) -> None:
+    import cv2
+    import yaml
+
+    from saha_ml.detect.train import write_yolo_dataset
+
+    image = tmp_path / "m_f1.jpg"
+    cv2.imwrite(str(image), np.zeros((100, 200, 3), np.uint8))
+    frame = LabeledFrame(
+        image,
+        "m",
+        (
+            LabeledBox("goalkeeper", Box(20, 10, 60, 90), False),
+            LabeledBox("ball", Box(190, 40, 210, 60), False),  # past the right edge: clipped
+            LabeledBox("coach", Box(0, 0, 10, 10), False),  # not a trained class: left out
+        ),
+    )
+    classes = ["player", "goalkeeper", "referee", "ball"]
+    data = yaml.safe_load(write_yolo_dataset([frame], [], classes, tmp_path / "ds").read_text())
+    assert data["names"] == dict(enumerate(classes)) and data["val"] == "valid/images"
+    lines = (tmp_path / "ds" / "train" / "labels" / "m_f1.txt").read_text().splitlines()
+    assert lines == [
+        "1 0.200000 0.500000 0.200000 0.800000",
+        "3 0.975000 0.500000 0.050000 0.200000",
+    ]
+    assert (tmp_path / "ds" / "train" / "images" / "m_f1.jpg").exists()
+    assert (tmp_path / "ds" / "valid" / "images").is_dir()
+
+
+def test_training_refuses_test_datasets(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from saha_ml.detect.train import check_trainable
+
+    monkeypatch.setenv("SAHA_DATA_DIR", str(tmp_path))
+    for name, info in (("h", {"holdout_of": "batch"}), ("g", {"golden": True}), ("ok", {})):
+        (tmp_path / "datasets" / name).mkdir(parents=True)
+        (tmp_path / "datasets" / name / "dataset.json").write_text(json.dumps(info))
+    with pytest.raises(RuntimeError, match="held out"):
+        check_trainable("h", ["trial"])
+    with pytest.raises(RuntimeError, match="golden"):
+        check_trainable("g", ["trial"])
+    with pytest.raises(RuntimeError, match="scoring"):
+        check_trainable("trial", ["other", "trial"])
+    check_trainable("ok", ["trial"])
+
+
+def _trained(models: Path, run: str, folder: str, frames: list[str], epochs: int = 100) -> Path:
+    out = models / run / folder
+    (out / "w").mkdir(parents=True)
+    (out / "w" / "best.pt").write_bytes(b"")
+    info = {
+        "run": {"backend": "ultralytics", "model": "yolo26x", "input": 1280, "epochs": 100},
+        "epochs": epochs,
+        "limit": None,
+        "classes": ["player", "goalkeeper", "referee", "ball"],
+        "datasets": {"batch": "cvat.zip"},
+        "train_frames": frames,
+        "valid_frames": [],
+        "weights": "w/best.pt",
+    }
+    (out / "train.json").write_text(json.dumps(info))
+    return out
+
+
+def test_find_trained_takes_the_newest_finished_training(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from saha_ml.detect.train import find_trained
+
+    monkeypatch.setenv("SAHA_MODELS_DIR", str(tmp_path))
+    with pytest.raises(FileNotFoundError, match="saha detect train"):
+        find_trained("yolo")
+    _trained(tmp_path, "yolo", "2026-12-05_v1", [])
+    newest = _trained(tmp_path, "yolo", "2026-12-06_v1", [])
+    (tmp_path / "yolo" / "2026-12-07_v1").mkdir()  # unfinished: no train.json
+    _trained(tmp_path, "yolo", "2026-12-08_timing", [], epochs=2)  # a quick check
+    assert find_trained("yolo")[0] == newest
+    assert find_trained("yolo/2026-12-05_v1")[0].name == "2026-12-05_v1"
+    assert find_trained("yolo/2026-12-08_timing")[0].name == "2026-12-08_timing"
+
+
+def test_bakeoff_refuses_models_trained_on_scoring_frames(tmp_path: Path) -> None:
+    from saha_ml.detect.bakeoff import check_unseen
+
+    frame = LabeledFrame(tmp_path / "images" / "m_f1.jpg", "2026-12-02", ())
+    folder = _trained(tmp_path, "yolo", "2026-12-06_v1", ["m_f1.jpg"])
+    info = json.loads((folder / "train.json").read_text())
+    with pytest.raises(RuntimeError, match="scoring frames"):
+        check_unseen("y", (folder, info), ["trial"], [frame])
+    with pytest.raises(RuntimeError, match="scoring dataset"):
+        check_unseen("y", (folder, info), ["batch"], [])
+    check_unseen("y", (folder, {**info, "train_frames": []}), ["trial"], [frame])

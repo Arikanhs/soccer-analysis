@@ -36,6 +36,16 @@ Published benchmarks don't settle that question for us:
        - The script and a record of every change (`assist.py` with `assist_people.py`, and `assist.json`) are kept with the dataset. It isn't part of the pipeline, because the fine-tuned detector predicts the roles itself.
        - Orange marks the referee in one match only: 88% of referees in 2026-11-11, but 0% in the other two.
    - **Test:** `detect-v1-holdout`, 40 frames picked in the same run and set aside at random, plus the 24 round-1 trial frames. All are labeled from scratch, because frames pre-filled by one model would tilt a test towards it. The trial frames also give a direct before-and-after against the round-1 table. No test frame is within 6 s of a training frame.
+   - **Training** (`saha detect train <run>`, the `train` block in `configs/detect.yaml`):
+     - Both families start from their COCO weights and learn four classes: player, goalkeeper, referee and ball.
+     - 15% of each match's frames are set aside (seeded) to watch training and keep the best epoch. They are not the test.
+     - Held-out, golden and scoring datasets are refused.
+     - Runs in Colab (`notebooks/colab/train_detector.ipynb`), with a short timing run first.
+   - **Scoring** (`saha detect bakeoff`, on the Mac, so the speeds compare with round 1):
+     - All 64 test frames (the trial plus the held-out set).
+     - Fine-tuned models are also scored per role.
+     - Where a fine-tuned model gives one person two roles (boxes overlapping at IoU 0.7 or more), only its most confident role counts, as in the pipeline.
+     - A model is refused on any dataset or frame it was trained or watched on.
 
    The criteria, in order:
    1. ball AP and recall, first;

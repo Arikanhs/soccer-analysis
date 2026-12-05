@@ -25,14 +25,9 @@ from typing import Any
 import cv2
 import numpy as np
 
-from saha_ml.detect.bakeoff import (
-    DropOutside,
-    PrefillConfig,
-    _detector,
-    _versions,
-    load_detect_config,
-)
+from saha_ml.detect.bakeoff import _detector, _versions
 from saha_ml.detect.base import Box, Detector
+from saha_ml.detect.config import DropOutside, PrefillConfig, load_detect_config
 from saha_ml.labeling.cvat import PREFILL_FILE, dataset_images
 from saha_ml.paths import git_commit
 from saha_ml.quality.measure import pitch_hull, turf_mask

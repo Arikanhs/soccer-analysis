@@ -391,6 +391,31 @@ def detect_bakeoff(
     run_bakeoff(only, log=typer.echo)
 
 
+@detect_app.command("train")
+def detect_train(
+    run: Annotated[str, typer.Argument(help="A run in configs/detect.yaml (train.runs)")],
+    tag: Annotated[str, typer.Option("--tag", help="Version tag for the output folder")] = "v1",
+    epochs: Annotated[
+        int | None, typer.Option("--epochs", help="Override the epochs (quick checks)")
+    ] = None,
+    input_size: Annotated[
+        int | None, typer.Option("--input", help="Override the input size (quick checks)")
+    ] = None,
+    limit: Annotated[
+        int | None, typer.Option("--limit", help="Use only this many frames (quick checks)")
+    ] = None,
+) -> None:
+    """Fine-tune a detector on the labeled datasets in configs/detect.yaml (`train`); the
+    weights go to models/<run>/<date>_<tag>/. Needs `uv sync --group bakeoff`."""
+    from saha_ml.detect.train import train
+
+    try:
+        train(run, tag=tag, epochs=epochs, input_size=input_size, limit=limit, log=typer.echo)
+    except RuntimeError as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
 @detect_app.command("drop-outside")
 def detect_drop_outside(
     dataset: Annotated[Path, typer.Argument(help="Pre-filled dataset already pushed to CVAT")],

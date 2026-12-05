@@ -20,7 +20,7 @@ saha = "saha_ml.cli:app"
 
 [dependency-groups]
 bakeoff = [
-    "rfdetr>=1.12.1",
+    "rfdetr[train]>=1.12.1",
     "ultralytics>=8.4.226",
 ]
 dev = [

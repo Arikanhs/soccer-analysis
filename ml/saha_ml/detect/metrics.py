@@ -5,7 +5,7 @@ pixels of offset on a 13 px ball would sink its IoU (configs/detect.yaml, `eval`
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -22,6 +22,7 @@ class EvalConfig(ConfigModel):
     ball_center_rel: float = Field(ge=0)
     min_score: float = Field(ge=0, lt=1)
     operating_score: float = Field(gt=0, lt=1)
+    role_merge_iou: float = Field(gt=0, le=1)
 
 
 # Match quality of a prediction against a labeled box: higher is better, None = no match.
@@ -120,3 +121,19 @@ def score_kind(
         precision=tp_op / len(at_op) if at_op else None,
         detected=len(at_op),
     )
+
+
+def merge_roles(
+    preds: Sequence[Detection], roles: Collection[str], iou_threshold: float
+) -> list[Detection]:
+    """One role per person: where boxes of different roles overlap at `iou_threshold` or more,
+    only the most confident stays. Other kinds pass through."""
+    kept: list[Detection] = []
+    for d in sorted(preds, key=lambda d: d.score, reverse=True):
+        if d.kind in roles and any(
+            k.kind in roles and k.kind != d.kind and iou(k.box, d.box) >= iou_threshold
+            for k in kept
+        ):
+            continue
+        kept.append(d)
+    return kept

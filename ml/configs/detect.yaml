@@ -16,11 +16,17 @@ eval:
   min_score: 0.05
   # Recall and precision are also reported at this confidence (a typical working threshold).
   operating_score: 0.3
+  # A fine-tuned model can give one person two roles (player 0.6 and goalkeeper 0.3 on the
+  # same box). Like the pipeline, scoring keeps only the most confident role where boxes of
+  # different roles overlap at this IoU or more.
+  role_merge_iou: 0.7
 
 bakeoff:
-  # Labeled frames to score on: a folder in data/datasets/ with images/, manifest.csv and a
-  # CVAT for images 1.1 export in labels/. Never a golden match (docs/evaluation.md).
-  dataset: 2026-12-03_tool-trial
+  # Labeled frames to score on: folders in data/datasets/ with images/, manifest.csv and a
+  # CVAT for images 1.1 export in labels/. Never a golden match (docs/evaluation.md), and
+  # never trained on. Round 1 used the trial frames alone; round 2 adds the 40 held out from
+  # the M2 batch. Both were labeled from scratch.
+  datasets: [2026-12-03_tool-trial, 2026-12-04_detect-v1-holdout]
   device: auto # cuda in Colab, mps on the Mac, else cpu
   warmup_frames: 2 # not timed
   # Pretrained (COCO) models, before any fine-tuning. `input`: the model's input size in
@@ -49,6 +55,11 @@ bakeoff:
     - { name: wasb-512-past, backend: wasb, input: 512, clip: past }
     - { name: wasb-1024-centered, backend: wasb, input: 1024, clip: centered }
     - { name: wasb-1536-centered, backend: wasb, input: 1536, clip: centered }
+    # Round 2: fine-tuned on the M2 labels (`saha detect train`, the `train` block below), each
+    # from its run's newest training in models/<run>/. These detect player, goalkeeper and
+    # referee separately, so they are also scored per role.
+    - { name: rfdetr-l-1280-ft, backend: rfdetr, trained: rfdetr-l-1280 }
+    - { name: yolo26x-1280-ft, backend: ultralytics, trained: yolo26x-1280 }
 
 # WASB ball detector (Tarashima et al., BMVC 2023), fetched on first use. Code: MIT, pinned to a
 # commit; weights: the authors' soccer model (license not stated), checked by SHA-256.
@@ -80,3 +91,20 @@ prefill:
   # ADR 0007 for the numbers. 25 px dropped more, but near the line are people the captain
   # labels (a referee at the gate) and balls held above the pitch: only the obvious ones go.
   drop_outside: { outside_px: 100, max_turf: 0.2, hull_width: 640 }
+
+# `saha detect train <run>`: fine-tune a detector on our labels (round 2, ADR 0007). The weights
+# go to models/<run>/<YYYY-MM-DD>_<tag>/ with train.json (settings, datasets and their label
+# exports, git commit, library versions, time taken).
+train:
+  # Labeled datasets to learn from. Never a held-out, golden or scoring dataset (refused).
+  datasets: [2026-12-04_detect-v1]
+  classes: [player, goalkeeper, referee, ball] # CVAT labels, in class-index order
+  # Frames per match set aside to watch training and keep the best epoch (not the test).
+  val_share: 0.15
+  seed: 7
+  device: auto
+  # `input`: training and inference size in pixels (multiple of 32). Epochs and batch sizes
+  # are starting values until the first timing run in Colab.
+  runs:
+    - { name: rfdetr-l-1280, backend: rfdetr, model: large, input: 1280, epochs: 60, batch: 4, grad_accum: 4 }
+    - { name: yolo26x-1280, backend: ultralytics, model: yolo26x, input: 1280, epochs: 100, batch: 4 }
