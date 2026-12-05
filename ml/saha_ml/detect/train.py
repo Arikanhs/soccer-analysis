@@ -219,7 +219,7 @@ def train(
     if input_size is not None:
         run = run.model_copy(update={"input": input_size})
     out = models_dir() / run.name / f"{date.today().isoformat()}_{tag}"
-    if out.exists():
+    if out.exists() and any(out.iterdir()):
         raise RuntimeError(f"{out} already exists: pick another --tag")
 
     frames: list[LabeledFrame] = []
@@ -239,14 +239,19 @@ def train(
         f"{n_epochs} epochs at {run.input} px on {device}"
     )
 
-    out.mkdir(parents=True)
+    out.mkdir(parents=True, exist_ok=True)
     started = time.time()
-    with tempfile.TemporaryDirectory(prefix="saha-train-") as work:
-        data_yaml = write_yolo_dataset(train_f, valid_f, tc.classes, Path(work))
-        if run.backend == "ultralytics":
-            best = _train_ultralytics(run, data_yaml, out, device, n_epochs, tc.seed)
-        else:
-            best = _train_rfdetr(run, data_yaml.parent, out, device, n_epochs, tc.seed)
+    try:
+        with tempfile.TemporaryDirectory(prefix="saha-train-") as work:
+            data_yaml = write_yolo_dataset(train_f, valid_f, tc.classes, Path(work))
+            if run.backend == "ultralytics":
+                best = _train_ultralytics(run, data_yaml, out, device, n_epochs, tc.seed)
+            else:
+                best = _train_rfdetr(run, data_yaml.parent, out, device, n_epochs, tc.seed)
+    except BaseException:
+        if not any(out.iterdir()):  # failed before writing anything: free the tag
+            out.rmdir()
+        raise
     minutes = (time.time() - started) / 60
     info = {
         "run": run.model_dump(mode="json"),
