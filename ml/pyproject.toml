@@ -11,6 +11,7 @@ dependencies = [
     "pydantic>=2.11",               # data contract + config validation
     "pyyaml>=6.0.2",                # YAML configs
     "rfdetr>=1.12.1",               # the detector: RF-DETR Large, fine-tuned on our frames (ADR 0007)
+    "trackers==2.7.0",              # ByteTrack (Apache-2.0); 2.7.1 needs a pydeprecate rfdetr 1.12 refuses
     "typer>=0.16",                  # the `saha` CLI
     "yt-dlp>=2026.11",              # downloads match videos from YouTube
     "yt-dlp-ejs>=0.8",              # lets yt-dlp solve YouTube's JS challenges (needs Node or Deno)
@@ -28,6 +29,11 @@ dev = [
     "pytest>=8.4",
     "ruff>=0.12",
 ]
+
+[tool.uv]
+# trackers asks for the GUI build of OpenCV. We use opencv-python-headless, which provides the
+# same cv2 module; installing both makes them overwrite each other. This drops the GUI build.
+override-dependencies = ["opencv-python; sys_platform == 'never'"]
 
 [build-system]
 requires = ["hatchling>=1.27"]

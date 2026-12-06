@@ -69,11 +69,23 @@ class RFDETRDetector:
         self._kinds = kinds
 
     def predict(self, frame_bgr: np.ndarray) -> list[Detection]:
-        rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
-        dets = self._model.predict(rgb, threshold=self._min_score)
+        return self.predict_batch([frame_bgr])[0]
+
+    def predict_batch(self, frames_bgr: list[np.ndarray]) -> list[list[Detection]]:
+        """Detections for several frames in one model call."""
+        rgb = [cv2.cvtColor(f, cv2.COLOR_BGR2RGB) for f in frames_bgr]
+        results = self._model.predict(rgb if len(rgb) > 1 else rgb[0], threshold=self._min_score)
+        if not isinstance(results, list):
+            results = [results]
+        return [self._convert(d) for d in results]
+
+    def _convert(self, dets: object) -> list[Detection]:
         out: list[Detection] = []
         for xyxy, score, name in zip(
-            dets.xyxy, dets.confidence, dets.data["class_name"], strict=True
+            dets.xyxy,  # type: ignore[attr-defined]
+            dets.confidence,  # type: ignore[attr-defined]
+            dets.data["class_name"],  # type: ignore[attr-defined]
+            strict=True,
         ):
             kind = self._kinds.get(str(name))
             if kind:

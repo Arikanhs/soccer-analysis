@@ -1,0 +1,264 @@
+"""Track stage: people linked frame to frame into tracklets (ByteTrack), and ball candidates.
+
+data/matches/<match_id>/track/
+    tracks.parquet      one row per person per processed frame: frame, track_id, role (this
+                        frame's), score, x1, y1, x2, y2
+    tracklets.parquet   one row per tracklet: first and last frame, frames seen, its role (the
+                        score-weighted vote of its frames) and the share of that vote
+    ball.parquet        ball candidates at least `ball.min_score` confident, per frame
+    track.json          settings, counts and tracklet lengths
+
+Tracklets break when the camera pans or a player leaves the view; putting them back together
+is identity's job (brief 7.4, Phase M4). Where detection has a gap (a chunk not done yet), the
+tracker starts over, so no track bridges it.
+"""
+
+from __future__ import annotations
+
+import json
+from collections import defaultdict
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from statistics import median
+from typing import Any
+
+import numpy as np
+import pyarrow as pa
+import pyarrow.parquet as pq
+
+from saha_ml.detect.base import Detection
+from saha_ml.detect.metrics import merge_roles
+from saha_ml.paths import git_commit
+from saha_ml.quality.run import match_dir
+from saha_ml.track.config import TrackConfig, TrackStage, load_track_config
+from saha_ml.track.detections import MatchDetections, load_detections
+
+
+def track_dir(match_id: str) -> Path:
+    return match_dir(match_id) / "track"
+
+
+@dataclass(frozen=True)
+class TrackRow:
+    frame: int
+    track_id: int
+    role: str
+    score: float
+    box: tuple[float, float, float, float]
+
+
+def _tracker(stage: TrackStage, fps: float) -> Any:
+    from trackers import ByteTrackTracker
+
+    return ByteTrackTracker(
+        lost_track_buffer=max(1, round(stage.lost_buffer_s * fps)),
+        frame_rate=fps,
+        track_activation_threshold=stage.activation_score,
+        minimum_consecutive_frames=stage.min_consecutive_frames,
+        minimum_iou_threshold=stage.min_iou,
+        high_conf_det_threshold=stage.high_score,
+    )
+
+
+def runs(frames: list[int], every_n: int) -> list[list[int]]:
+    """Processed frames split where detection has a gap."""
+    out: list[list[int]] = []
+    for frame in frames:
+        if out and frame - out[-1][-1] == every_n:
+            out[-1].append(frame)
+        else:
+            out.append([frame])
+    return out
+
+
+def track_people(
+    dets: MatchDetections, roles: list[str], merge_iou: float, stage: TrackStage
+) -> list[TrackRow]:
+    """ByteTrack over each gap-free run of processed frames. Track ids are unique over the
+    whole match."""
+    import supervision as sv
+
+    fps = dets.fps / dets.every_n
+    rows: list[TrackRow] = []
+    next_id = 1
+    for run in runs(dets.frames, dets.every_n):
+        tracker = _tracker(stage, fps)
+        ids: dict[int, int] = {}  # this run's tracker id -> match-wide id
+        for frame in run:
+            people = [
+                d
+                for d in merge_roles(dets.by_frame.get(frame, []), set(roles), merge_iou)
+                if d.kind in roles
+            ]
+            if people:
+                found = sv.Detections(
+                    xyxy=np.array([[d.box.x1, d.box.y1, d.box.x2, d.box.y2] for d in people]),
+                    confidence=np.array([d.score for d in people]),
+                    class_id=np.array([roles.index(d.kind) for d in people]),
+                )
+            else:
+                found = sv.Detections.empty()
+            tracked = tracker.update(found)
+            if tracked.tracker_id is None:
+                continue
+            for xyxy, score, cls, tid in zip(
+                tracked.xyxy,
+                tracked.confidence,
+                tracked.class_id,
+                tracked.tracker_id,
+                strict=True,
+            ):
+                if tid < 0:
+                    continue
+                if tid not in ids:
+                    ids[int(tid)] = next_id
+                    next_id += 1
+                box = tuple(float(v) for v in xyxy)
+                rows.append(
+                    TrackRow(frame, ids[int(tid)], roles[int(cls)], float(score), box)  # type: ignore[arg-type]
+                )
+    return rows
+
+
+@dataclass(frozen=True)
+class Tracklet:
+    track_id: int
+    first_frame: int
+    last_frame: int
+    n_frames: int
+    role: str
+    role_share: float  # share of the score-weighted vote won by `role`
+    mean_score: float
+
+
+def tracklets(rows: list[TrackRow]) -> list[Tracklet]:
+    """One role per tracklet: its frames vote, weighted by score."""
+    by_id: dict[int, list[TrackRow]] = defaultdict(list)
+    for r in rows:
+        by_id[r.track_id].append(r)
+    out = []
+    for tid, rs in sorted(by_id.items()):
+        votes: dict[str, float] = defaultdict(float)
+        for r in rs:
+            votes[r.role] += r.score
+        role = max(votes, key=lambda k: votes[k])
+        out.append(
+            Tracklet(
+                track_id=tid,
+                first_frame=min(r.frame for r in rs),
+                last_frame=max(r.frame for r in rs),
+                n_frames=len(rs),
+                role=role,
+                role_share=votes[role] / sum(votes.values()),
+                mean_score=sum(r.score for r in rs) / len(rs),
+            )
+        )
+    return out
+
+
+def ball_candidates(dets: MatchDetections, min_score: float) -> list[tuple[int, Detection]]:
+    return [
+        (frame, d)
+        for frame in dets.frames
+        for d in dets.by_frame.get(frame, [])
+        if d.kind == "ball" and d.score >= min_score
+    ]
+
+
+def _box_table(frames: list[int], extra: dict[str, list[Any]], boxes: list[Any]) -> pa.Table:
+    arr = np.asarray(boxes, dtype=np.float32).reshape(-1, 4)
+    return pa.table(
+        {
+            "frame": pa.array(frames, pa.int32()),
+            **extra,
+            **{k: pa.array(arr[:, i]) for i, k in enumerate(("x1", "y1", "x2", "y2"))},
+        }
+    )
+
+
+def run_track(
+    match_id: str, *, config: TrackConfig | None = None, log: Callable[[str], None] = print
+) -> Path:
+    from saha_ml.detect.config import load_detect_config
+
+    cfg = config or load_track_config()
+    eval_cfg = load_detect_config().eval
+    dets = load_detections(match_id)
+    rows = track_people(dets, eval_cfg.person_labels, eval_cfg.role_merge_iou, cfg.track)
+    tls = tracklets(rows)
+    balls = ball_candidates(dets, cfg.ball.min_score)
+
+    out = track_dir(match_id)
+    out.mkdir(parents=True, exist_ok=True)
+    pq.write_table(
+        _box_table(
+            [r.frame for r in rows],
+            {
+                "track_id": pa.array([r.track_id for r in rows], pa.int32()),
+                "role": pa.array([r.role for r in rows]).dictionary_encode(),
+                "score": pa.array([r.score for r in rows], pa.float32()),
+            },
+            [r.box for r in rows],
+        ),
+        out / "tracks.parquet",
+    )
+    pq.write_table(
+        pa.table(
+            {
+                "track_id": pa.array([t.track_id for t in tls], pa.int32()),
+                "first_frame": pa.array([t.first_frame for t in tls], pa.int32()),
+                "last_frame": pa.array([t.last_frame for t in tls], pa.int32()),
+                "n_frames": pa.array([t.n_frames for t in tls], pa.int32()),
+                "role": pa.array([t.role for t in tls]).dictionary_encode(),
+                "role_share": pa.array([t.role_share for t in tls], pa.float32()),
+                "mean_score": pa.array([t.mean_score for t in tls], pa.float32()),
+            }
+        ),
+        out / "tracklets.parquet",
+    )
+    pq.write_table(
+        _box_table(
+            [f for f, _ in balls],
+            {"score": pa.array([d.score for _, d in balls], pa.float32())},
+            [(d.box.x1, d.box.y1, d.box.x2, d.box.y2) for _, d in balls],
+        ),
+        out / "ball.parquet",
+    )
+    seconds = [(t.last_frame - t.first_frame + dets.every_n) / dets.fps for t in tls]
+    frames_with_ball = len({f for f, _ in balls})
+    summary = {
+        "match_id": match_id,
+        "settings": cfg.model_dump(mode="json"),
+        "processed_frames": len(dets.frames),
+        "runs": len(runs(dets.frames, dets.every_n)),
+        "tracklets": len(tls),
+        "tracklets_by_role": {
+            role: sum(1 for t in tls if t.role == role) for role in eval_cfg.person_labels
+        },
+        "tracklet_seconds": {
+            "median": round(median(seconds), 1) if seconds else None,
+            "longest": round(max(seconds), 1) if seconds else None,
+        },
+        "people_per_frame_median": median([len(v) for v in _per_frame(rows, dets.frames).values()])
+        if dets.frames
+        else None,
+        "frames_with_ball_candidate": frames_with_ball,
+        "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "git_commit": git_commit(),
+    }
+    (out / "track.json").write_text(json.dumps(summary, indent=1) + "\n")
+    log(
+        f"{match_id}: {len(tls)} tracklets over {len(dets.frames)} frames "
+        f"(median {summary['tracklet_seconds']['median']} s); ball candidates in "
+        f"{frames_with_ball} frames: {out}"
+    )
+    return out
+
+
+def _per_frame(rows: list[TrackRow], frames: list[int]) -> dict[int, list[TrackRow]]:
+    out: dict[int, list[TrackRow]] = {f: [] for f in frames}
+    for r in rows:
+        out[r.frame].append(r)
+    return out

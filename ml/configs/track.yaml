@@ -1,0 +1,36 @@
+# Phase M2: detection and tracking over a whole match (`saha run-match <id> --stage detect
+# --stage track`, review video with `saha render tracks <id>`). Starting values: the tracker's
+# settings get tuned once we have labeled tracks (never on a golden match).
+
+detect:
+  # A candidate in detect.yaml (`bakeoff`): the round-2 winner, fine-tuned (ADR 0007).
+  candidate: rfdetr-l-1280-ft
+  # Detections at least this confident are saved. Lower than the pre-fill cut-off (0.35): the
+  # tracker uses weak detections to keep tracks it already has (ByteTrack's second pass).
+  min_score: 0.1
+  every_n_frames: 1 # 1 = every frame (30 fps)
+  batch: 4 # frames per model call
+  # Results are saved per chunk of this many seconds, so a stopped run picks up where it was,
+  # and a short excerpt checked on the Mac is reused by the full run.
+  chunk_s: 60
+
+track:
+  # ByteTrack (the `trackers` package). People only; the ball has its own step.
+  # A new track starts from a detection at least this confident...
+  activation_score: 0.5
+  # ... seen in this many consecutive processed frames.
+  min_consecutive_frames: 3
+  # Detections at least this confident are matched first; weaker ones only extend tracks.
+  high_score: 0.5
+  # Boxes must overlap at least this much (IoU) to be matched to a track.
+  min_iou: 0.1
+  # A track that loses its person is kept this long, then ended.
+  lost_buffer_s: 1.0
+
+ball:
+  # Ball candidates at least this confident are kept for the ball step (smoothing, gaps) and
+  # drawn in the review video. Best F1 on the 64 test frames (detect.yaml, `prefill`).
+  min_score: 0.35
+
+render:
+  width: 1280 # review video width in pixels (the height keeps the aspect ratio)

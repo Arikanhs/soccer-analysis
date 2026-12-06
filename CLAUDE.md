@@ -31,6 +31,7 @@ Update this section when a phase starts and when it ends.
 | `make db-migrate` / `make db-seed` | Apply the web migrations / load the fixture matches (idempotent) |
 | `make ingest URL=… MATCH=…` | Downloads a match into `data/videos/<id>/` (`video.mp4`, `proxy.mp4`, `video.json`) |
 | `make coverage MATCH=…` | Coverage pass, then the review video at `data/matches/<id>/review/coverage.mp4` |
+| `cd ml && uv run saha run-match <id> --stage detect --stage track [--start S --duration D]` | Detects (saved per minute, resumable) and tracks people over a match or an excerpt; a full match runs in Colab. `saha render tracks <id> [--start S --duration D]` draws the review video |
 | `make sample-frames NAME=… COUNT=… HOLDOUT=…` | Picks varied frames to label into `data/datasets/`; `HOLDOUT` more go to `<name>-holdout`, labeled from scratch and never trained on. Golden labels: `saha sample-frames --name … --golden` (an even grid) |
 | `make cvat-up` / `make cvat-down` | Start or stop CVAT at http://localhost:8080; `saha cvat push <dataset> [--prefill]` uploads frames (and pre-filled boxes); `saha cvat pull <dataset>` saves the labels |
 | `cd ml && uv sync --group train` | Adds RF-DETR's training code (for `saha detect train`, run in Colab); `make setup` installs the detector itself |

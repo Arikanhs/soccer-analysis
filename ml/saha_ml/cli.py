@@ -161,6 +161,7 @@ def config_check() -> None:
     from saha_ml.ingest.settings import IngestConfig
     from saha_ml.labeling.cvat import CvatConfig
     from saha_ml.quality.settings import QualityConfig
+    from saha_ml.track.config import TrackConfig
 
     for name, stage_model in (
         ("cvat", CvatConfig),
@@ -169,6 +170,7 @@ def config_check() -> None:
         ("sampler", SamplerConfig),
         ("golden", GoldenConfig),
         ("detect", DetectConfig),
+        ("track", TrackConfig),
     ):
         path = config_dir() / f"{name}.yaml"
         try:
@@ -305,8 +307,8 @@ def cvat_pull(
         raise typer.Exit(1) from exc
 
 
-STAGES = ("quality",)
-"""Pipeline stages in order. Detection, tracking, pitch, identity and events join in M2-M6."""
+STAGES = ("quality", "detect", "track")
+"""Pipeline stages in order. Pitch, identity and events join in M3-M6."""
 
 
 @app.command("run-match")
@@ -317,8 +319,17 @@ def run_match(
         typer.Option("--stage", help=f"Run only these stages: {', '.join(STAGES)}."),
     ] = None,
     force: Annotated[bool, typer.Option("--force", help="Recompute even if up to date.")] = False,
+    start: Annotated[
+        float | None,
+        typer.Option("--start", help="detect: start at this second (an excerpt; default 0)"),
+    ] = None,
+    duration: Annotated[
+        float | None,
+        typer.Option("--duration", help="detect: only this many seconds (default: to the end)"),
+    ] = None,
 ) -> None:
-    """Run the pipeline stages on an ingested match. Each stage reuses cached inputs."""
+    """Run the pipeline stages on an ingested match. Each stage reuses cached inputs; detect
+    saves its work per minute, so a stopped run picks up where it was."""
     from saha_ml.ingest.pipeline import IngestError
 
     chosen = stage or list(STAGES)
@@ -336,7 +347,32 @@ def run_match(
                 from saha_ml.quality.run import run_quality
 
                 run_quality(match, force=force, log=typer.echo)
+            elif name == "detect":
+                from saha_ml.track.detections import run_detect
+
+                run_detect(match, start_s=start, duration_s=duration, force=force, log=typer.echo)
+            elif name == "track":
+                from saha_ml.track.tracking import run_track
+
+                run_track(match, log=typer.echo)
     except (IngestError, RuntimeError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
+@render_app.command("tracks")
+def render_tracks_cmd(
+    match: Annotated[str, typer.Argument(help="Match id")],
+    start: Annotated[float | None, typer.Option("--start", help="From this second")] = None,
+    duration: Annotated[float | None, typer.Option("--duration", help="Seconds to render")] = None,
+) -> None:
+    """Review video of detection and tracking (data/matches/<id>/review/tracks*.mp4)."""
+    from saha_ml.media import MediaError
+    from saha_ml.render.tracks import render_tracks
+
+    try:
+        render_tracks(match, start_s=start, duration_s=duration, log=typer.echo)
+    except (MediaError, RuntimeError) as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from exc
 

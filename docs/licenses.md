@@ -84,6 +84,13 @@ RF-DETR won the detector comparison (ADR 0007, 2026-12-06), so `rfdetr` and what
 | nvidia-* and cuda-* packages, triton (via torch, Linux only) | — | NVIDIA's own licenses; triton MIT | GPU runtime in Colab. Not installed on the Mac |
 | Everything else it pulls in (matplotlib, scipy, polars, sympy, networkx, httpx, requests, jinja2, psutil and others; see `ml/uv.lock`) | — | MIT, BSD, Apache-2.0, PSF, or MPL-2.0 (certifi) | |
 
+Tracking (`saha run-match <id> --stage track`):
+
+| Package | Version | License | Used for |
+|---|---|---|---|
+| trackers | 2.7.0 | Apache-2.0 | ByteTrack, linking each frame's people into tracklets (by Roboflow, the RF-DETR authors). Pinned: 2.7.1 needs a `pydeprecate` that rfdetr 1.12 refuses. It asks for the GUI build of OpenCV, which `ml/pyproject.toml` overrides with the headless build we already use |
+| jsonargparse (via trackers) | 4.53 | MIT | Command-line parsing inside trackers; we don't use its CLI |
+
 Fine-tuning (`saha detect train`, the `train` group) needs RF-DETR's training code, the `rfdetr[train]` extra:
 
 | Package | Version | License | Used for |
