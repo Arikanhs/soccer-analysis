@@ -1,5 +1,6 @@
-"""`saha detect prefill <dataset>`: boxes from a pretrained detector, for the captain to correct
-in CVAT (`saha cvat push --prefill`) instead of drawing every box.
+"""`saha detect prefill <dataset>`: boxes from a detector, for the captain to correct in CVAT
+(`saha cvat push --prefill`) instead of drawing every box. A fine-tuned detector gives each
+person one role (its most confident, `role_merge_iou`).
 
 Writes <dataset>/prefill.json: the model, its cut-offs, versions and git commit, and per image
 the boxes with their CVAT label and score. Kept next to the frames, so we can later measure how
@@ -8,8 +9,12 @@ much the captain changed.
 The detector boxes everyone it sees, but people and balls outside the boards aren't labeled
 (docs/labeling.md). Boxes clearly outside the visible pitch are dropped (`drop_outside` in
 configs/detect.yaml) and kept under "dropped" in prefill.json. `saha detect drop-outside`
-does the same for a batch already in CVAT. Held-out and golden datasets are refused: they are labeled from
-scratch, so testing the models on them isn't tilted towards the one that pre-filled (ADR 0007).
+does the same for a batch already in CVAT.
+
+Held-out datasets are refused: they are labeled from scratch, so testing models on them isn't
+tilted towards the one that pre-filled (ADR 0007). Golden datasets need `allow_golden`: the
+captain chose (2026-12-06) to correct pre-filled golden boxes rather than draw them all, and
+prefill.json records it so evaluation reports can say so (docs/evaluation.md).
 """
 
 from __future__ import annotations
@@ -28,6 +33,7 @@ import numpy as np
 from saha_ml.detect.bakeoff import _detector, _versions
 from saha_ml.detect.base import Box, Detector
 from saha_ml.detect.config import DropOutside, PrefillConfig, load_detect_config
+from saha_ml.detect.metrics import merge_roles
 from saha_ml.labeling.cvat import PREFILL_FILE, dataset_images
 from saha_ml.paths import git_commit
 from saha_ml.quality.measure import pitch_hull, turf_mask
@@ -110,7 +116,8 @@ def split_outside(
     return kept, dropped
 
 
-def check_prefillable(dataset: Path) -> None:
+def check_prefillable(dataset: Path, allow_golden: bool = False) -> bool:
+    """Refuse held-out datasets, and golden ones unless allowed. Returns whether it's golden."""
     info_path = dataset / "dataset.json"
     info: dict[str, Any] = json.loads(info_path.read_text()) if info_path.exists() else {}
     if info.get("holdout_of"):
@@ -118,15 +125,24 @@ def check_prefillable(dataset: Path) -> None:
             f"{dataset.name} is held out from {info['holdout_of']}: it is labeled from scratch, "
             "never pre-filled"
         )
-    if info.get("golden"):
-        raise RuntimeError(f"{dataset.name} has golden-match frames: they are labeled from scratch")
+    golden = bool(info.get("golden"))
+    if golden and not allow_golden:
+        raise RuntimeError(
+            f"{dataset.name} has golden-match frames: pre-fill them only on purpose "
+            "(--allow-golden), see docs/evaluation.md"
+        )
+    return golden
 
 
 def prefill(
-    dataset: Path, *, detector: Detector | None = None, log: Callable[[str], None] = print
+    dataset: Path,
+    *,
+    detector: Detector | None = None,
+    allow_golden: bool = False,
+    log: Callable[[str], None] = print,
 ) -> Path:
     """Run the configured detector on every frame of `dataset` and write its prefill.json."""
-    check_prefillable(dataset)
+    golden = check_prefillable(dataset, allow_golden)
     out = dataset / PREFILL_FILE
     if out.exists():
         raise RuntimeError(f"{out} already exists: delete it to pre-fill again")
@@ -145,6 +161,7 @@ def prefill(
         detector = _detector(cand, cfg, device)
 
     quality = load_quality_config()
+    roles = set(cfg.eval.person_labels)
     boxes: dict[str, list[dict[str, Any]]] = {}
     dropped: dict[str, list[dict[str, Any]]] = {}
     counts: Counter[str] = Counter()
@@ -154,7 +171,8 @@ def prefill(
             raise RuntimeError(f"cannot read {path}")
         h, w = frame.shape[:2]
         kept = []
-        for d in sorted(detector.predict(frame), key=lambda d: -d.score):
+        found = merge_roles(detector.predict(frame), roles, cfg.eval.role_merge_iou)
+        for d in sorted(found, key=lambda d: -d.score):
             if d.kind not in pf.labels or d.score < pf.min_score[d.kind]:
                 continue
             b = d.box
@@ -177,6 +195,7 @@ def prefill(
 
     record = {
         "dataset": dataset.name,
+        "golden": golden,
         "candidate": cand.model_dump(mode="json"),
         "min_score": pf.min_score,
         "labels": pf.labels,

@@ -37,13 +37,9 @@ bakeoff:
   tile_overlap: 0.15
   # Tiles and the whole frame are merged by non-maximum suppression at this IoU.
   tile_nms_iou: 0.5
+  # Ultralytics YOLO26 (m, l, x; pretrained and fine-tuned) was removed after round 2; its
+  # scores are in ADR 0007.
   candidates:
-    - { name: yolo26m-640, backend: ultralytics, model: yolo26m, input: 640 }
-    - { name: yolo26l-640, backend: ultralytics, model: yolo26l, input: 640 }
-    - { name: yolo26x-640, backend: ultralytics, model: yolo26x, input: 640 }
-    - { name: yolo26x-1280, backend: ultralytics, model: yolo26x, input: 1280 }
-    - { name: yolo26x-tiled, backend: ultralytics, model: yolo26x, input: 640, tiles: [3, 2] }
-    - { name: yolo26x-1280-balltiles, backend: ultralytics, model: yolo26x, input: 1280, tiles: [3, 2], tile_kinds: [ball] }
     - { name: rfdetr-m-576, backend: rfdetr, model: medium, input: null }
     - { name: rfdetr-l-704, backend: rfdetr, model: large, input: null }
     - { name: rfdetr-l-1280, backend: rfdetr, model: large, input: 1280 }
@@ -55,11 +51,10 @@ bakeoff:
     - { name: wasb-512-past, backend: wasb, input: 512, clip: past }
     - { name: wasb-1024-centered, backend: wasb, input: 1024, clip: centered }
     - { name: wasb-1536-centered, backend: wasb, input: 1536, clip: centered }
-    # Round 2: fine-tuned on the M2 labels (`saha detect train`, the `train` block below), each
-    # from its run's newest training in models/<run>/. These detect player, goalkeeper and
-    # referee separately, so they are also scored per role.
+    # Round 2: fine-tuned on the M2 labels (`saha detect train`, the `train` block below), from
+    # the run's newest full training in models/<run>/. It detects player, goalkeeper and referee
+    # separately, so it is also scored per role. The chosen detector (ADR 0007).
     - { name: rfdetr-l-1280-ft, backend: rfdetr, trained: rfdetr-l-1280 }
-    - { name: yolo26x-1280-ft, backend: ultralytics, trained: yolo26x-1280 }
 
 # WASB ball detector (Tarashima et al., BMVC 2023), fetched on first use. Code: MIT, pinned to a
 # commit; weights: the authors' soccer model (license not stated), checked by SHA-256.
@@ -75,13 +70,16 @@ wasb:
 # CVAT (`saha cvat push --prefill`), instead of drawing every box. Held-out and golden datasets
 # are refused: they are labeled from scratch (ADR 0007).
 prefill:
-  candidate: rfdetr-l-1280 # the best single setup in round 1
-  # Measured on round 1's 24 frames. People at 0.5 kept 162 of the 202 labeled (164 at 0.3)
-  # with one wrong box fewer per frame. The ball at 0.3 kept 11 of 17 with no wrong ball;
-  # lower cut-offs add wrong balls, which do more harm than missing ones (docs/labeling.md).
-  min_score: { person: 0.5, ball: 0.3 }
-  # CVAT label per detector kind: every person starts as a player.
-  labels: { person: player, ball: ball }
+  # Round 2's winner, fine-tuned on detect-v1 (ADR 0007). Each person gets one box, with its
+  # most confident role (`role_merge_iou`).
+  candidate: rfdetr-l-1280-ft
+  # Best F1 on the 64 test frames (trial + detect-v1-holdout), for people and for the ball.
+  # At 0.35: 459 of 514 people found with 54 wrong boxes; 36 of 46 balls with 1 wrong. At 0.2 the
+  # ball adds 2 real balls and 7 wrong ones. Round 1 (pretrained, people as "player") used 0.5
+  # and 0.3.
+  min_score: { player: 0.35, goalkeeper: 0.35, referee: 0.35, ball: 0.35 }
+  # CVAT label per detector kind.
+  labels: { player: player, goalkeeper: goalkeeper, referee: referee, ball: ball }
   # Drop boxes clearly outside the boards: the feet (a ball's centre) more than `outside_px`
   # outside the visible pitch, with less than `max_turf` of turf around them; a ball only if
   # no pitch lies below it in the picture (else it may be in the air or held above the pitch).
@@ -107,4 +105,3 @@ train:
   # are starting values until the first timing run in Colab.
   runs:
     - { name: rfdetr-l-1280, backend: rfdetr, model: large, input: 1280, epochs: 60, batch: 4, grad_accum: 4 }
-    - { name: yolo26x-1280, backend: ultralytics, model: yolo26x, input: 1280, epochs: 100, batch: 4 }

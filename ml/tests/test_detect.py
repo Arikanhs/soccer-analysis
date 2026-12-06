@@ -338,11 +338,12 @@ class _FixedDetector:
 
     def predict(self, frame_bgr: np.ndarray) -> list[Detection]:
         return [
-            det(10, 10, 40, 90, 0.9),
-            det(50, 10, 80, 90, 0.45),  # person below the 0.5 cut-off
-            det(100, 50, 113, 63, 0.35, "ball"),
-            det(150, 50, 163, 63, 0.2, "ball"),  # ball below the 0.3 cut-off
-            det(-5, 100, 20, 150, 0.8),  # past the left edge: clipped to the frame
+            det(10, 10, 40, 90, 0.9, "player"),
+            det(10, 10, 40, 90, 0.5, "goalkeeper"),  # same person, weaker role: merged away
+            det(50, 10, 80, 90, 0.3, "player"),  # below the 0.35 cut-off
+            det(100, 50, 113, 63, 0.4, "ball"),
+            det(150, 50, 163, 63, 0.2, "ball"),  # below the cut-off
+            det(-5, 100, 20, 150, 0.8, "referee"),  # past the left edge: clipped to the frame
         ]
 
 
@@ -366,8 +367,8 @@ def test_prefill_keeps_boxes_above_the_cut_offs(tmp_path: Path) -> None:
     boxes = record["images"]["m_f1.jpg"]
     assert [(b["label"], b["score"]) for b in boxes] == [
         ("player", 0.9),
-        ("player", 0.8),
-        ("ball", 0.35),
+        ("referee", 0.8),
+        ("ball", 0.4),
     ]
     assert boxes[1]["box"] == [0.0, 100.0, 20.0, 150.0]
     with pytest.raises(RuntimeError, match="already exists"):
@@ -384,6 +385,11 @@ def test_prefill_refuses_holdout_and_golden_frames(tmp_path: Path) -> None:
     with pytest.raises(RuntimeError, match="golden"):
         prefill(gold, detector=_FixedDetector(), log=lambda _: None)
     assert not (held / "prefill.json").exists() and not (gold / "prefill.json").exists()
+    with pytest.raises(RuntimeError, match="labeled from scratch"):
+        prefill(held, detector=_FixedDetector(), allow_golden=True, log=lambda _: None)
+    # The captain's choice for the golden match (2026-12-06): allowed on purpose, and recorded.
+    out = prefill(gold, detector=_FixedDetector(), allow_golden=True, log=lambda _: None)
+    assert json.loads(out.read_text())["golden"] is True
 
 
 def _pitch_frame() -> np.ndarray:
@@ -509,7 +515,7 @@ def _trained(models: Path, run: str, folder: str, frames: list[str], epochs: int
     (out / "w").mkdir(parents=True)
     (out / "w" / "best.pt").write_bytes(b"")
     info = {
-        "run": {"backend": "ultralytics", "model": "yolo26x", "input": 1280, "epochs": 100},
+        "run": {"backend": "rfdetr", "model": "large", "input": 1280, "epochs": 100},
         "epochs": epochs,
         "limit": None,
         "classes": ["player", "goalkeeper", "referee", "ball"],

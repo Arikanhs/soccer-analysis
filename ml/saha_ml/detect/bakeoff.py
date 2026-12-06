@@ -214,7 +214,7 @@ def _sync(device: str) -> None:
 
 def _versions() -> dict[str, str | None]:
     out: dict[str, str | None] = {}
-    for pkg in ("ultralytics", "rfdetr", "torch"):
+    for pkg in ("rfdetr", "torch"):
         try:
             out[pkg] = metadata.version(pkg)
         except metadata.PackageNotFoundError:

@@ -6,10 +6,11 @@ Video analytics for our amateur 6v6 (halı saha) team. An offline ML pipeline (`
 
 **M2 (detection + tracking baseline) is in progress** on branch `phase-m2`. Phase 0, M1 and W1 are merged into `main`.
 
-- The detector is chosen by measurement (ADR 0007), because the captain wants the best-performing option and licensing isn't a concern. Round 1 (pretrained, `saha detect bakeoff`) is done and favours RF-DETR Large at 1280 px. Round 2 fine-tunes both families on the M2 labels.
+- **The detector is RF-DETR Large at 1280 px, fine-tuned on our labels** (ADR 0007, 2026-12-06). It beat fine-tuned YOLO26x on ball AP and recall and on every role; Ultralytics was removed. Weights: `models/rfdetr-l-1280/2026-12-05_v1/` (on the Mac and in Drive).
 - The ball gets its own multi-frame model (captain's choice). WASB's ready-made soccer weights don't transfer to our footage (ball AP under 7), so it will be trained on our clips (ADR 0007).
-- The M2 batch is in CVAT (2026-12-04): `2026-12-04_detect-v1-holdout` (40 frames, labeled from scratch, the round-2 test set with the 24 trial frames) and `2026-12-04_detect-v1` (200 frames, pre-filled by RF-DETR-L 1280).
-- Both are labeled (2026-12-05). Next: fine-tune both families in Colab (`saha detect train`, timing run first), then score them on the Mac with `saha detect bakeoff --only rfdetr-l-1280-ft --only yolo26x-1280-ft`.
+- Colab: a private `My Drive/soccer-analysis/` folder holds `data/` and `models/`; training uses `notebooks/colab/train_detector.ipynb`.
+- **Golden match boxes are in CVAT** (task 4, `2026-12-06_golden-boxes`): 287 frames, one every 10 s, pre-filled by the chosen detector at the captain's request (docs/evaluation.md). The captain reviews them.
+- Next: the tracker (ByteTrack via supervision) and a full-match overlay video, chunked for Colab; then ball smoothing and gap filling, the multi-frame ball model, and `saha eval`.
 - The website runs on demo data (ADR 0006): English by default, Turkish under `/tr`, `make dev` on port 3030.
 - Four matches are ingested: three for training and `2026-10-21`, the golden match (`ml/configs/golden.yaml`). Never train or tune on the golden match.
 
@@ -30,12 +31,12 @@ Update this section when a phase starts and when it ends.
 | `make db-migrate` / `make db-seed` | Apply the web migrations / load the fixture matches (idempotent) |
 | `make ingest URL=… MATCH=…` | Downloads a match into `data/videos/<id>/` (`video.mp4`, `proxy.mp4`, `video.json`) |
 | `make coverage MATCH=…` | Coverage pass, then the review video at `data/matches/<id>/review/coverage.mp4` |
-| `make sample-frames NAME=… COUNT=… HOLDOUT=…` | Picks varied frames to label into `data/datasets/`; `HOLDOUT` more go to `<name>-holdout`, labeled from scratch and never trained on |
+| `make sample-frames NAME=… COUNT=… HOLDOUT=…` | Picks varied frames to label into `data/datasets/`; `HOLDOUT` more go to `<name>-holdout`, labeled from scratch and never trained on. Golden labels: `saha sample-frames --name … --golden` (an even grid) |
 | `make cvat-up` / `make cvat-down` | Start or stop CVAT at http://localhost:8080; `saha cvat push <dataset> [--prefill]` uploads frames (and pre-filled boxes); `saha cvat pull <dataset>` saves the labels |
-| `cd ml && uv sync --group bakeoff` | Installs the detector libraries (torch, ultralytics, rfdetr); `make setup` alone leaves them out |
+| `cd ml && uv sync --group train` | Adds RF-DETR's training code (for `saha detect train`, run in Colab); `make setup` installs the detector itself |
 | `cd ml && uv run saha detect bakeoff [--only <name>]` | Scores the detectors in `configs/detect.yaml`, pretrained and fine-tuned, on the trial and held-out frames; report in `data/reports/detect/` |
 | `cd ml && uv run saha detect train <run>` | Fine-tunes a detector on the labeled batch (`train` in `configs/detect.yaml`); weights in `models/<run>/<date>_<tag>/`. Runs in Colab with `notebooks/colab/train_detector.ipynb` |
-| `cd ml && uv run saha detect prefill <dataset>` | Pre-fills a dataset's boxes with a pretrained detector, to correct in CVAT; refuses held-out and golden frames. Boxes clearly outside the boards are dropped; `saha detect drop-outside <dataset>` does that for a task already in CVAT |
+| `cd ml && uv run saha detect prefill <dataset>` | Pre-fills a dataset's boxes and roles with the detector, to correct in CVAT; refuses held-out frames, and golden ones unless `--allow-golden`. Boxes clearly outside the boards are dropped; `saha detect drop-outside <dataset>` does that for a task already in CVAT |
 | `cd ml && uv run saha --help` | Shows the pipeline CLI |
 
 ## Layout

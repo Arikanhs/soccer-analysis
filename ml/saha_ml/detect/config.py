@@ -13,7 +13,7 @@ from saha_ml.detect.wasb import WASBConfig
 
 class Candidate(ConfigModel):
     name: str
-    backend: Literal["ultralytics", "rfdetr", "wasb"]
+    backend: Literal["rfdetr", "wasb"]
     model: str | None = None
     input: int | None = None
     # wasb: the three frames fed for a labeled frame t. past = t-2, t-1, t; centered = t-1, t,
@@ -64,8 +64,8 @@ class PrefillConfig(ConfigModel):
 
 class TrainRun(ConfigModel):
     name: str  # also the folder under models/
-    backend: Literal["ultralytics", "rfdetr"]
-    model: str  # starting weights: an Ultralytics model name or an RF-DETR size
+    backend: Literal["rfdetr"]
+    model: str  # starting weights: an RF-DETR size
     input: int = Field(gt=0, multiple_of=32)
     epochs: int = Field(gt=0)
     batch: int = Field(gt=0)

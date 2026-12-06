@@ -5,3 +5,7 @@
 # Chosen with the captain in Phase M1 (2026-12-03). See docs/evaluation.md.
 matches:
   - 2026-10-21  # full match, second pitch
+
+# M2 boxes (docs/evaluation.md): every frame on this grid whose coverage status is sampled
+# (status_share in sampler.yaml), not a "varied" pick, so the score is that of the match as a whole.
+label_every_s: 10

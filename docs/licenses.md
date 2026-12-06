@@ -68,23 +68,23 @@ The website in `apps/web`, except for the two ESLint plugins, which are root dev
 | @types/react, @types/react-dom (dev) | 19.3 | MIT | Types |
 | @next/eslint-plugin-next, eslint-plugin-react-hooks (dev) | 16.5, 7.1 | MIT | Lint rules for Next.js and React |
 
-## Dependencies (Phase M2, detector comparison)
+## Dependencies (Phase M2, the detector)
 
-In the `bakeoff` dependency group of `ml/pyproject.toml` (`uv sync --group bakeoff`) while the two detector families are compared (ADR 0007). The winner moves to the main dependencies and the other is removed.
+RF-DETR won the detector comparison (ADR 0007, 2026-12-06), so `rfdetr` and what it pulls in are main dependencies of `ml/pyproject.toml`. Its training extras are in the `train` group (`uv sync --group train`).
+
+**Removed on 2026-12-06:** `ultralytics` 8.4 (AGPL-3.0-or-later), with `ultralytics-thop` and `ultralytics-platform` (AGPL-3.0). They were used only to compare YOLO26 in rounds 1 and 2; analytics and runtime installs were switched off while they were installed. With them gone, the repository needs no AGPL license.
 
 | Package | Version | License | Used for |
 |---|---|---|---|
-| ultralytics | 8.4 | AGPL-3.0-or-later | YOLO26 detectors. Usage analytics are switched off (`sync=False`) and runtime pip installs are disabled (`YOLO_AUTOINSTALL=false`) |
-| ultralytics-thop, ultralytics-platform (via ultralytics) | 2.2, 0.1 | AGPL-3.0 | Model size counting; client for Ultralytics' online platform, which we don't call |
 | rfdetr | 1.12 | Apache-2.0 | RF-DETR Nano to Large. The XL, 2XL and smaller "plus" models are excluded: `rfdetr-plus` is under PML-1.0, which requires a Roboflow platform plan and allows built-in usage tracking |
 | torch, torchvision | 2.15, 0.29 | BSD-style (torch: Apache-2.0, BSD, MIT and others) | Running the models; Apple's GPU (MPS) on the Mac, CUDA in Colab |
 | transformers, tokenizers, safetensors, huggingface-hub, hf-xet, kernels (via rfdetr) | 5.26, 0.23, 0.8, 2.5, 1.8, 0.19 | Apache-2.0 | RF-DETR's backbone and weight loading |
 | supervision (via rfdetr) | 0.32 | MIT | RF-DETR's detection results |
 | av (via rfdetr) | 19.0 | BSD-3-Clause; the wheel bundles FFmpeg libraries | Video reading inside rfdetr (we decode with OpenCV) |
 | nvidia-* and cuda-* packages, triton (via torch, Linux only) | — | NVIDIA's own licenses; triton MIT | GPU runtime in Colab. Not installed on the Mac |
-| Everything else the two pulled in (matplotlib, scipy, polars, sympy, networkx, httpx, requests, jinja2, psutil and others; see `ml/uv.lock`) | — | MIT, BSD, Apache-2.0, PSF, or MPL-2.0 (certifi) | |
+| Everything else it pulls in (matplotlib, scipy, polars, sympy, networkx, httpx, requests, jinja2, psutil and others; see `ml/uv.lock`) | — | MIT, BSD, Apache-2.0, PSF, or MPL-2.0 (certifi) | |
 
-Round 2 (fine-tuning, `saha detect train`) needs RF-DETR's training code, the `rfdetr[train]` extra:
+Fine-tuning (`saha detect train`, the `train` group) needs RF-DETR's training code, the `rfdetr[train]` extra:
 
 | Package | Version | License | Used for |
 |---|---|---|---|
@@ -97,21 +97,20 @@ Round 2 (fine-tuning, `saha detect train`) needs RF-DETR's training code, the `r
 | simplejpeg, pillow-avif-plugin, filetype | 1.10, 1.6, 1.2 | MIT | Image reading during training |
 | aiohttp and its helpers (aiosignal, aiohappyeyeballs, frozenlist, multidict, propcache, yarl), requests-toolbelt, python-dotenv, six | — | Apache-2.0, MIT, PSF-2.0 (aiohappyeyeballs), BSD-3-Clause (python-dotenv) | Pulled in by the packages above |
 
-Weights are downloaded to `models/pretrained/` (gitignored): YOLO26 from Ultralytics' GitHub releases (AGPL-3.0), RF-DETR from Roboflow's file server (Apache-2.0). Both are COCO-trained.
+Weights are downloaded to `models/pretrained/` (gitignored): RF-DETR from Roboflow's file server (Apache-2.0), and, for the comparison only, YOLO26 from Ultralytics' GitHub releases (AGPL-3.0). Both are COCO-trained. Our fine-tuned weights are in `models/<run>/`, never in git.
 
 ## Planned, with license implications
 
 | Component | License | Note |
 |---|---|---|
-| Ultralytics YOLO (YOLO26) | AGPL-3.0 | Being compared with RF-DETR (ADR 0007). If it wins, this repository gets an AGPL-3.0 LICENSE file; the captain has said licensing isn't a concern |
-| RF-DETR Nano to Large | Apache-2.0 | Being compared with YOLO26 (ADR 0007) |
+| Ultralytics YOLO (YOLO26) | AGPL-3.0 | Not used: RF-DETR won the comparison and Ultralytics was removed (ADR 0007). Adding it back would mean an AGPL-3.0 LICENSE for this repository (ADR 0002) |
 
 ## Pretrained models and datasets
 
 | Model | Source | License | Used for |
 |---|---|---|---|
-| YOLO26 m, l, x (COCO) | github.com/ultralytics/assets releases, v8.4.0 | AGPL-3.0 | Detector comparison, round 1 (ADR 0007) |
-| RF-DETR Medium, Large (COCO) | repo.roboflow.com/rfdetr | Apache-2.0 | Detector comparison, round 1 (ADR 0007) |
+| YOLO26 m, l, x (COCO) | github.com/ultralytics/assets releases, v8.4.0 | AGPL-3.0 | Detector comparison, rounds 1 and 2 only (ADR 0007). No longer used |
+| RF-DETR Medium, Large (COCO) | repo.roboflow.com/rfdetr | Apache-2.0 | Detector comparison; RF-DETR Large is the starting point of our fine-tuned detector (ADR 0007) |
 | WASB soccer weights (`wasb_soccer_best.pth.tar`) | Google Drive link in github.com/nttcom/WASB-SBDT (code MIT, pinned commit `923462c`, cloned into `models/third_party/`, not into git) | Not stated for the weights | Ball model comparison (ADR 0007). Loaded with `weights_only=True`, checked by SHA-256 |
 
 COCO itself (the images these were trained on) is CC BY 4.0 for the annotations, with images under their Flickr terms; we don't use the dataset directly.

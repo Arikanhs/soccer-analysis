@@ -185,11 +185,36 @@ def test_sample_frames_writes_a_holdout_and_avoids_earlier_datasets(
         for match, t in taken:
             assert r["match_id"] != match or abs(float(r["t_s"]) - t) >= CFG.min_gap_s
     with pytest.raises(ValueError, match="holdout"):
-        sampler.sample_frames("g", count=2, holdout=1, golden=True, log=lambda _: None)
+        sampler.sample_frames("g", count=None, holdout=1, golden=True, log=lambda _: None)
+    with pytest.raises(ValueError, match="leave out --count"):
+        sampler.sample_frames("g", count=2, golden=True, log=lambda _: None)
+
+
+@needs_ffmpeg
+def test_golden_frames_follow_an_even_grid(
+    tmp_path: Path,
+    data_root: Path,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from saha_ml.quality.run import run_quality
+
+    downloader, _ = fake_downloader(make_clip(tmp_path / "clip.mp4", seconds=40))
+    ingest("https://youtu.be/yTW5cxUMdMc", "gold", downloader=downloader, log=lambda _: None)
+    run_quality("gold", log=lambda _: None)
+    monkeypatch.setattr(sampler, "golden_matches", lambda: ["gold"])
+    monkeypatch.setattr(
+        sampler,
+        "load_golden_config",
+        lambda: sampler.GoldenConfig(matches=["gold"], label_every_s=10),
+    )
+    out = sampler.sample_frames("eval", count=None, golden=True, log=lambda _: None)
+    times = sorted(float(r["t_s"]) for r in csv.DictReader((out / "manifest.csv").open()))
+    assert times == pytest.approx([0.0, 10.0, 20.0, 30.0], abs=0.21)
+    assert json.loads((out / "dataset.json").read_text())["golden"] is True
 
 
 def test_golden_config_reads_unquoted_dates() -> None:
     cfg = sampler.GoldenConfig.model_validate(
-        yaml.safe_load("matches:\n  - 2026-10-21\n  - other-match\n")
+        yaml.safe_load("matches:\n  - 2026-10-21\n  - other-match\nlabel_every_s: 10\n")
     )
     assert cfg.matches == ["2026-10-21", "other-match"]

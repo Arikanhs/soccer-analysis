@@ -2,7 +2,7 @@
 
 The labeled datasets in `train.datasets` (configs/detect.yaml) are split per match into
 frames to learn from and frames to watch training on (`val_share`, seeded). They are written
-in the YOLO layout, which both Ultralytics and RF-DETR read:
+in the YOLO layout, which RF-DETR reads:
 
     <work>/data.yaml
     <work>/train/images/*.jpg   <work>/train/labels/*.txt   (class cx cy w h, 0-1)
@@ -138,37 +138,6 @@ def write_yolo_dataset(
     return path
 
 
-def _train_ultralytics(
-    run: TrainRun, data_yaml: Path, out: Path, device: str, epochs: int, seed: int
-) -> Path:
-    os.environ.setdefault("YOLO_AUTOINSTALL", "false")
-    from ultralytics.utils import SETTINGS
-
-    SETTINGS.update({"sync": False})
-    from ultralytics import YOLO
-
-    weights = models_dir() / "pretrained" / f"{run.model}.pt"
-    weights.parent.mkdir(parents=True, exist_ok=True)
-    model = YOLO(str(weights))
-    model.train(
-        data=str(data_yaml),
-        imgsz=run.input,
-        epochs=epochs,
-        batch=run.batch,
-        device=0 if device == "cuda" else device,
-        project=str(out),
-        name="ultralytics",
-        exist_ok=True,
-        seed=seed,
-        plots=False,  # plotting fetches a font from Ultralytics' servers
-        verbose=False,
-    )
-    best = out / "ultralytics" / "weights" / "best.pt"
-    if not best.exists():
-        raise RuntimeError(f"training finished without {best}")
-    return best
-
-
 def _train_rfdetr(
     run: TrainRun, dataset_dir: Path, out: Path, device: str, epochs: int, seed: int
 ) -> Path:
@@ -244,10 +213,7 @@ def train(
     try:
         with tempfile.TemporaryDirectory(prefix="saha-train-") as work:
             data_yaml = write_yolo_dataset(train_f, valid_f, tc.classes, Path(work))
-            if run.backend == "ultralytics":
-                best = _train_ultralytics(run, data_yaml, out, device, n_epochs, tc.seed)
-            else:
-                best = _train_rfdetr(run, data_yaml.parent, out, device, n_epochs, tc.seed)
+            best = _train_rfdetr(run, data_yaml.parent, out, device, n_epochs, tc.seed)
     except BaseException:
         if not any(out.iterdir()):  # failed before writing anything: free the tag
             out.rmdir()

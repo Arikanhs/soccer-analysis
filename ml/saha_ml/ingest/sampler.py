@@ -5,6 +5,10 @@ data/datasets/<YYYY-MM-DD>_<name>/
     manifest.csv   one row per image: where it comes from, its YouTube moment, its measures
     dataset.json   settings, matches, counts, git commit
 
+With --golden, the golden matches are sampled on an even grid instead (one frame every
+`label_every_s` in configs/golden.yaml, among the statuses in sampler.yaml): an evaluation set
+should be a plain sample of the match, not tilted towards unusual frames.
+
 With --holdout N, N more frames are picked in the same run and set aside at random, spread over
 the matches, in data/datasets/<YYYY-MM-DD>_<name>-holdout/: labeled from scratch and never
 trained on, they are the fair test of models trained on the rest (ADR 0007).
@@ -58,6 +62,7 @@ class SamplerConfig(ConfigModel):
 
 class GoldenConfig(ConfigModel):
     matches: list[str]
+    label_every_s: float = Field(gt=0)  # M2 boxes: one frame every this many seconds
 
     @field_validator("matches", mode="before")
     @classmethod
@@ -72,8 +77,12 @@ def load_sampler_config() -> SamplerConfig:
     return load_config("sampler", SamplerConfig)
 
 
+def load_golden_config() -> GoldenConfig:
+    return load_config("golden", GoldenConfig)
+
+
 def golden_matches() -> list[str]:
-    return load_config("golden", GoldenConfig).matches
+    return load_golden_config().matches
 
 
 @dataclass
@@ -320,7 +329,7 @@ def _write_dataset(
 def sample_frames(
     name: str,
     *,
-    count: int,
+    count: int | None,
     holdout: int = 0,
     matches: list[str] | None = None,
     golden: bool = False,
@@ -329,7 +338,8 @@ def sample_frames(
     log=print,
 ) -> Path:
     """Pick `count` frames over the given (or all ingested) matches and save the dataset, plus
-    `holdout` more in a sibling <name>-holdout dataset."""
+    `holdout` more in a sibling <name>-holdout dataset. Golden matches take every frame on
+    their grid instead, so `count` must be None."""
     cfg = config or load_sampler_config()
     gold = set(golden_matches())
     if matches is None:
@@ -346,6 +356,12 @@ def sample_frames(
             raise RuntimeError(f"not golden matches: {', '.join(outside)} (ml/configs/golden.yaml)")
         if holdout:
             raise ValueError("golden frames are all for evaluation: --holdout doesn't apply")
+        if count is not None:
+            raise ValueError(
+                "golden frames follow the grid in configs/golden.yaml (label_every_s): "
+                "leave out --count"
+            )
+        cfg = cfg.model_copy(update={"candidate_every_s": load_golden_config().label_every_s})
     else:
         leaked = [m for m in matches if m in gold]
         if leaked:
@@ -369,6 +385,9 @@ def sample_frames(
                 f"{path} already exists; datasets are never overwritten, pick a new name"
             )
 
+    if not golden and count is None:
+        raise ValueError("--count is needed")
+
     taken = frames_in_datasets(datasets) if datasets.exists() else {}
     pool: list[Candidate] = []
     for match in matches:
@@ -380,7 +399,8 @@ def sample_frames(
             + (f" ({near} skipped: too close to frames already in a dataset)" if near else "")
         )
         pool.extend(kept)
-    picks = select(pool, count + holdout, cfg)
+    # Golden: every frame on the grid. Otherwise varied frames, `count` + `holdout` of them.
+    picks = pool if count is None else select(pool, count + holdout, cfg)
     if not picks:
         raise RuntimeError("no frames left to pick")
     picks, held = split_holdout(picks, holdout, cfg.seed)

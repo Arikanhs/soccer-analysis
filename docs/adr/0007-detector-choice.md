@@ -1,6 +1,6 @@
 # 0007. Detector choice by measurement
 
-- Status: Accepted. Round 1 is done; round 2 picks the people detector. The ball gets its own model, trained on our clips (see below)
+- Status: Accepted. Both rounds are done: **RF-DETR Large at 1280 px, fine-tuned on our labels, is the detector** (2026-12-06). The ball also gets its own model, trained on our clips (see below)
 - Date: 2026-12-04
 - Supersedes steps 1–2 of [0002](0002-detector-licensing.md)
 
@@ -58,7 +58,7 @@ Published benchmarks don't settle that question for us:
 - **RF-DETR** Medium and Large (Apache-2.0).
 - RF-DETR's XL, 2XL and small "plus" models are out. Their license (PML-1.0) requires a Roboflow platform plan and allows built-in usage tracking. Adding them needs the captain's OK, because it means an account with an outside service.
 
-**Both libraries stay in the `bakeoff` dependency group** until round 2 is done. The winner then moves to the main dependencies and the other is removed. If Ultralytics wins, this repository gets an AGPL-3.0 LICENSE file in the same change, as ADR 0002 explains.
+**Both libraries stayed in the `bakeoff` dependency group** until round 2 was done. The winner then moves to the main dependencies and the other is removed. Had Ultralytics won, this repository would have needed an AGPL-3.0 LICENSE file (ADR 0002). RF-DETR is Apache-2.0, so it doesn't.
 
 **Privacy and hygiene:**
 
@@ -92,6 +92,43 @@ Smaller sizes are in the report: yolo26m and yolo26l at 640, and rfdetr-M at 576
 - **Two balls are missed by every candidate:** one against a player's foot near the camera, and one at a far player's feet. Fine-tuning has to fix cases like these.
 
 So round 1 favours RF-DETR, with Large at 1280 px as the best single setup. These are COCO weights, though, and fine-tuning can change the order. Round 2 decides.
+
+## Round 2 results (2026-12-06)
+
+Both models were fine-tuned in Colab on an A100, from their COCO weights, on the same 170 frames, with the same 30 set aside to keep the best epoch.
+
+- **RF-DETR Large:** 60 epochs, 37.6 min; best epoch 22.
+- **YOLO26x:** 100 epochs, 21.4 min; best epoch 84.
+
+The test was all 64 test frames: 514 people (431 players, 50 goalkeepers, 33 referees) and 46 balls, on the Mac. The report is `data/reports/detect/bakeoff_20261206T002029Z/`.
+
+| Candidate | Person AP | Person precision at 0.3 | Ball AP | Balls found (any) | Balls at 0.3: found / wrong | ms / frame (Mac) |
+|---|---:|---:|---:|---:|---:|---:|
+| yolo26x-1280, pretrained | 71.0 | 69.6 | 68.8 | 38 | 31 / 13 | 217 |
+| rfdetr-l-1280, pretrained | 78.4 | 65.9 | 77.6 | 43 | 34 / 7 | 249 |
+| yolo26x-1280, fine-tuned | 85.3 | 88.2 | 82.8 | 39 | 38 / 1 | 215 |
+| **rfdetr-l-1280, fine-tuned** | **86.7** | 88.0 | **85.5** | **42** | 36 / 4 | 253 |
+
+Per role, fine-tuned (AP, then found of labeled):
+
+| Candidate | Player | Goalkeeper | Referee |
+|---|---|---|---|
+| yolo26x-1280-ft | 85.7 (381 of 431) | 58.5 (35 of 50) | 79.2 (31 of 33) |
+| **rfdetr-l-1280-ft** | **87.2** (389) | **61.3** (34) | **84.5** (30) |
+
+**Decision: RF-DETR Large at 1280 px, fine-tuned.** It leads on both criteria that rank above speed:
+1. **Ball:** higher AP, and it sees 3 more of the 46 balls at any confidence, which is what the tracker needs.
+2. **People:** higher AP for players, goalkeepers and referees.
+
+Each gap is a few boxes on its own, but they all point the same way, and the same order held in round 1. YOLO is about 15% faster on the Mac. Neither has been timed on a full match in Colab yet. At the 0.3 cut-off YOLO draws fewer wrong balls; cut-offs are tuned later, with the tracker.
+
+**What fine-tuning changed:**
+- Person precision went from 66–70% to 88%: the models mostly stopped boxing people outside the boards.
+- Ball AP rose by 8–14 points.
+
+**Still weak:**
+- **Goalkeepers:** about 34 of 50 found. Keeper kits differ in every match, and the batch had about 120 keepers. Voting on the role over a whole track, and more keeper labels, should help.
+- **The 24 trial frames** score far below the 40 held-out frames for every model, pretrained and fine-tuned (fine-tuned RF-DETR: person AP 72.9 vs 96.9). So the frames or their labels differ, not the models. To be looked at.
 
 ## A separate ball model (captain, 2026-12-04)
 

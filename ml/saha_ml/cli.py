@@ -213,7 +213,10 @@ def ingest(
 @app.command("sample-frames")
 def sample_frames(
     name: Annotated[str, typer.Option("--name", help="Dataset name, e.g. detect-v1")],
-    count: Annotated[int, typer.Option("--count", help="How many frames to pick")] = 200,
+    count: Annotated[
+        int | None,
+        typer.Option("--count", help="How many frames to pick (default 200; not with --golden)"),
+    ] = None,
     holdout: Annotated[
         int,
         typer.Option(
@@ -231,14 +234,15 @@ def sample_frames(
     ] = False,
     purpose: Annotated[str, typer.Option("--purpose", help="What the frames are for")] = "",
 ) -> None:
-    """Pick varied frames to label; saves them to data/datasets/<date>_<name>/."""
+    """Pick varied frames to label (golden matches: an even grid); saves them to
+    data/datasets/<date>_<name>/."""
     from saha_ml.ingest.pipeline import IngestError
     from saha_ml.ingest.sampler import sample_frames as run
 
     try:
         run(
             name,
-            count=count,
+            count=200 if count is None and not golden else count,
             holdout=holdout,
             matches=match,
             golden=golden,
@@ -384,8 +388,8 @@ def detect_bakeoff(
         typer.Option("--only", help="Run only this candidate (repeatable); default: all."),
     ] = None,
 ) -> None:
-    """Score pretrained detectors on labeled frames (configs/detect.yaml). Needs the detector
-    libraries: `cd ml && uv sync --group bakeoff`."""
+    """Score detectors, pretrained and fine-tuned, on the labeled test frames
+    (configs/detect.yaml, `bakeoff`)."""
     from saha_ml.detect.bakeoff import run_bakeoff
 
     run_bakeoff(only, log=typer.echo)
@@ -406,7 +410,7 @@ def detect_train(
     ] = None,
 ) -> None:
     """Fine-tune a detector on the labeled datasets in configs/detect.yaml (`train`); the
-    weights go to models/<run>/<date>_<tag>/. Needs `uv sync --group bakeoff`."""
+    weights go to models/<run>/<date>_<tag>/. Needs `uv sync --group train`."""
     from saha_ml.detect.train import train
 
     try:
@@ -437,13 +441,20 @@ def detect_drop_outside(
 @detect_app.command("prefill")
 def detect_prefill(
     dataset: Annotated[Path, typer.Argument(help="Dataset folder from `saha sample-frames`")],
+    allow_golden: Annotated[
+        bool,
+        typer.Option(
+            "--allow-golden",
+            help="Pre-fill golden-match frames too (recorded; see docs/evaluation.md)",
+        ),
+    ] = False,
 ) -> None:
-    """Pre-fill a dataset's boxes with a pretrained detector (configs/detect.yaml, `prefill`),
-    to correct in CVAT after `saha cvat push --prefill`. Needs `uv sync --group bakeoff`."""
+    """Pre-fill a dataset's boxes with a detector (configs/detect.yaml, `prefill`), to correct
+    in CVAT after `saha cvat push --prefill`."""
     from saha_ml.detect.prefill import prefill
 
     try:
-        prefill(dataset, log=typer.echo)
+        prefill(dataset, allow_golden=allow_golden, log=typer.echo)
     except RuntimeError as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from exc

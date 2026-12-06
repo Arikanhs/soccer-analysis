@@ -16,13 +16,24 @@ The work is spread over the phases that need it. Nothing here has to happen at o
 
 | Phase | Labels | Used to measure |
 |---|---|---|
-| M2 | Boxes on 1 frame every 10 s (about 265 frames for 44 min), same rules as [labeling.md](labeling.md) | Detection mAP per class and **ball recall** |
+| M2 | Boxes on 1 frame every 10 s (287 frames for 2026-10-21), same rules as [labeling.md](labeling.md) | Detection mAP per class and **ball recall** |
 | M3 | Pitch keypoints on about 50 of those frames | Homography reprojection error (m) |
 | M2–M4 | Tracks: who is who, on short clips | Tracking IDF1 / HOTA |
 | M4 | Identity of every player in those frames | Identity accuracy |
 | M5–M6 | Every touch, pass (✓/✗), shot, duel (outcome) and goal, with its time | Event precision and recall within a time tolerance, plus per-player count error on each priority stat |
 
 How detections are matched to labels (IoU for people, centre distance for the ball) is set in `ml/configs/detect.yaml` (`eval`) and shared by the detector comparison and `saha eval`.
+
+### M2 boxes: sampled on a grid, pre-filled (2026-12-06)
+
+- `saha sample-frames --name golden-boxes --golden` takes every frame on the grid in `configs/golden.yaml` (`label_every_s`), not a "varied" pick. A plain sample measures the match as it is, not its unusual moments. For 2026-10-21 that is 287 frames, all of them good footage.
+- **The captain chose to correct pre-filled boxes rather than draw all of them** (`saha detect prefill --allow-golden`). The boxes come from the round-2 winner, `rfdetr-l-1280-ft` (ADR 0007). `prefill.json` records this with `"golden": true`, and `saha eval` must say so in its report.
+- **What that costs.** A box the detector missed, and the review also missed, isn't counted against the detector. A wrong box the review kept counts for it. So this detector's golden score can be slightly optimistic. Other models scored on the same labels don't get that benefit.
+- **To keep the cost small**, review each frame in full, not only the pre-filled boxes:
+  - look for anyone without a box, especially at the far boards and near the camera;
+  - look for the ball everywhere, including in the air, at players' feet and against the boards;
+  - check every role.
+- No threshold is chosen on the golden match: the pre-fill cut-offs were set on the 64 test frames.
 
 The frame interval and counts above are a starting plan, not measurements. The CVAT trial measured about 40–50 s a frame for boxes, so the M2 boxes for one golden match are roughly 3–4 hours of labeling, which can be spread over several sessions.
 
