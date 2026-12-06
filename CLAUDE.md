@@ -10,7 +10,8 @@ Video analytics for our amateur 6v6 (halı saha) team. An offline ML pipeline (`
 - The ball gets its own multi-frame model (captain's choice). WASB's ready-made soccer weights don't transfer to our footage (ball AP under 7), so it will be trained on our clips (ADR 0007).
 - Colab: a private `My Drive/soccer-analysis/` folder holds `data/` and `models/`; training uses `notebooks/colab/train_detector.ipynb`.
 - **Golden match boxes are in CVAT** (task 4, `2026-12-06_golden-boxes`): 287 frames, one every 10 s, pre-filled by the chosen detector at the captain's request (docs/evaluation.md). The captain reviews them.
-- Next: the tracker (ByteTrack via supervision) and a full-match overlay video, chunked for Colab; then ball smoothing and gap filling, the multi-frame ball model, and `saha eval`.
+- **Tracker baseline done** (ByteTrack from the `trackers` package): `2026-12-02` was detected, tracked and rendered in full on the Mac (4.4 h; `data/matches/2026-12-02/review/tracks.mp4`). Tracks break often (1,988 tracklets, median 6.7 s), to improve later.
+- Next: ball smoothing and gap filling, the multi-frame ball model, and `saha eval`.
 - The website runs on demo data (ADR 0006): English by default, Turkish under `/tr`, `make dev` on port 3030.
 - Four matches are ingested: three for training and `2026-10-21`, the golden match (`ml/configs/golden.yaml`). Never train or tune on the golden match.
 
