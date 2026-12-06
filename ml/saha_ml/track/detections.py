@@ -151,6 +151,15 @@ def _model_info(stage: DetectStage) -> tuple[dict[str, Any], Callable[[str], Det
     return model, lambda device: _detector(cand, det_cfg, device, trained)
 
 
+def _device_name(device: str) -> str:
+    """The GPU's model for CUDA (Colab gives different ones), else the device."""
+    if device.startswith("cuda"):
+        import torch
+
+        return str(torch.cuda.get_device_name(0))
+    return device
+
+
 def run_detect(
     match_id: str,
     *,
@@ -220,6 +229,8 @@ def run_detect(
 
         device = pick_device(load_detect_config().bakeoff.device)
     det = build(device)
+    gpu = _device_name(device)
+    log(f"  on {gpu}")
     video = video_dir(match_id) / meta.video.path
     capture = cv2.VideoCapture(str(video))
     if not capture.isOpened():
@@ -260,6 +271,7 @@ def run_detect(
                 "detections": sum(len(f) for f in found),
                 "ms_per_frame": round(1000 * seconds / max(1, len(frames)), 1),
                 "device": device,
+                "gpu": gpu,
                 "versions": versions,
                 "done_at": datetime.now(UTC).isoformat(timespec="seconds"),
                 "git_commit": git_commit(),
