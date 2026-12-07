@@ -1,11 +1,12 @@
-"""Track stage: people linked frame to frame into tracklets (ByteTrack), and ball candidates.
+"""Track stage: people linked frame to frame into tracklets (ByteTrack), and the ball.
 
 data/matches/<match_id>/track/
     tracks.parquet      one row per person per processed frame: frame, track_id, role (this
                         frame's), score, x1, y1, x2, y2
     tracklets.parquet   one row per tracklet: first and last frame, frames seen, its role (the
                         score-weighted vote of its frames) and the share of that vote
-    ball.parquet        ball candidates at least `ball.min_score` confident, per frame
+    ball.parquet        one row per processed frame: the ball's position, seen or filled in,
+                        or in_gap (schemas.internal.BallRow; track/ball.py)
     track.json          settings, counts and tracklet lengths
 
 Tracklets break when the camera pans or a player leaves the view; putting them back together
@@ -28,12 +29,26 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from saha_ml.detect.base import Detection
 from saha_ml.detect.metrics import merge_roles
 from saha_ml.paths import git_commit
 from saha_ml.quality.run import match_dir
+from saha_ml.track import ball
 from saha_ml.track.config import TrackConfig, TrackStage, load_track_config
 from saha_ml.track.detections import MatchDetections, load_detections
+
+BALL_SCHEMA = pa.schema(
+    [
+        ("frame", pa.int32()),
+        ("t", pa.float64()),
+        ("img_x", pa.float32()),
+        ("img_y", pa.float32()),
+        ("pitch_x", pa.float32()),
+        ("pitch_y", pa.float32()),
+        ("conf", pa.float32()),
+        ("interpolated", pa.bool_()),
+        ("in_gap", pa.bool_()),
+    ]
+)
 
 
 def track_dir(match_id: str) -> Path:
@@ -158,15 +173,6 @@ def tracklets(rows: list[TrackRow]) -> list[Tracklet]:
     return out
 
 
-def ball_candidates(dets: MatchDetections, min_score: float) -> list[tuple[int, Detection]]:
-    return [
-        (frame, d)
-        for frame in dets.frames
-        for d in dets.by_frame.get(frame, [])
-        if d.kind == "ball" and d.score >= min_score
-    ]
-
-
 def _box_table(frames: list[int], extra: dict[str, list[Any]], boxes: list[Any]) -> pa.Table:
     arr = np.asarray(boxes, dtype=np.float32).reshape(-1, 4)
     return pa.table(
@@ -188,7 +194,10 @@ def run_track(
     dets = load_detections(match_id)
     rows = track_people(dets, eval_cfg.person_labels, eval_cfg.role_merge_iou, cfg.track)
     tls = tracklets(rows)
-    balls = ball_candidates(dets, cfg.ball.min_score)
+    fps = dets.fps
+    linked = ball.link(ball.candidates(dets, cfg.ball.keep_score), cfg.ball, fps)
+    chosen = ball.chain(linked, cfg.ball)
+    balls = ball.ball_rows(chosen.tracks, dets.frames, fps, cfg.ball)
 
     out = track_dir(match_id)
     out.mkdir(parents=True, exist_ok=True)
@@ -218,16 +227,10 @@ def run_track(
         ),
         out / "tracklets.parquet",
     )
-    pq.write_table(
-        _box_table(
-            [f for f, _ in balls],
-            {"score": pa.array([d.score for _, d in balls], pa.float32())},
-            [(d.box.x1, d.box.y1, d.box.x2, d.box.y2) for _, d in balls],
-        ),
-        out / "ball.parquet",
-    )
+    pq.write_table(pa.Table.from_pylist(balls, schema=BALL_SCHEMA), out / "ball.parquet")
     seconds = [(t.last_frame - t.first_frame + dets.every_n) / dets.fps for t in tls]
-    frames_with_ball = len({f for f, _ in balls})
+    n_seen = sum(1 for r in balls if r["conf"] is not None)
+    n_filled = sum(1 for r in balls if r["interpolated"])
     summary = {
         "match_id": match_id,
         "settings": cfg.model_dump(mode="json"),
@@ -244,15 +247,23 @@ def run_track(
         "people_per_frame_median": median([len(v) for v in _per_frame(rows, dets.frames).values()])
         if dets.frames
         else None,
-        "frames_with_ball_candidate": frames_with_ball,
+        "ball": {
+            "frames_seen": n_seen,
+            "frames_filled": n_filled,
+            "frames_in_gap": len(balls) - n_seen - n_filled,
+            "tracks": len(linked),
+            "tracks_kept": len(chosen.tracks),
+            "tracks_dropped_short": chosen.dropped_short,
+            "tracks_off_path": chosen.dropped_off_path,
+        },
         "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "git_commit": git_commit(),
     }
     (out / "track.json").write_text(json.dumps(summary, indent=1) + "\n")
     log(
         f"{match_id}: {len(tls)} tracklets over {len(dets.frames)} frames "
-        f"(median {summary['tracklet_seconds']['median']} s); ball candidates in "
-        f"{frames_with_ball} frames: {out}"
+        f"(median {summary['tracklet_seconds']['median']} s); ball seen in {n_seen} frames, "
+        f"filled in {n_filled}: {out}"
     )
     return out
 

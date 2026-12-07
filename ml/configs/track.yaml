@@ -28,9 +28,32 @@ track:
   lost_buffer_s: 1.0
 
 ball:
-  # Ball candidates at least this confident are kept for the ball step (smoothing, gaps) and
-  # drawn in the review video. Best F1 on the 64 test frames (detect.yaml, `prefill`).
-  min_score: 0.35
+  # One ball position per frame from the ball candidates (ml/saha_ml/track/ball.py).
+  # A ball track starts from a candidate at least this confident: best F1 on the 64 test
+  # frames (detect.yaml, `prefill`)...
+  start_score: 0.35
+  # ... and weaker candidates, down to this, only continue one (the ball in a crowd).
+  keep_score: 0.15
+  # Linking: a candidate continues a ball track if it is within this many pixels (per frame
+  # since the track last saw the ball) of where the Kalman filter expects it. Tight, so a
+  # track never jumps to a stray; a kick or a long ball starts a new track instead.
+  link_px: 40
+  # A ball track not seen for this long ends.
+  lost_s: 0.2
+  # Ball tracks seen in fewer frames than this are stray detections and are dropped.
+  min_frames: 3
+  # The fastest the ball can move in a frame, in pixels of the 1080p video: the limit for
+  # joining ball tracks into one path, and for filling a gap. In 2026-12-02 the fastest
+  # steady stretch of confident detections (score >= 0.7, 4 frames in a row, steady speed)
+  # was 93 px a frame, 3 of 12,052 stretches over 80; but the detector misses blurred balls,
+  # so hard long balls go faster: kept generous.
+  max_speed_px: 150
+  # Gaps up to this long between two sightings are filled in a straight line; longer ones are
+  # marked in_gap (position unknown). The brief suggests 0.5-1 s.
+  max_gap_s: 0.5
+  # Kalman filter (constant velocity): how much the ball's speed can change in a frame, and
+  # how far a detected centre can be from the true one, in pixels.
+  kalman: { accel_px: 10, measure_px: 3 }
 
 render:
   width: 1280 # review video width in pixels (the height keeps the aspect ratio)

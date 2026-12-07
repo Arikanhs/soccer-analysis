@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from saha_ml.config import ConfigModel, load_config
 
@@ -23,8 +23,26 @@ class TrackStage(ConfigModel):
     lost_buffer_s: float = Field(gt=0)
 
 
+class Kalman(ConfigModel):
+    accel_px: float = Field(gt=0)
+    measure_px: float = Field(gt=0)
+
+
 class BallStage(ConfigModel):
-    min_score: float = Field(ge=0, lt=1)
+    start_score: float = Field(ge=0, lt=1)
+    keep_score: float = Field(ge=0, lt=1)
+    link_px: float = Field(gt=0)
+    max_speed_px: float = Field(gt=0)
+    lost_s: float = Field(gt=0)
+    min_frames: int = Field(ge=1)
+    max_gap_s: float = Field(ge=0)
+    kalman: Kalman
+
+    @model_validator(mode="after")
+    def _scores(self) -> BallStage:
+        if self.keep_score > self.start_score:
+            raise ValueError("ball: keep_score must not be above start_score")
+        return self
 
 
 class RenderStage(ConfigModel):

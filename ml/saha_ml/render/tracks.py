@@ -1,9 +1,11 @@
 """`saha render tracks <match>`: review video of the detect and track stages.
 
 Each person's box is coloured by its tracklet's role (player green, goalkeeper orange, referee
-pink) and labeled with its track number; the most confident ball candidate is circled in
-yellow, weaker ones in thin yellow. Written to data/matches/<id>/review/tracks[_<start>s].mp4,
-at `render.width` pixels wide (configs/track.yaml)."""
+pink) and labeled with its track number. The ball from the ball step is circled: yellow where
+it was seen, thin white where it was filled in across a short gap. Ball candidates the ball
+step rejected (stray, or a second ball) get a small grey circle, so its choices can be
+checked. Written to data/matches/<id>/review/tracks[_<start>s].mp4, at `render.width` pixels
+wide (configs/track.yaml)."""
 
 from __future__ import annotations
 
@@ -27,6 +29,8 @@ from saha_ml.track.tracking import track_dir
 
 ROLE_COLOURS = {"player": (80, 220, 80), "goalkeeper": (0, 160, 255), "referee": (255, 80, 255)}
 BALL = (0, 230, 255)
+FILLED = (255, 255, 255)
+REJECTED = (150, 150, 150)
 
 
 def _clock(t: float) -> str:
@@ -63,10 +67,20 @@ def render_tracks(
     for r in pq.read_table(folder / "tracks.parquet").to_pylist():
         if first <= r["frame"] < last:
             people[r["frame"]].append(r)
-    balls: dict[int, list[dict]] = defaultdict(list)
+    balls: dict[int, dict] = {}
     for r in pq.read_table(folder / "ball.parquet").to_pylist():
-        if first <= r["frame"] < last:
-            balls[r["frame"]].append(r)
+        if first <= r["frame"] < last and r["img_x"] is not None:
+            balls[r["frame"]] = r
+    rejected: dict[int, list[tuple[float, float]]] = defaultdict(list)
+    for frame in range(first, last):
+        chosen = balls.get(frame)
+        for d in dets.by_frame.get(frame, []):
+            if d.kind != "ball" or d.score < cfg.ball.start_score:
+                continue
+            if chosen is None or abs(d.box.cx - chosen["img_x"]) + abs(
+                d.box.cy - chosen["img_y"]
+            ) > max(d.box.w, d.box.h):
+                rejected[frame].append((d.box.cx, d.box.cy))
     processed = set(dets.frames)
 
     w = cfg.render.width
@@ -110,7 +124,9 @@ def render_tracks(
     capture = cv2.VideoCapture(str(video_dir(match_id) / meta.video.path))
     started = time.monotonic()
     shown_people: list[dict] = []
-    shown_balls: list[dict] = []
+    shown_ball: dict | None = None
+    shown_rejected: list[tuple[float, float]] = []
+    radius = max(6, round(12 * scale * meta.video.height / 1080))
     with tempfile.TemporaryFile() as errors:
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=errors)
         assert proc.stdin is not None
@@ -122,7 +138,8 @@ def render_tracks(
                     if not ok:
                         break
                 if frame in processed:  # between processed frames, keep the last boxes
-                    shown_people, shown_balls = people.get(frame, []), balls.get(frame, [])
+                    shown_people, shown_ball = people.get(frame, []), balls.get(frame)
+                    shown_rejected = rejected.get(frame, [])
                 canvas = cv2.resize(image, (w, h), interpolation=cv2.INTER_AREA)
                 for r in shown_people:
                     colour = ROLE_COLOURS.get(roles.get(r["track_id"], ""), (255, 255, 255))
@@ -137,16 +154,26 @@ def render_tracks(
                         colour,
                         2,
                     )
-                for i, b in enumerate(sorted(shown_balls, key=lambda b: -b["score"])):
-                    cx = round((b["x1"] + b["x2"]) / 2 * scale)
-                    cy = round((b["y1"] + b["y2"]) / 2 * scale)
-                    radius = max(8, round(max(b["x2"] - b["x1"], b["y2"] - b["y1"]) * scale))
-                    cv2.circle(canvas, (cx, cy), radius, BALL, 2 if i == 0 else 1)
+                for x, y in shown_rejected:
+                    cv2.circle(
+                        canvas, (round(x * scale), round(y * scale)), radius // 2, REJECTED, 1
+                    )
+                status = "-"
+                if shown_ball is not None:
+                    filled = shown_ball["interpolated"]
+                    status = "filled" if filled else "seen"
+                    centre = (
+                        round(shown_ball["img_x"] * scale),
+                        round(shown_ball["img_y"] * scale),
+                    )
+                    cv2.circle(
+                        canvas, centre, radius, FILLED if filled else BALL, 1 if filled else 2
+                    )
                 cv2.rectangle(canvas, (0, 0), (w, 22), (0, 0, 0), -1)
                 cv2.putText(
                     canvas,
                     f"{_clock(frame / fps)}  frame {frame}  people {len(shown_people)}  "
-                    f"ball {'yes' if shown_balls else '-'}",
+                    f"ball {status}",
                     (6, 16),
                     cv2.FONT_HERSHEY_SIMPLEX,
                     0.5,

@@ -25,7 +25,7 @@ data/
     detect/detect.json        model, settings, and which minutes are done (a stopped run resumes)
     track/tracks.parquet      saha run-match --stage track: people per frame with their track id
     track/tracklets.parquet   one row per tracklet: span and role
-    track/ball.parquet        ball candidates per frame
+    track/ball.parquet        the ball per frame: seen, filled in across a short gap, or in_gap
     track/track.json          settings and counts
     review/coverage.mp4       colour-coded review video
     review/tracks*.mp4        saha render tracks: boxes, track ids, roles, ball

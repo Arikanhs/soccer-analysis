@@ -128,6 +128,6 @@ def test_detect_runs_by_chunk_resumes_and_tracks(
     folder = tracking.run_track("m-one", config=small, log=lambda _: None)
     summary = json.loads((folder / "track.json").read_text())
     assert summary["tracklets"] == 1 and summary["runs"] == 1
-    assert summary["frames_with_ball_candidate"] == 60
+    assert summary["ball"]["frames_seen"] == 60 and summary["ball"]["frames_in_gap"] == 0
     video = render_tracks("m-one", log=lambda _: None)
     assert video.exists() and video.stat().st_size > 0
