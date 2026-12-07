@@ -1,0 +1,432 @@
+"""`saha ball sample-clips` and `saha ball prefill`: short clips of consecutive frames for the
+captain to label the ball on, one point per frame (ADR 0007, the multi-frame ball model).
+
+data/datasets/<YYYY-MM-DD>_<name>/
+    images/<match_id>_f<frame>.jpg   every frame of every clip, at full resolution
+    manifest.csv   one row per image: match, frame, time, YouTube moment, clip, clip kind
+    dataset.json   kind "ball-clips", frames per clip, the clips, settings, counts
+    prefill.json   (`saha ball prefill`) the ball path's position per image, to correct
+
+Clips come from tracked matches (`saha run-match <id> --stage detect --stage track`), since
+the ball path shows where the hard moments are. Three kinds:
+- fast: the ball path lost the ball for `fast_gap_s` and found it again at least
+  `fast_jump_px` away: most likely a long ball or a shot the detector lost in flight, which
+  is what the multi-frame model is for;
+- crowded: the ball seen with at least `crowded_people` people's feet within `crowded_px`;
+- open: anywhere in good footage, so the model also learns ordinary play.
+The matches take turns, so every match gives clips. Clips never come within `min_gap_s` of
+each other or of frames already in a dataset. With `holdout`, that many clips (the kinds
+taking turns) go to <name>-holdout: labeled from scratch, never pre-filled or trained on, to
+compare the ball model with the detector fairly. Golden matches are refused.
+"""
+
+from __future__ import annotations
+
+import csv
+import json
+from collections import Counter
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
+from itertools import pairwise
+from pathlib import Path
+from typing import Any
+
+import cv2
+import numpy as np
+import pyarrow.parquet as pq
+from pydantic import Field
+
+from saha_ml.config import ConfigModel, load_config
+from saha_ml.ingest.pipeline import load_ingested, video_dir
+from saha_ml.ingest.sampler import frames_in_datasets, golden_matches, read_frame
+from saha_ml.labeling.cvat import PREFILL_FILE
+from saha_ml.paths import data_dir, git_commit
+from saha_ml.quality.run import load_segments
+from saha_ml.track.tracking import track_dir
+
+KINDS = ("fast", "crowded", "open")
+DATASET_KIND = "ball-clips"
+
+
+class ClipsConfig(ConfigModel):
+    clip_s: float = Field(gt=0)
+    min_gap_s: float = Field(ge=0)
+    seed: int
+    fast_gap_s: tuple[float, float]
+    fast_jump_px: float = Field(gt=0)
+    crowded_people: int = Field(ge=1)
+    crowded_px: float = Field(gt=0)
+    open_every_s: float = Field(gt=0)
+    jpeg_quality: int = Field(ge=50, le=100)
+
+
+class BallConfig(ConfigModel):
+    clips: ClipsConfig
+
+
+def load_ball_config() -> BallConfig:
+    return load_config("ball", BallConfig)
+
+
+@dataclass(frozen=True)
+class Clip:
+    match_id: str
+    start: int  # first frame
+    end: int  # one past the last frame
+    kind: str
+
+    @property
+    def id(self) -> str:
+        return f"{self.match_id}_c{self.start:06d}"
+
+
+def fast_moments(known: list[tuple[int, float, float]], fps: float, cfg: ClipsConfig) -> list[int]:
+    """Middles of gaps in the ball path (frame, x, y of each known position, in order) that
+    last `fast_gap_s` and end at least `fast_jump_px` from where they began."""
+    lo, hi = (round(s * fps) for s in cfg.fast_gap_s)
+    out = []
+    for (fa, xa, ya), (fb, xb, yb) in pairwise(known):
+        gap = fb - fa - 1
+        if lo <= gap <= hi and np.hypot(xb - xa, yb - ya) >= cfg.fast_jump_px:
+            out.append((fa + fb) // 2)
+    return out
+
+
+def crowded_moments(
+    seen: list[tuple[int, float, float]],
+    feet: dict[int, np.ndarray],
+    cfg: ClipsConfig,
+) -> list[int]:
+    """Frames where the ball was seen with `crowded_people` feet (an (n, 2) array per frame)
+    within `crowded_px` of it."""
+    out = []
+    for frame, x, y in seen:
+        f = feet.get(frame)
+        if f is None or len(f) < cfg.crowded_people:
+            continue
+        near = np.hypot(f[:, 0] - x, f[:, 1] - y) <= cfg.crowded_px
+        if int(near.sum()) >= cfg.crowded_people:
+            out.append(frame)
+    return out
+
+
+def good_ranges(match_id: str, fps: float) -> list[tuple[int, int]]:
+    """[start, end) frames of the coverage pass's good footage."""
+    return [
+        (round(s["t_start"] * fps), round(s["t_end"] * fps))
+        for s in load_segments(match_id)
+        if s["status"] == "good"
+    ]
+
+
+def moments(match_id: str, cfg: ClipsConfig) -> dict[str, list[int]]:
+    """Candidate clip centres of each kind in one tracked match."""
+    folder = track_dir(match_id)
+    if not (folder / "ball.parquet").exists():
+        raise RuntimeError(
+            f"{match_id}: no ball path; run `saha run-match {match_id} --stage detect --stage "
+            "track` first"
+        )
+    fps = load_ingested(match_id).video.fps_value
+    ball = pq.read_table(folder / "ball.parquet", columns=["frame", "img_x", "img_y", "conf"])
+    b = ball.to_pydict()
+    known = [
+        (f, x, y)
+        for f, x, y in zip(b["frame"], b["img_x"], b["img_y"], strict=True)
+        if x is not None
+    ]
+    seen = [
+        (f, x, y)
+        for f, x, y, c in zip(b["frame"], b["img_x"], b["img_y"], b["conf"], strict=True)
+        if c is not None
+    ]
+    people = pq.read_table(folder / "tracks.parquet", columns=["frame", "x1", "x2", "y2"])
+    p = {k: people[k].to_numpy() for k in ("frame", "x1", "x2", "y2")}
+    order = np.argsort(p["frame"], kind="stable")
+    frames = p["frame"][order]
+    xy = np.stack([(p["x1"][order] + p["x2"][order]) / 2, p["y2"][order]], axis=1)
+    starts = np.flatnonzero(np.r_[True, frames[1:] != frames[:-1]])
+    feet = {
+        int(frames[s]): xy[s:e] for s, e in zip(starts, np.r_[starts[1:], len(frames)], strict=True)
+    }
+    step = max(1, round(cfg.open_every_s * fps))
+    return {
+        "fast": fast_moments(known, fps, cfg),
+        "crowded": crowded_moments(seen, feet, cfg),
+        "open": [f for a, b_ in good_ranges(match_id, fps) for f in range(a, b_, step)],
+    }
+
+
+def _too_near(clip: Clip, picked: list[Clip], taken: list[float], fps: float, gap_s: float) -> bool:
+    gap = gap_s * fps
+    for other in picked:
+        if other.match_id == clip.match_id and (
+            clip.start - other.end < gap and other.start - clip.end < gap
+        ):
+            return True
+    first, last = clip.start / fps, (clip.end - 1) / fps
+    return any(first - gap_s < t < last + gap_s for t in taken)
+
+
+def pick_clips(
+    found: dict[str, dict[str, list[int]]],
+    counts: dict[str, int],
+    *,
+    fps: dict[str, float],
+    good: dict[str, list[tuple[int, int]]],
+    taken: dict[str, list[float]],
+    cfg: ClipsConfig,
+) -> list[Clip]:
+    """`counts[kind]` clips of each kind, the matches taking turns, each fully inside good
+    footage and at least `min_gap_s` from other clips and from taken frames."""
+    rng = np.random.default_rng(cfg.seed)
+    picked: list[Clip] = []
+    for kind in KINDS:
+        need = counts.get(kind, 0)
+        queues = {
+            m: [ks[kind][i] for i in rng.permutation(len(ks[kind]))]
+            for m, ks in sorted(found.items())
+            if ks.get(kind)
+        }
+        got = 0
+        while got < need and any(queues.values()):
+            for m, queue in queues.items():
+                if got == need:
+                    break
+                while queue:
+                    centre = queue.pop()
+                    n = round(cfg.clip_s * fps[m])
+                    start = centre - n // 2
+                    clip = Clip(m, start, start + n, kind)
+                    inside = any(a <= clip.start and clip.end <= b for a, b in good[m])
+                    if inside and not _too_near(
+                        clip, picked, taken.get(m, []), fps[m], cfg.min_gap_s
+                    ):
+                        picked.append(clip)
+                        got += 1
+                        break
+        if got < need:
+            raise RuntimeError(f"only {got} {kind} clips found, {need} wanted")
+    return picked
+
+
+def split_holdout(clips: list[Clip], n: int, seed: int) -> tuple[list[Clip], list[Clip]]:
+    """(kept, held out): `n` clips set aside at random, the kinds taking turns."""
+    if n <= 0:
+        return clips, []
+    if n >= len(clips):
+        raise RuntimeError(f"only {len(clips)} clips: too few to hold out {n}")
+    rng = np.random.default_rng(seed + 1)
+    by_kind = {k: [c for c in clips if c.kind == k] for k in KINDS}
+    for k in by_kind:
+        rng.shuffle(by_kind[k])  # type: ignore[arg-type]
+    held: list[Clip] = []
+    while len(held) < n:
+        for k in KINDS:
+            if by_kind[k] and len(held) < n:
+                held.append(by_kind[k].pop())
+    return [c for c in clips if c not in held], held
+
+
+def _write_dataset(
+    out: Path, clips: list[Clip], info: dict[str, Any], cfg: ClipsConfig, log: Callable[[str], None]
+) -> None:
+    images = out / "images"
+    images.mkdir(parents=True)
+    rows = []
+    for match in sorted({c.match_id for c in clips}):
+        meta = load_ingested(match)
+        fps = meta.video.fps_value
+        yt = meta.source.youtube_id
+        capture = cv2.VideoCapture(str(video_dir(match) / meta.video.path))
+        try:
+            for clip in sorted((c for c in clips if c.match_id == match), key=lambda c: c.start):
+                image = read_frame(capture, clip.start)
+                for frame in range(clip.start, clip.end):
+                    if frame > clip.start:
+                        ok, image = capture.read()
+                        if not ok:
+                            raise RuntimeError(f"{match}: cannot read frame {frame}")
+                    file = f"{match}_f{frame:06d}.jpg"
+                    cv2.imwrite(
+                        str(images / file), image, [cv2.IMWRITE_JPEG_QUALITY, cfg.jpeg_quality]
+                    )
+                    rows.append(
+                        {
+                            "image": f"images/{file}",
+                            "match_id": match,
+                            "frame": frame,
+                            "t_s": round(frame / fps, 3),
+                            # video.mp4 is the YouTube video as-is: video time = YouTube time
+                            "youtube": f"https://youtu.be/{yt}?t={int(frame / fps)}" if yt else "",
+                            "clip": clip.id,
+                            "kind": clip.kind,
+                        }
+                    )
+        finally:
+            capture.release()
+    with (out / "manifest.csv").open("w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+    ordered = sorted(clips, key=lambda c: (c.match_id, c.start))
+    info = {
+        "name": out.name,
+        "kind": DATASET_KIND,
+        **info,
+        "clip_frames": ordered[0].end - ordered[0].start,
+        "clips": [
+            {"id": c.id, "match_id": c.match_id, "start": c.start, "end": c.end, "kind": c.kind}
+            for c in ordered
+        ],
+        "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "n_images": len(rows),
+        "per_match": dict(Counter(c.match_id for c in clips)),
+        "per_kind": dict(Counter(c.kind for c in clips)),
+        "git_commit": git_commit(),
+        "config": cfg.model_dump(mode="json"),
+    }
+    (out / "dataset.json").write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
+    log(f"wrote {len(clips)} clips, {len(rows)} frames, to {out} ({info['per_kind']})")
+
+
+def sample_clips(
+    name: str,
+    counts: dict[str, int],
+    *,
+    holdout: int = 0,
+    matches: list[str] | None = None,
+    purpose: str = "",
+    config: ClipsConfig | None = None,
+    log: Callable[[str], None] = print,
+) -> Path:
+    cfg = config or load_ball_config().clips
+    gold = set(golden_matches())
+    if matches is None:
+        root = data_dir() / "matches"
+        matches = (
+            sorted(p.name for p in root.glob("*") if (p / "track" / "ball.parquet").exists())
+            if root.exists()
+            else []
+        )
+        matches = [m for m in matches if m not in gold]
+    leaked = [m for m in matches if m in gold]
+    if leaked:
+        raise RuntimeError(f"{', '.join(leaked)} is a golden match: never used for training")
+    if not matches:
+        raise RuntimeError(
+            "no tracked matches: run `saha run-match <id> --stage detect --stage track`"
+        )
+    if not name.replace("-", "").replace("_", "").isalnum():
+        raise ValueError(f"bad dataset name {name!r}: letters, digits, - and _ only")
+    unknown = set(counts) - set(KINDS)
+    if unknown:
+        raise ValueError(f"unknown clip kinds {sorted(unknown)}; kinds: {', '.join(KINDS)}")
+
+    datasets = data_dir() / "datasets"
+    out = datasets / f"{date.today().isoformat()}_{name}"
+    held_out = out.with_name(f"{out.name}-holdout") if holdout else None
+    for path in (out, held_out):
+        if path is not None and path.exists():
+            raise RuntimeError(f"{path} already exists; datasets are never overwritten")
+
+    taken = frames_in_datasets(datasets) if datasets.exists() else {}
+    fps = {m: load_ingested(m).video.fps_value for m in matches}
+    found = {m: moments(m, cfg) for m in matches}
+    for m in matches:
+        log(f"{m}: " + ", ".join(f"{len(found[m][k])} {k}" for k in KINDS) + " candidate moments")
+    clips = pick_clips(
+        found,
+        counts,
+        fps=fps,
+        good={m: good_ranges(m, fps[m]) for m in matches},
+        taken=taken,
+        cfg=cfg,
+    )
+    kept, held = split_holdout(clips, holdout, cfg.seed)
+    common = {"golden": False, "matches": matches}
+    _write_dataset(
+        out,
+        kept,
+        {"purpose": purpose, **common, "holdout": held_out.name if held_out else None},
+        cfg,
+        log,
+    )
+    if held_out is not None:
+        _write_dataset(
+            held_out,
+            held,
+            {
+                "purpose": f"held out from {out.name}: labeled from scratch, never pre-filled "
+                "or trained on",
+                **common,
+                "holdout_of": out.name,
+            },
+            cfg,
+            log,
+        )
+    return out
+
+
+def read_manifest(dataset: Path) -> list[dict[str, str]]:
+    with (dataset / "manifest.csv").open(newline="", encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
+def load_clips_info(dataset: Path) -> dict[str, Any]:
+    info: dict[str, Any] = json.loads((dataset / "dataset.json").read_text(encoding="utf-8"))
+    if info.get("kind") != DATASET_KIND:
+        raise RuntimeError(f"{dataset.name} is not a ball-clips dataset (`saha ball sample-clips`)")
+    return info
+
+
+def prefill(dataset: Path, *, log: Callable[[str], None] = print) -> Path:
+    """Write prefill.json: for every image, the ball path's state there (seen, filled in, or
+    none) and position. Held-out clips are refused: they are labeled from scratch."""
+    info = load_clips_info(dataset)
+    if info.get("holdout_of"):
+        raise RuntimeError(
+            f"{dataset.name} is held out from {info['holdout_of']}: it is labeled from scratch, "
+            "never pre-filled"
+        )
+    rows = read_manifest(dataset)
+    paths: dict[str, dict[int, dict[str, Any]]] = {}
+    sources: dict[str, Any] = {}
+    for match in sorted({r["match_id"] for r in rows}):
+        folder = track_dir(match)
+        wanted = {int(r["frame"]) for r in rows if r["match_id"] == match}
+        table = pq.read_table(folder / "ball.parquet").to_pylist()
+        paths[match] = {r["frame"]: r for r in table if r["frame"] in wanted}
+        summary = json.loads((folder / "track.json").read_text())
+        sources[match] = {
+            "ball_settings": summary["settings"]["ball"],
+            "created_at": summary["created_at"],
+            "git_commit": summary["git_commit"],
+        }
+    images: dict[str, dict[str, Any]] = {}
+    for r in rows:
+        b = paths[r["match_id"]].get(int(r["frame"]))
+        name = Path(r["image"]).name
+        if b is None or b["img_x"] is None:
+            images[name] = {"state": "none"}
+        else:
+            state = "filled" if b["interpolated"] else "seen"
+            images[name] = {
+                "state": state,
+                "x": round(b["img_x"], 1),
+                "y": round(b["img_y"], 1),
+                "conf": None if b["conf"] is None else round(b["conf"], 3),
+            }
+    record = {
+        "source": "the ball path, track/ball.parquet (ml/saha_ml/track/ball.py)",
+        "tracks": sources,
+        "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "git_commit": git_commit(),
+        "counts": dict(Counter(v["state"] for v in images.values())),
+        "images": images,
+    }
+    path = dataset / PREFILL_FILE
+    path.write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
+    log(f"pre-filled {len(images)} frames of {dataset.name}: {record['counts']}")
+    return path

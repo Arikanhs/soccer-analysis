@@ -18,8 +18,12 @@ from saha_ml.config import ConfigModel, load_config
 from saha_ml.paths import repo_root
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png"}
-PREFILL_FILE = "prefill.json"  # written by `saha detect prefill` into a dataset folder
+PREFILL_FILE = "prefill.json"  # `saha detect prefill` or `saha ball prefill` writes it
 EXPORT_FORMAT = "CVAT for images 1.1"  # what saha_ml.detect.dataset reads
+# Ball clips keep their tracks (keyframes, outside) in CVAT's video format; frames.json next
+# to the export maps the task's frame numbers to image names.
+CLIPS_EXPORT_FORMAT = "CVAT for video 1.1"
+CLIPS_KIND = "ball-clips"  # dataset.json "kind" of `saha ball sample-clips` datasets
 
 
 class Attribute(ConfigModel):
@@ -163,6 +167,108 @@ def prefill_shapes(
     return shapes
 
 
+def dataset_info(dataset: Path) -> dict[str, Any]:
+    path = dataset / "dataset.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+def clip_images(dataset: Path) -> list[list[str]]:
+    """Image names of each clip of a ball-clips dataset, in frame order."""
+    import csv
+
+    with (dataset / "manifest.csv").open(newline="", encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    clips: dict[str, list[tuple[int, str]]] = {}
+    for r in rows:
+        clips.setdefault(r["clip"], []).append((int(r["frame"]), Path(r["image"]).name))
+    return [[name for _, name in sorted(v)] for _, v in sorted(clips.items())]
+
+
+def ball_tracks(
+    record: dict[str, Any], frames: dict[str, int], clips: list[list[str]], label_id: int
+) -> list[dict[str, Any]]:
+    """One CVAT track per clip from a ball prefill record. A keyframe where the ball path saw
+    the ball, nothing where it filled a gap (CVAT fills in between keyframes in a straight line,
+    as the ball step does) except at a clip's first and last frame, and `outside` where the
+    ball is unknown. Each track ends after its clip's last frame, so it never runs into the
+    next clip."""
+    n_frames = len(frames)
+    tracks = []
+    for names in clips:
+        shapes: list[dict[str, Any]] = []
+        last: list[float] | None = None
+        visible = False
+        for k, name in enumerate(names):
+            p = record["images"][name]
+            edge = k in (0, len(names) - 1)
+            if p["state"] == "seen" or (p["state"] == "filled" and edge):
+                last = [p["x"], p["y"]]
+                shapes.append(_point(frames[name], last, outside=False))
+                visible = True
+            elif p["state"] == "none" and visible:
+                assert last is not None
+                shapes.append(_point(frames[name], last, outside=True))
+                visible = False
+        if not shapes:
+            continue
+        after = frames[names[-1]] + 1
+        if visible and after < n_frames:
+            assert last is not None
+            shapes.append(_point(after, last, outside=True))
+        tracks.append(
+            {
+                "frame": shapes[0]["frame"],
+                "label_id": label_id,
+                "group": 0,
+                "source": "auto",
+                "attributes": [],
+                "shapes": shapes,
+            }
+        )
+    return tracks
+
+
+def _point(frame: int, xy: list[float], *, outside: bool) -> dict[str, Any]:
+    return {
+        "type": "points",
+        "frame": frame,
+        "points": list(xy),
+        "outside": outside,
+        "occluded": False,
+        "z_order": 0,
+        "rotation": 0.0,
+        "attributes": [],
+    }
+
+
+def _upload_ball_prefill(
+    client: Any, task: Any, project_id: int, record: dict[str, Any], clips: list[list[str]]
+) -> int:
+    from cvat_sdk.api_client import models
+
+    frames = {Path(f.name).name: i for i, f in enumerate(task.get_frames_info())}
+    labels = {lb.name: lb.id for lb in client.projects.retrieve(project_id).get_labels()}
+    if "ball" not in labels:
+        raise RuntimeError("the CVAT project has no `ball` label")
+    tracks = [
+        models.LabeledTrackRequest(
+            **{
+                **t,
+                "shapes": [
+                    models.TrackedShapeRequest(**{**s, "type": models.ShapeType(s["type"])})
+                    for s in t["shapes"]
+                ],
+            }
+        )
+        for t in ball_tracks(record, frames, clips, labels["ball"])
+    ]
+    task.set_annotations(models.LabeledDataRequest(tracks=tracks))
+    saved = len(task.get_annotations().tracks)
+    if saved != len(tracks):
+        raise RuntimeError(f"uploaded {len(tracks)} ball tracks but CVAT has {saved}")
+    return saved
+
+
 def _upload_prefill(client: Any, task: Any, project_id: int, record: dict[str, Any]) -> int:
     from cvat_sdk.api_client import models
 
@@ -188,14 +294,18 @@ def _upload_prefill(client: Any, task: Any, project_id: int, record: dict[str, A
 def push(
     dataset: Path,
     *,
-    project: str = "detection",
+    project: str | None = None,
     prefill: bool = False,
     cfg: CvatConfig | None = None,
     log: Callable[[str], None] = print,
 ) -> int:
     """Upload a dataset's images as one task, named after the dataset folder. With `prefill`,
-    also upload the boxes in its prefill.json, for the captain to correct."""
+    also upload its prefill.json (boxes, or for ball clips the ball as tracks), for the captain
+    to correct. Ball clips go to the `ball` project by default, one job per clip."""
     cfg = cfg or load_cvat_config()
+    info = dataset_info(dataset)
+    clips = info.get("kind") == CLIPS_KIND
+    project = project or ("ball" if clips else "detection")
     if project not in cfg.projects:
         raise RuntimeError(f"unknown project {project!r}; configured: {', '.join(cfg.projects)}")
     images = dataset_images(dataset)
@@ -207,6 +317,9 @@ def push(
         record = json.loads(prefill_path.read_text(encoding="utf-8"))
         if set(record["images"]) != {p.name for p in images}:
             raise RuntimeError(f"{PREFILL_FILE} doesn't cover exactly the dataset's images")
+    clip_names = clip_images(dataset) if clips else []
+    if clips and any(len(c) != info["clip_frames"] for c in clip_names):
+        raise RuntimeError("every clip must have clip_frames images (one CVAT job each)")
     elif prefill_path.exists():
         log(f"note: {dataset.name} has a {PREFILL_FILE}; pass --prefill to upload its boxes")
     with _client(cfg) as client:
@@ -214,23 +327,37 @@ def push(
         name = dataset.name
         if any(t.name == name and t.project_id == project_id for t in client.tasks.list()):
             raise RuntimeError(f"a task named {name!r} already exists in that project")
+        spec: dict[str, Any] = {"name": name, "project_id": project_id}
+        if clips:
+            spec["segment_size"] = info["clip_frames"]
         task = client.tasks.create_from_data(
-            spec={"name": name, "project_id": project_id},
+            spec=spec,
             resources=[str(p) for p in images],
             data_params={"image_quality": cfg.image_quality, "sorting_method": "natural"},
         )
         log(f"created task {name!r} (id {task.id}) with {len(images)} images")
-        if record is not None:
+        if clips:
+            order = [Path(f.name).name for f in task.get_frames_info()]
+            n = info["clip_frames"]
+            if [order[i : i + n] for i in range(0, len(order), n)] != clip_names:
+                raise RuntimeError("CVAT's frame order doesn't put each clip in one job")
+            log(f"{len(clip_names)} clips, one job each")
+        if record is not None and clips:
+            saved = _upload_ball_prefill(client, task, project_id, record, clip_names)
+            log(f"pre-filled the ball as {saved} tracks, from the ball path")
+        elif record is not None:
             saved = _upload_prefill(client, task, project_id, record)
             log(f"pre-filled {saved} boxes from {record['candidate']['name']}")
     log(f"open it at {cfg.host}/tasks/{task.id}")
     return int(task.id)
 
 
-def export_path(dataset: Path, now: datetime | None = None) -> Path:
-    """labels/cvat-images-1.1_<UTC time>.zip: names sort by time, so the newest is last."""
+def export_path(dataset: Path, now: datetime | None = None, *, video: bool = False) -> Path:
+    """labels/cvat-images-1.1_<UTC time>.zip (ball clips: cvat-video-1.1_...): names sort by
+    time, so the newest is last."""
     stamp = (now or datetime.now(UTC)).strftime("%Y-%m-%dT%H%M%SZ")
-    return dataset / "labels" / f"cvat-images-1.1_{stamp}.zip"
+    kind = "video" if video else "images"
+    return dataset / "labels" / f"cvat-{kind}-1.1_{stamp}.zip"
 
 
 def _task(client: Any, dataset: Path, project_id: int) -> Any:
@@ -300,14 +427,17 @@ def remove_prefilled(
 def pull(
     dataset: Path,
     *,
-    project: str = "detection",
+    project: str | None = None,
     cfg: CvatConfig | None = None,
     log: Callable[[str], None] = print,
 ) -> Path:
-    """Export the labels of the dataset's task (no images) into its labels/ folder."""
+    """Export the labels of the dataset's task (no images) into its labels/ folder. Ball
+    clips are exported in the video format, with frames.json mapping frames to images."""
     from cvat_sdk.core.proxies.types import Location
 
     cfg = cfg or load_cvat_config()
+    clips = dataset_info(dataset).get("kind") == CLIPS_KIND
+    project = project or ("ball" if clips else "detection")
     if project not in cfg.projects:
         raise RuntimeError(f"unknown project {project!r}; configured: {', '.join(cfg.projects)}")
     with _client(cfg) as client:
@@ -315,8 +445,12 @@ def pull(
         task = _task(client, dataset, project_id)
         for job in task.get_jobs():
             log(f"job {job.id}: stage {job.stage}, state {job.state}")
-        out = export_path(dataset)
+        out = export_path(dataset, video=clips)
         out.parent.mkdir(parents=True, exist_ok=True)
-        task.export_dataset(EXPORT_FORMAT, out, include_images=False, location=Location.LOCAL)
+        fmt = CLIPS_EXPORT_FORMAT if clips else EXPORT_FORMAT
+        task.export_dataset(fmt, out, include_images=False, location=Location.LOCAL)
+        if clips:
+            names = [Path(f.name).name for f in task.get_frames_info()]
+            (out.parent / "frames.json").write_text(json.dumps(names, indent=0) + "\n")
     log(f"saved the labels of task {task.id} to {out}")
     return out

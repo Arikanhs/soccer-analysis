@@ -32,6 +32,8 @@ data/
   datasets/<YYYY-MM-DD>_<name>/   saha sample-frames: images/, manifest.csv, dataset.json
                               (+ prefill.json from saha detect prefill; labels/ from CVAT)
   datasets/<YYYY-MM-DD>_<name>-holdout/   --holdout: frames labeled from scratch, never trained on
+  datasets/<YYYY-MM-DD>_<name>/   saha ball sample-clips: every frame of short clips (kind ball-clips);
+                              labels/ holds the CVAT video export and frames.json
 models/<model>/<YYYY-MM-DD>_<tag>/
 ```
 

@@ -90,6 +90,27 @@ To save drawing, a batch can come with boxes already drawn by a pretrained detec
 
 **Held-out frames are never pre-filled.** A `-holdout` task starts empty: label it from scratch, by the same rules. These frames test the trained models, and boxes from one detector would tilt the test towards it. Label the held-out task before the pre-filled one if you can, so the detector's boxes don't shape how you draw.
 
+## Ball clips (M2)
+
+For the multi-frame ball model ([ADR 0007](adr/0007-detector-choice.md)): short clips of consecutive frames (3 s, 90 frames), in the CVAT project **Ball clips (M2)**. Each clip is one job. There is one label, `ball`, a point.
+
+**Put a point on the match ball in every frame where you can see it.**
+
+- **Where:** the centre of the ball. Zoom in. If it's blurred into a streak, the centre of the streak.
+- **Not visible** (behind a player, out of the picture, or you can't tell it from a shoe or a head): mark the ball **outside** from that frame (**O**); its point disappears until you place it again. Don't guess where a hidden ball is.
+- **Partly hidden**, but you can see where it is: keep the point and tick **Occluded** (**Q**).
+- **Only the match ball,** including in a keeper's hands or held for a kick-in. Not a spare ball by the boards, a warm-up ball, or any ball outside the boards.
+
+**How the point moves.** The ball is a *track*: you place it on **keyframes**, and between two keyframes CVAT moves it in a straight line. So you don't click every frame. Step through with **F** (next) and **D** (previous); where the point is off the ball, drag it onto the ball, and that frame becomes a keyframe. A ball rolling or flying straight needs keyframes only where the straight run starts and ends. Where it changes direction (a kick, a touch, a bounce off the boards), put a keyframe on that frame. To start a ball from nothing, pick `ball`, choose **Track**, set the number of points to 1, and click the ball.
+
+**Pre-filled clips.** The point starts where our ball path found the ball, and the ball is outside where the path lost it. Step through every frame and make it right:
+
+1. Point off the ball: drag it onto the ball.
+2. Ball visible but no point: switch outside off (**O**) and drag the point onto the ball. If the clip has no ball track at all, start one as above.
+3. Point where the ball isn't visible, or on the wrong thing (a shoe, a glove, a head): mark it outside.
+
+Clips of the kind `fast` (see `manifest.csv`) are where the path lost the ball in flight, so they need the most work. **Held-out clips start empty:** label the ball from scratch. Press F1 to check the shortcuts, and save often (Ctrl+S).
+
 ## Where the frames come from
 
 ```bash
@@ -99,6 +120,16 @@ uv run saha detect prefill ../data/datasets/<date>_detect-v1            # option
 uv run saha cvat push ../data/datasets/<date>_detect-v1-holdout          # empty task
 uv run saha cvat push ../data/datasets/<date>_detect-v1 --prefill        # task with the boxes
 uv run saha cvat pull ../data/datasets/<date>_detect-v1                  # when labeled: save the labels to labels/
+```
+
+Ball clips work the same way:
+
+```bash
+uv run saha ball sample-clips --name ball-trial --fast 2 --crowded 2 --open 2 --holdout 2
+uv run saha ball prefill ../data/datasets/<date>_ball-trial                 # the ball path's points
+uv run saha cvat push ../data/datasets/<date>_ball-trial-holdout             # empty: from scratch
+uv run saha cvat push ../data/datasets/<date>_ball-trial --prefill           # one job per clip
+uv run saha cvat pull ../data/datasets/<date>_ball-trial                     # when labeled
 ```
 
 `saha sample-frames` picks frames spread across matches, camera direction, lighting, blur and how crowded the view is. It never picks two frames within a few seconds of each other in the same match. It writes them to `data/datasets/<date>_<name>/`:

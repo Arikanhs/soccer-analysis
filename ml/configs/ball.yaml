@@ -1,0 +1,21 @@
+# Phase M2: the multi-frame ball model (ADR 0007). First, clips of consecutive frames for the
+# captain to label the ball on (`saha ball sample-clips`, `saha ball prefill`, then
+# `saha cvat push`); training comes once they are labeled.
+
+clips:
+  clip_s: 3.0 # each clip is this long (90 frames at 30 fps), and is one CVAT job
+  # Clips never come closer than this to each other, or to frames already in a dataset (so a
+  # held-out clip has no near-copy among the detector's training frames).
+  min_gap_s: 6.0
+  seed: 11
+  # "fast": the ball path lost the ball for between these many seconds...
+  fast_gap_s: [0.5, 2.0]
+  # ... and found it again at least this far away (pixels of the 1080p video): most likely a
+  # long ball or a shot, which the detector lost in flight.
+  fast_jump_px: 400
+  # "crowded": the ball seen with at least this many people's feet within crowded_px of it.
+  crowded_people: 3
+  crowded_px: 200
+  # "open" clips are centred anywhere in good footage, one candidate every this many seconds.
+  open_every_s: 1.0
+  jpeg_quality: 95 # frames are saved as JPEG at this quality, like sample-frames

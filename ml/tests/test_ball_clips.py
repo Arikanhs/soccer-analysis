@@ -1,0 +1,185 @@
+"""Ball clips: picking the moments and the clips, the held-out split, the pre-filled CVAT
+tracks, reading the labels back, and a whole sample-and-prefill run on a synthetic match."""
+
+from __future__ import annotations
+
+import csv
+import json
+from pathlib import Path
+
+import numpy as np
+import pyarrow as pa
+import pyarrow.parquet as pq
+import pytest
+
+from saha_ml.ball import clips
+from saha_ml.ball.clips import Clip, crowded_moments, fast_moments, pick_clips, split_holdout
+from saha_ml.ball.labels import parse_video_xml
+from saha_ml.ingest.pipeline import ingest
+from saha_ml.labeling.cvat import ball_tracks
+
+from .test_ingest import data_root, fake_downloader, make_clip, needs_ffmpeg  # noqa: F401
+
+CFG = clips.load_ball_config().clips  # 3 s clips, fast gaps 0.5-2 s and 400 px, 3 feet in 200 px
+
+
+def test_fast_moments_are_long_jumps_across_a_gap() -> None:
+    known = [(0, 100, 100), (30, 700, 100), (40, 720, 100), (70, 760, 100), (71, 100, 100)]
+    # 0->30: 29 frames lost, 600 px: fast. 40->70: lost long enough but only 40 px. 70->71: no gap.
+    assert fast_moments(known, 30.0, CFG) == [15]
+
+
+def test_crowded_moments_need_enough_feet_near_the_ball() -> None:
+    feet = {
+        1: np.array([[100, 100], [150, 120], [90, 260], [900, 100]], dtype=float),
+        2: np.array([[100, 100], [150, 120], [900, 100]], dtype=float),
+    }
+    assert crowded_moments([(1, 100, 110), (2, 100, 110), (3, 0, 0)], feet, CFG) == [1]
+
+
+def _pick(counts: dict[str, int], taken: dict[str, list[float]] | None = None) -> list[Clip]:
+    found = {
+        "a": {"fast": [300, 310, 900], "crowded": [1500], "open": list(range(0, 3000, 30))},
+        "b": {"fast": [600], "crowded": [], "open": list(range(0, 3000, 30))},
+    }
+    return pick_clips(
+        found,
+        counts,
+        fps={"a": 30.0, "b": 30.0},
+        good={"a": [(0, 3000)], "b": [(0, 2000)]},
+        taken=taken or {},
+        cfg=CFG,
+    )
+
+
+def test_clips_are_apart_inside_good_footage_and_from_every_match() -> None:
+    picked = _pick({"fast": 3, "open": 4})
+    assert [c.kind for c in picked].count("fast") == 3
+    assert {c.match_id for c in picked if c.kind == "fast"} == {"a", "b"}
+    assert {c.match_id for c in picked if c.kind == "open"} == {"a", "b"}
+    for c in picked:
+        assert c.end - c.start == 90
+        assert c.start >= 0 and c.end <= (3000 if c.match_id == "a" else 2000)
+    for i, c in enumerate(picked):
+        for d in picked[i + 1 :]:
+            if c.match_id == d.match_id:
+                assert c.start - d.end >= 180 or d.start - c.end >= 180  # 6 s apart
+    with pytest.raises(RuntimeError, match="only 1 crowded"):
+        _pick({"crowded": 2})
+
+
+def test_clips_keep_away_from_frames_already_in_a_dataset() -> None:
+    picked = _pick(
+        {"fast": 2}, taken={"a": [10.0], "b": [40.0]}
+    )  # a: 300/310 are at 10 s, too near
+    assert sorted((c.match_id, c.start) for c in picked) == [("a", 855), ("b", 555)]
+
+
+def test_holdout_takes_the_kinds_in_turn() -> None:
+    cs = [
+        Clip("a", i * 1000, i * 1000 + 90, k)
+        for i, k in enumerate(["fast", "fast", "crowded", "open", "open"])
+    ]
+    kept, held = split_holdout(cs, 3, seed=1)
+    assert sorted(c.kind for c in held) == ["crowded", "fast", "open"] and len(kept) == 2
+
+
+def test_prefilled_ball_tracks_follow_the_path_and_stop_at_the_clip() -> None:
+    names = [f"m_f{i:06d}.jpg" for i in range(8)]
+    states = ["filled", "seen", "filled", "seen", "none", "none", "seen", "filled"]
+    record = {
+        "images": {
+            n: ({"state": s, "x": 10.0 * i, "y": 5.0} if s != "none" else {"state": s})
+            for i, (n, s) in enumerate(zip(names, states, strict=True))
+        }
+    }
+    frames = {n: i for i, n in enumerate([*names, "next_f000000.jpg"])}
+    (track,) = ball_tracks(record, frames, [names], label_id=7)
+    got = [(s["frame"], s["outside"], s["points"][0]) for s in track["shapes"]]
+    # first frame (filled, at the edge) and seen frames are keyframes; gaps start `outside`;
+    # the last frame is a keyframe too, and the track is closed on the next clip's first frame
+    assert got == [
+        (0, False, 0.0),
+        (1, False, 10.0),
+        (3, False, 30.0),
+        (4, True, 30.0),
+        (6, False, 60.0),
+        (7, False, 70.0),
+        (8, True, 70.0),
+    ]
+    assert track["frame"] == 0 and track["label_id"] == 7
+
+
+def test_ball_labels_are_read_from_the_video_export() -> None:
+    xml = b"""<annotations><version>1.1</version>
+      <track id="0" label="ball" source="manual">
+        <points frame="0" keyframe="1" outside="0" occluded="0" points="10.0,20.0" z_order="0"/>
+        <points frame="1" keyframe="0" outside="0" occluded="1" points="12.5,21.0" z_order="0"/>
+        <points frame="2" keyframe="1" outside="1" occluded="0" points="12.5,21.0" z_order="0"/>
+      </track></annotations>"""
+    got = parse_video_xml(xml, ["a.jpg", "b.jpg", "c.jpg"])
+    assert got["a.jpg"][0].x == 10.0 and got["a.jpg"][0].keyframe
+    assert got["b.jpg"][0].occluded and not got["b.jpg"][0].keyframe
+    assert got["c.jpg"] == []
+
+
+def _fake_tracked(match: str, n_frames: int) -> None:
+    from saha_ml.quality.run import match_dir
+
+    folder = match_dir(match)
+    (folder / "track").mkdir(parents=True)
+    pq.write_table(
+        pa.Table.from_pylist(
+            [{"t_start": 0.0, "t_end": n_frames / 30, "status": "good", "confidence": 1.0}]
+        ),
+        folder / "quality.parquet",
+    )
+    rows = [
+        {
+            "frame": f,
+            "img_x": None if 40 <= f < 70 else (50.0 if f < 40 else 250.0) + f,
+            "img_y": 90.0,
+            "conf": None if 40 <= f < 70 else 0.9,
+            "interpolated": False,
+            "in_gap": 40 <= f < 70,
+        }
+        for f in range(n_frames)
+    ]
+    pq.write_table(pa.Table.from_pylist(rows), folder / "track" / "ball.parquet")
+    pq.write_table(
+        pa.table({"frame": [0], "x1": [0.0], "x2": [10.0], "y2": [50.0]}),
+        folder / "track" / "tracks.parquet",
+    )
+    (folder / "track" / "track.json").write_text(
+        json.dumps({"settings": {"ball": {}}, "created_at": "x", "git_commit": "y"})
+    )
+
+
+@needs_ffmpeg
+def test_sample_and_prefill_clips(tmp_path: Path, data_root: Path) -> None:  # noqa: F811
+    downloader, _ = fake_downloader(make_clip(tmp_path / "clip.mp4", seconds=12))
+    ingest("https://youtu.be/yTW5cxUMdMc", "m-one", downloader=downloader, log=lambda _: None)
+    _fake_tracked("m-one", 360)
+    cfg = CFG.model_copy(update={"clip_s": 1.0, "min_gap_s": 1.0, "fast_jump_px": 100})
+
+    out = clips.sample_clips(
+        "ball-test", {"fast": 1, "open": 2}, holdout=1, config=cfg, log=lambda _: None
+    )
+    info = json.loads((out / "dataset.json").read_text())
+    held = out.with_name(out.name + "-holdout")
+    held_info = json.loads((held / "dataset.json").read_text())
+    assert info["kind"] == "ball-clips" and info["clip_frames"] == 30
+    assert len(info["clips"]) + len(held_info["clips"]) == 3
+    assert held_info["holdout_of"] == out.name
+    assert held_info["clips"][0]["kind"] == "fast"  # the kinds take turns, fast first
+    with (out / "manifest.csv").open() as f:
+        rows = list(csv.DictReader(f))
+    assert len(rows) == 60 == len(list((out / "images").iterdir()))
+    assert {r["kind"] for r in rows} == {"open"}
+
+    record = json.loads(clips.prefill(out, log=lambda _: None).read_text())
+    assert set(record["images"]) == {Path(r["image"]).name for r in rows}
+    with pytest.raises(RuntimeError, match="from scratch"):
+        clips.prefill(held, log=lambda _: None)
+    with pytest.raises(RuntimeError, match="already exists"):
+        clips.sample_clips("ball-test", {"open": 1}, config=cfg, log=lambda _: None)

@@ -30,6 +30,8 @@ app.add_typer(render_app, name="render")
 app.add_typer(cvat_app, name="cvat")
 detect_app = typer.Typer(no_args_is_help=True, help="Detection (Phase M2).")
 app.add_typer(detect_app, name="detect")
+ball_app = typer.Typer(no_args_is_help=True, help="The multi-frame ball model (Phase M2).")
+app.add_typer(ball_app, name="ball")
 
 CheckOption = Annotated[
     bool, typer.Option("--check", help="Only report stale files (exit 1); write nothing.")
@@ -156,6 +158,7 @@ def config_check() -> None:
                     f"{config.periods} x {config.period_length_min:g} min "
                     f"(rates per {config.rate_basis_min:g} min); unknown: {', '.join(unknown) or 'none'}"
                 )
+    from saha_ml.ball.clips import BallConfig
     from saha_ml.detect.bakeoff import DetectConfig
     from saha_ml.ingest.sampler import GoldenConfig, SamplerConfig
     from saha_ml.ingest.settings import IngestConfig
@@ -171,6 +174,7 @@ def config_check() -> None:
         ("golden", GoldenConfig),
         ("detect", DetectConfig),
         ("track", TrackConfig),
+        ("ball", BallConfig),
     ):
         path = config_dir() / f"{name}.yaml"
         try:
@@ -273,14 +277,21 @@ def cvat_setup() -> None:
 def cvat_push(
     dataset: Annotated[Path, typer.Argument(help="Dataset folder from `saha sample-frames`")],
     project: Annotated[
-        str, typer.Option("--project", help="Project key in cvat.yaml")
-    ] = "detection",
+        str | None,
+        typer.Option(
+            "--project",
+            help="Project key in cvat.yaml (default: ball for ball clips, else detection)",
+        ),
+    ] = None,
     prefill: Annotated[
         bool,
-        typer.Option("--prefill", help="Also upload the boxes from `saha detect prefill`"),
+        typer.Option(
+            "--prefill",
+            help="Also upload prefill.json (`saha detect prefill` or `saha ball prefill`)",
+        ),
     ] = False,
 ) -> None:
-    """Upload a dataset's frames to CVAT as one labeling task."""
+    """Upload a dataset's frames to CVAT as one labeling task (ball clips: one job per clip)."""
     from saha_ml.labeling.cvat import push
 
     try:
@@ -294,10 +305,15 @@ def cvat_push(
 def cvat_pull(
     dataset: Annotated[Path, typer.Argument(help="Dataset folder pushed with `saha cvat push`")],
     project: Annotated[
-        str, typer.Option("--project", help="Project key in cvat.yaml")
-    ] = "detection",
+        str | None,
+        typer.Option(
+            "--project",
+            help="Project key in cvat.yaml (default: ball for ball clips, else detection)",
+        ),
+    ] = None,
 ) -> None:
-    """Save a task's labels (CVAT for images 1.1, no images) into the dataset's labels/."""
+    """Save a task's labels (no images) into the dataset's labels/: CVAT for images 1.1, or for
+    ball clips CVAT for video 1.1 with frames.json."""
     from saha_ml.labeling.cvat import pull
 
     try:
@@ -492,5 +508,63 @@ def detect_prefill(
     try:
         prefill(dataset, allow_golden=allow_golden, log=typer.echo)
     except RuntimeError as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
+@ball_app.command("sample-clips")
+def ball_sample_clips(
+    name: Annotated[str, typer.Option("--name", help="Dataset name, e.g. ball-trial")],
+    fast: Annotated[
+        int, typer.Option("--fast", help="Clips where the ball was lost in flight")
+    ] = 0,
+    crowded: Annotated[
+        int, typer.Option("--crowded", help="Clips with the ball among players' feet")
+    ] = 0,
+    open_: Annotated[int, typer.Option("--open", help="Clips of ordinary play")] = 0,
+    holdout: Annotated[
+        int,
+        typer.Option(
+            "--holdout",
+            help="Of those, set this many aside into <name>-holdout: labeled from scratch, "
+            "never trained on",
+        ),
+    ] = 0,
+    match: Annotated[
+        list[str] | None,
+        typer.Option("--match", help="Only these matches (default: every tracked match)"),
+    ] = None,
+    purpose: Annotated[str, typer.Option("--purpose", help="What the clips are for")] = "",
+) -> None:
+    """Pick short clips of consecutive frames to label the ball on (configs/ball.yaml); saves
+    every frame to data/datasets/<date>_<name>/."""
+    from saha_ml.ball.clips import sample_clips
+    from saha_ml.ingest.pipeline import IngestError
+
+    try:
+        sample_clips(
+            name,
+            {"fast": fast, "crowded": crowded, "open": open_},
+            holdout=holdout,
+            matches=match,
+            purpose=purpose,
+            log=typer.echo,
+        )
+    except (IngestError, RuntimeError, ValueError, FileNotFoundError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
+@ball_app.command("prefill")
+def ball_prefill(
+    dataset: Annotated[Path, typer.Argument(help="Dataset folder from `saha ball sample-clips`")],
+) -> None:
+    """Pre-fill the ball on every frame of the clips from the ball path, for the captain to
+    correct in CVAT (`saha cvat push <dataset> --prefill`). Held-out clips are refused."""
+    from saha_ml.ball.clips import prefill
+
+    try:
+        prefill(dataset, log=typer.echo)
+    except (RuntimeError, ValueError, FileNotFoundError) as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from exc
