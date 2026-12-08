@@ -32,6 +32,7 @@ The facts the build relies on: the brief's Section 3 answers, plus what has been
 | Golden match | `2026-10-21`: never used for training or tuning (`ml/configs/golden.yaml`, `docs/evaluation.md`) | Captain, 2026-12-03 |
 | Labeling speed | Round-1 boxes, trial of 24 frames: 215 boxes (about 9 a frame), 25 minutes of active time. The first frame took 8.5 minutes (learning the tool); after it, a median of 40 s a frame (mean 50 s) | CVAT event log, 2026-12-03 |
 | Ball clip labeling speed | Trial of 8 three-second clips (90 frames each), active time per clip. From scratch: 14.9 minutes for the first (learning the tool), 5.9 for the second. Pre-filled from the ball path: 1.3 to 5.6 minutes, 20.8 minutes for all 6 (mean 3.5) | CVAT event log, 2026-12-08 |
+| Ball model training speed | WASB's network at 512 px, from the authors' soccer weights, on the Mac's GPU (MPS): 2.2 and 3.7 minutes an epoch for 440 three-frame windows (5 trial clips), checking 1 clip each epoch. The main batch has about 8 times as many windows, so a 30-epoch run would take very roughly 9–14 hours here (an estimate, not measured): it goes to Colab | `saha ball train wasb-512 --epochs 2 --device mps`, 2026-12-08 |
 | UI languages | English (default) and Turkish, under `/tr`. This changes the brief, which had Turkish as the default | Captain, 2026-12-03 |
 | Team name | Given by the captain. Kept out of the public repo: the site reads it from `TEAM_NAME` in `.env` (ADR 0006). The fixtures say "Demo FC" | Captain, 2026-12-03 |
 

@@ -583,13 +583,25 @@ def ball_train(
     device: Annotated[
         str | None, typer.Option("--device", help="cuda, mps or cpu (default: the config's)")
     ] = None,
+    dataset: Annotated[
+        list[str] | None,
+        typer.Option("--dataset", help="Train on this dataset instead of the config's; repeatable"),
+    ] = None,
 ) -> None:
     """Train the multi-frame ball model on the labeled clips in configs/ball.yaml (`train`);
     the weights go to models/<run>/<date>_<tag>/. Runs in Colab (train_ball.ipynb)."""
     from saha_ml.ball.train import train
 
     try:
-        train(run, tag=tag, epochs=epochs, limit=limit, device=device, log=typer.echo)
+        train(
+            run,
+            tag=tag,
+            epochs=epochs,
+            limit=limit,
+            device=device,
+            datasets=dataset,
+            log=typer.echo,
+        )
     except (RuntimeError, ValueError, FileNotFoundError) as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from exc

@@ -321,10 +321,12 @@ def train(
     epochs: int | None = None,
     limit: int | None = None,
     device: str | None = None,
+    datasets: Sequence[str] | None = None,
     log: Callable[[str], None] = print,
 ) -> Path:
     """Train one configured run. `epochs` and `limit` (clips) override the config for quick
-    checks and are recorded in train.json; `device` overrides `train.device`."""
+    checks and are recorded in train.json; `device` overrides `train.device`, and `datasets`
+    `train.datasets` (to compare with less data, say; train.json lists the ones used)."""
     import torch
     from torch.utils.data import DataLoader
 
@@ -344,7 +346,7 @@ def train(
 
     clips: list[LabeledClip] = []
     sources = {}
-    for name in tc.datasets:
+    for name in datasets or tc.datasets:
         dataset = data_dir() / "datasets" / name
         check_trainable(dataset)
         clips += load_labeled_clips(dataset, forbidden_matches=golden_matches())
