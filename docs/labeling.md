@@ -97,7 +97,7 @@ For the multi-frame ball model ([ADR 0007](adr/0007-detector-choice.md)): short 
 **Put a point on the match ball in every frame where you can see it.**
 
 - **Where:** the centre of the ball. Zoom in. If it's blurred into a streak, the centre of the streak.
-- **Not visible** (behind a player, out of the picture, or you can't tell it from a shoe or a head): mark the ball **outside** from that frame (**O**); its point disappears until you place it again. Don't guess where a hidden ball is.
+- **Not visible** (behind a player, out of the picture, or you can't tell it from a shoe or a head): mark the ball **outside** from that frame (**O**); its point disappears until you place it again. Don't place a hidden ball, even when it's obvious where it is: the model learns from what's in the picture, and the ball path fills short gaps between sightings.
 - **Partly hidden**, but you can see where it is: keep the point and tick **Occluded** (**Q**).
 - **Only the match ball,** including in a keeper's hands or held for a kick-in. Not a spare ball by the boards, a warm-up ball, or any ball outside the boards.
 

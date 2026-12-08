@@ -24,13 +24,14 @@ The facts the build relies on: the brief's Section 3 answers, plus what has been
 | Pitches | Same building, two pitches, and we play on both. `2026-12-02` and `2026-11-26` are on the one with the flags (flags, blue-trimmed boards). `2026-11-11` is on the other (red-trimmed boards, no flags), and at halftime (about 25 minutes in) the phone was taken off the mount and put back. `2026-10-21` is on the other one too. M3 needs a pitch config for each | Footage; captain, 2026-12-03 |
 | Second camera, GPS | None. Distance comes from the ball-following camera only | Brief §3 |
 | Compute | MacBook Pro (Apple Silicon) for development; Google Colab subscription for GPU work | Brief §3 |
-| Detection speed | The fine-tuned RF-DETR Large at 1280 px on every frame: 203–208 ms a frame on the Mac's GPU (MPS), so the 45½-minute `2026-12-02` took 4.4 hours; 272–275 ms a frame in a 2-minute Colab test (GPU model not recorded). Tracking then takes minutes, the full review video 6 minutes | `saha run-match`, `saha render tracks`, 2026-12-06 |
+| Detection speed | The fine-tuned RF-DETR Large at 1280 px on every frame: 203–208 ms a frame on the Mac's GPU (MPS), so the 45½-minute `2026-12-02` took 4.4 hours; 272–275 ms a frame in a 2-minute Colab test (GPU model not recorded). Tracking then takes minutes, the full review video 6 minutes. `2026-11-11` (51 minutes): 213–217 ms a frame, 5.3 hours with tracking, and 7.5 minutes for the video | `saha run-match`, `saha render tracks`, 2026-12-06 and 2026-12-07 |
 | Website | Shows stats only and embeds YouTube for moments. Hosts no video | Brief §3 |
 | Commercial use | Not yet, so Ultralytics (AGPL-3.0) is acceptable for now (ADR 0002) | Brief §3 |
 | Repository | Public on GitHub, no license yet (all rights reserved) | Captain, 2026-12-03 |
 | Labeling tool | CVAT, self-hosted on the Mac (ADR 0005) | Captain, 2026-12-03 |
 | Golden match | `2026-10-21`: never used for training or tuning (`ml/configs/golden.yaml`, `docs/evaluation.md`) | Captain, 2026-12-03 |
 | Labeling speed | Round-1 boxes, trial of 24 frames: 215 boxes (about 9 a frame), 25 minutes of active time. The first frame took 8.5 minutes (learning the tool); after it, a median of 40 s a frame (mean 50 s) | CVAT event log, 2026-12-03 |
+| Ball clip labeling speed | Trial of 8 three-second clips (90 frames each), active time per clip. From scratch: 14.9 minutes for the first (learning the tool), 5.9 for the second. Pre-filled from the ball path: 1.3 to 5.6 minutes, 20.8 minutes for all 6 (mean 3.5) | CVAT event log, 2026-12-08 |
 | UI languages | English (default) and Turkish, under `/tr`. This changes the brief, which had Turkish as the default | Captain, 2026-12-03 |
 | Team name | Given by the captain. Kept out of the public repo: the site reads it from `TEAM_NAME` in `.env` (ADR 0006). The fixtures say "Demo FC" | Captain, 2026-12-03 |
 
