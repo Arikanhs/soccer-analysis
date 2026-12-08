@@ -25,7 +25,7 @@ clips:
 # clips. Targets, loss (weighted BCE) and the starting learning rate follow WASB's own setup.
 train:
   # Labeled ball-clips datasets to learn from. Held-out and golden ones are refused.
-  datasets: [2026-12-07_ball-trial]
+  datasets: [2026-12-07_ball-trial, 2026-12-08_ball-v1]
   # Whole clips per match set aside to watch training and keep the best epoch (not the test,
   # which is the held-out clips).
   val_share: 0.15
@@ -53,4 +53,4 @@ train:
 # `saha ball eval`: the held-out clips (labeled from scratch, never trained on) that the ball
 # path, the detector's ball and trained ball models are scored on.
 eval:
-  datasets: [2026-12-07_ball-trial-holdout]
+  datasets: [2026-12-07_ball-trial-holdout, 2026-12-08_ball-v1-holdout]
