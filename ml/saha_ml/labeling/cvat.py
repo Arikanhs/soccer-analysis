@@ -313,15 +313,16 @@ def push(
     prefill_path = dataset / PREFILL_FILE
     if prefill:
         if not prefill_path.exists():
-            raise RuntimeError(f"no {PREFILL_FILE}: run `saha detect prefill {dataset}` first")
+            command = "saha ball prefill" if clips else "saha detect prefill"
+            raise RuntimeError(f"no {PREFILL_FILE}: run `{command} {dataset}` first")
         record = json.loads(prefill_path.read_text(encoding="utf-8"))
         if set(record["images"]) != {p.name for p in images}:
             raise RuntimeError(f"{PREFILL_FILE} doesn't cover exactly the dataset's images")
+    elif prefill_path.exists():
+        log(f"note: {dataset.name} has a {PREFILL_FILE}; pass --prefill to upload it")
     clip_names = clip_images(dataset) if clips else []
     if clips and any(len(c) != info["clip_frames"] for c in clip_names):
         raise RuntimeError("every clip must have clip_frames images (one CVAT job each)")
-    elif prefill_path.exists():
-        log(f"note: {dataset.name} has a {PREFILL_FILE}; pass --prefill to upload its boxes")
     with _client(cfg) as client:
         project_id = ensure_project(client, cfg.projects[project], log)
         name = dataset.name
