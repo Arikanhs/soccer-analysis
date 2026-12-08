@@ -158,7 +158,7 @@ def config_check() -> None:
                     f"{config.periods} x {config.period_length_min:g} min "
                     f"(rates per {config.rate_basis_min:g} min); unknown: {', '.join(unknown) or 'none'}"
                 )
-    from saha_ml.ball.clips import BallConfig
+    from saha_ml.ball.config import BallConfig
     from saha_ml.detect.bakeoff import DetectConfig
     from saha_ml.ingest.sampler import GoldenConfig, SamplerConfig
     from saha_ml.ingest.settings import IngestConfig
@@ -565,6 +565,52 @@ def ball_prefill(
 
     try:
         prefill(dataset, log=typer.echo)
+    except (RuntimeError, ValueError, FileNotFoundError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
+@ball_app.command("train")
+def ball_train(
+    run: Annotated[str, typer.Argument(help="A run in configs/ball.yaml (train.runs)")],
+    tag: Annotated[str, typer.Option("--tag", help="Version tag for the output folder")] = "v1",
+    epochs: Annotated[
+        int | None, typer.Option("--epochs", help="Override the epochs (quick checks)")
+    ] = None,
+    limit: Annotated[
+        int | None, typer.Option("--limit", help="Use only this many clips (quick checks)")
+    ] = None,
+    device: Annotated[
+        str | None, typer.Option("--device", help="cuda, mps or cpu (default: the config's)")
+    ] = None,
+) -> None:
+    """Train the multi-frame ball model on the labeled clips in configs/ball.yaml (`train`);
+    the weights go to models/<run>/<date>_<tag>/. Runs in Colab (train_ball.ipynb)."""
+    from saha_ml.ball.train import train
+
+    try:
+        train(run, tag=tag, epochs=epochs, limit=limit, device=device, log=typer.echo)
+    except (RuntimeError, ValueError, FileNotFoundError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
+@ball_app.command("eval")
+def ball_eval(
+    model: Annotated[
+        list[str] | None,
+        typer.Option("--model", help="A trained ball model: <run> or <run>/<folder>; repeatable"),
+    ] = None,
+    device: Annotated[
+        str | None, typer.Option("--device", help="cuda, mps or cpu (default: the config's)")
+    ] = None,
+) -> None:
+    """Score the ball path, the detector's ball and trained ball models on the held-out clips
+    (`eval.datasets` in configs/ball.yaml); report in data/reports/ball/."""
+    from saha_ml.ball.evaluate import evaluate
+
+    try:
+        evaluate(model or [], device=device, log=typer.echo)
     except (RuntimeError, ValueError, FileNotFoundError) as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from exc

@@ -25,6 +25,7 @@ from saha_ml.paths import repo_root
 
 MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)  # ImageNet, as in WASB's transforms
 STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
+FRAMES_IN = 3  # frames read at once, and heatmaps out
 DRAW_SIZE_PX = 14.0  # WASB gives a point; this box size is only for drawing and NMS
 
 
@@ -104,31 +105,62 @@ def heatmap_peaks(heatmap: np.ndarray, threshold: float) -> list[tuple[float, fl
     return peaks
 
 
+def build_network(cfg: WASBConfig, weights: Path | None) -> Any:
+    """WASB's HRNet: 3 frames in (9 channels), a heatmap logit per frame out, as {0: tensor}.
+    `weights`: a checkpoint with `model_state_dict` (the authors' or one of ours); None gives
+    a freshly initialized network."""
+    import torch
+    import yaml
+
+    repo = _abs(cfg.repo)
+    spec = importlib.util.spec_from_file_location("wasb_hrnet", repo / "src/models/hrnet.py")
+    if spec is None or spec.loader is None:
+        raise ImportError(f"WASB code not found in {repo}: run fetch_wasb first")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    model_cfg: dict[str, Any] = yaml.safe_load((repo / "src/configs/model/wasb.yaml").read_text())
+    if model_cfg["frames_in"] != FRAMES_IN or model_cfg["frames_out"] != FRAMES_IN:
+        raise ValueError("expected a 3-frames-in, 3-heatmaps-out WASB model")
+    model = module.HRNet(_attrdict(model_cfg))
+    if weights is not None:
+        # weights_only: refuse anything but tensors and plain containers (no pickled code).
+        checkpoint = torch.load(_abs(weights), map_location="cpu", weights_only=True)
+        state = {k.removeprefix("module."): v for k, v in checkpoint["model_state_dict"].items()}
+        model.load_state_dict(state)
+    return model
+
+
+def input_size(width: int, frame_wh: tuple[int, int]) -> tuple[int, int]:
+    """(width, height) the frames are shrunk to: `width`, keeping the frame's shape."""
+    w, h = frame_wh
+    in_h = round(width * h / w)
+    if in_h % 8 or width % 8:
+        raise ValueError(f"input {width}x{in_h}: both sides must be multiples of 8")
+    return width, in_h
+
+
+def to_planes(frame_rgb: np.ndarray) -> np.ndarray:
+    """One RGB frame (uint8, already at the input size) as WASB's normalized (3, H, W)."""
+    return ((frame_rgb.astype(np.float32) / 255 - MEAN) / STD).transpose(2, 0, 1)
+
+
 class WASBBallDetector:
     """Ball detections for each frame of a clip of three consecutive frames."""
 
-    frames_in = 3
+    frames_in = FRAMES_IN
 
-    def __init__(self, cfg: WASBConfig, input_width: int, device: str, min_score: float):
+    def __init__(
+        self,
+        cfg: WASBConfig,
+        input_width: int,
+        device: str,
+        min_score: float,
+        weights: Path | None = None,
+    ):
+        """`weights`: one of our trained checkpoints; the authors' soccer weights if None."""
         import torch
-        import yaml
 
-        repo = _abs(cfg.repo)
-        spec = importlib.util.spec_from_file_location("wasb_hrnet", repo / "src/models/hrnet.py")
-        if spec is None or spec.loader is None:
-            raise ImportError(f"WASB code not found in {repo}: run fetch_wasb first")
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        model_cfg: dict[str, Any] = yaml.safe_load(
-            (repo / "src/configs/model/wasb.yaml").read_text()
-        )
-        if model_cfg["frames_in"] != self.frames_in or model_cfg["frames_out"] != self.frames_in:
-            raise ValueError("expected a 3-frames-in, 3-heatmaps-out WASB model")
-        model = module.HRNet(_attrdict(model_cfg))
-        # weights_only: refuse anything but tensors and plain containers (no pickled code).
-        checkpoint = torch.load(_abs(cfg.weights), map_location="cpu", weights_only=True)
-        state = {k.removeprefix("module."): v for k, v in checkpoint["model_state_dict"].items()}
-        model.load_state_dict(state)
+        model = build_network(cfg, weights if weights is not None else cfg.weights)
         self._model = model.eval().to(device)
         self._torch = torch
         self._device = device
@@ -140,16 +172,16 @@ class WASBBallDetector:
         if len(frames_bgr) != self.frames_in:
             raise ValueError(f"WASB needs {self.frames_in} frames, got {len(frames_bgr)}")
         h, w = frames_bgr[0].shape[:2]
-        in_w = self._input_width
-        in_h = round(in_w * h / w)
-        if in_h % 8 or in_w % 8:
-            raise ValueError(f"input {in_w}x{in_h}: both sides must be multiples of 8")
-        planes = []
-        for frame in frames_bgr:
-            rgb = cv2.cvtColor(
-                cv2.resize(frame, (in_w, in_h), interpolation=cv2.INTER_LINEAR), cv2.COLOR_BGR2RGB
+        in_w, in_h = input_size(self._input_width, (w, h))
+        planes = [
+            to_planes(
+                cv2.cvtColor(
+                    cv2.resize(frame, (in_w, in_h), interpolation=cv2.INTER_LINEAR),
+                    cv2.COLOR_BGR2RGB,
+                )
             )
-            planes.append(((rgb.astype(np.float32) / 255 - MEAN) / STD).transpose(2, 0, 1))
+            for frame in frames_bgr
+        ]
         x = torch.from_numpy(np.concatenate(planes)[None]).to(self._device)
         with torch.no_grad():
             heatmaps = self._model(x)[0].sigmoid()[0].cpu().numpy()  # (3, in_h, in_w)

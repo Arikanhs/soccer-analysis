@@ -35,9 +35,8 @@ from typing import Any
 import cv2
 import numpy as np
 import pyarrow.parquet as pq
-from pydantic import Field
 
-from saha_ml.config import ConfigModel, load_config
+from saha_ml.ball.config import ClipsConfig, load_ball_config
 from saha_ml.ingest.pipeline import load_ingested, video_dir
 from saha_ml.ingest.sampler import frames_in_datasets, golden_matches, read_frame
 from saha_ml.labeling.cvat import PREFILL_FILE
@@ -47,26 +46,6 @@ from saha_ml.track.tracking import track_dir
 
 KINDS = ("fast", "crowded", "open")
 DATASET_KIND = "ball-clips"
-
-
-class ClipsConfig(ConfigModel):
-    clip_s: float = Field(gt=0)
-    min_gap_s: float = Field(ge=0)
-    seed: int
-    fast_gap_s: tuple[float, float]
-    fast_jump_px: float = Field(gt=0)
-    crowded_people: int = Field(ge=1)
-    crowded_px: float = Field(gt=0)
-    open_every_s: float = Field(gt=0)
-    jpeg_quality: int = Field(ge=50, le=100)
-
-
-class BallConfig(ConfigModel):
-    clips: ClipsConfig
-
-
-def load_ball_config() -> BallConfig:
-    return load_config("ball", BallConfig)
 
 
 @dataclass(frozen=True)

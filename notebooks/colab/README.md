@@ -14,5 +14,6 @@ Notebooks:
 
 - `run_saha.ipynb`: the template.
 - `train_detector.ipynb`: fine-tunes a detector (`saha detect train`, ADR 0007 round 2), with a timing run first.
+- `train_ball.ipynb`: trains the multi-frame ball model (`saha ball train`, ADR 0007) on the ball clips, copied from Drive to the Colab disk first, with a timing run first.
 
 Clear outputs before committing, because they can contain video frames. Keep secrets in Colab's Secrets panel.

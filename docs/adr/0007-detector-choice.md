@@ -151,7 +151,7 @@ The pre- and post-processing follow the authors' code: resize to 512 × 288, RGB
 
 1. **Fine-tune the single-frame detector** (round 2) on the M2 batch. People need it anyway, and it gives a strong ball baseline.
 2. **Pre-fill the ball** on short clips of consecutive frames with that detector. The captain corrects the positions; a ball is one point per frame, faster than boxes.
-3. **Train a multi-frame ball model on those clips.** We'd use WASB's network: its repository ships no training code, so we write the training loop, with TOTNet's MIT-licensed trainer as a reference. Then compare it with the fine-tuned detector's ball on held-out frames.
+3. **Train a multi-frame ball model on those clips.** We'd use WASB's network. Its repository has a trainer, but it is tied to its own datasets and to NVIDIA GPUs, so we write a small training loop that follows its setup (targets, loss, learning rate; `saha ball train`, 2026-12-08), with TOTNet's MIT-licensed trainer as a reference. Then compare it with the fine-tuned detector's ball on held-out frames.
 
 The ball used downstream comes from whichever of the two scores better. The trackers and the event engine use the ball and people outputs together, as described in the brief, M2 step 3 and §7.
 

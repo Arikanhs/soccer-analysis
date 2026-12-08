@@ -34,7 +34,9 @@ data/
   datasets/<YYYY-MM-DD>_<name>-holdout/   --holdout: frames labeled from scratch, never trained on
   datasets/<YYYY-MM-DD>_<name>/   saha ball sample-clips: every frame of short clips (kind ball-clips);
                               labels/ holds the CVAT video export and frames.json
-models/<model>/<YYYY-MM-DD>_<tag>/
+  reports/detect/             saha detect bakeoff
+  reports/ball/eval_<time>.json   saha ball eval: ball finders scored on the held-out clips
+models/<model>/<YYYY-MM-DD>_<tag>/   saha detect train, saha ball train: weights and train.json
 ```
 
 A match takes about 1.1–1.4 GB under `videos/` (from the three matches ingested so far), plus about 0.2 GB for its review video.

@@ -19,3 +19,38 @@ clips:
   # "open" clips are centred anywhere in good footage, one candidate every this many seconds.
   open_every_s: 1.0
   jpeg_quality: 95 # frames are saved as JPEG at this quality, like sample-frames
+
+# `saha ball train <run>`: the multi-frame ball model (ADR 0007). WASB's network reads three
+# consecutive frames and outputs a heatmap of the ball for each; we train it on the labeled
+# clips. Targets, loss (weighted BCE) and the starting learning rate follow WASB's own setup.
+train:
+  # Labeled ball-clips datasets to learn from. Held-out and golden ones are refused.
+  datasets: [2026-12-07_ball-trial]
+  # Whole clips per match set aside to watch training and keep the best epoch (not the test,
+  # which is the held-out clips).
+  val_share: 0.15
+  seed: 7
+  device: auto
+  workers: 4 # processes reading frames
+  # The target is a disc of this radius (pixels at the input size) at the ball, in each frame
+  # where it is visible; empty where it isn't (WASB's "binary_fixed_size", r = 2.5).
+  target_radius: 2.5
+  # Share of training crops placed so that the ball is in them (when the 3 frames have one);
+  # the rest are anywhere, so the model also learns from frames without the ball.
+  ball_crop_share: 0.7
+  max_zoom: 0.125 # crops are zoomed in by up to this much (WASB's max_rescale)
+  hflip: 0.5 # chance of mirroring the 3 frames
+  color_jitter: { p: 0.5, brightness: 0.1, contrast: 0.1, saturation: 0.1 }
+  # A predicted ball within this many pixels (of the 1080p video) of the labeled one is found.
+  match_px: 12
+  # `input`: the frame width the model sees (9:16 height). 512 is WASB's own; 1024 found more
+  # balls in the comparison but is about 9 times slower (ADR 0007). Epochs and batch sizes are starting
+  # values until the first timing run in Colab.
+  runs:
+    - { name: wasb-512, init: wasb-soccer, input: 512, crop: [512, 288], epochs: 30, batch: 8, lr: 0.001, lr_steps: [20, 25] }
+    - { name: wasb-1024, init: wasb-soccer, input: 1024, crop: [512, 288], epochs: 30, batch: 8, lr: 0.001, lr_steps: [20, 25] }
+
+# `saha ball eval`: the held-out clips (labeled from scratch, never trained on) that the ball
+# path, the detector's ball and trained ball models are scored on.
+eval:
+  datasets: [2026-12-07_ball-trial-holdout]
