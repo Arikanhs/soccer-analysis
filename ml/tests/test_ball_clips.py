@@ -110,6 +110,35 @@ def test_prefilled_ball_tracks_follow_the_path_and_stop_at_the_clip() -> None:
     assert track["frame"] == 0 and track["label_id"] == 7
 
 
+def test_the_detectors_own_ball_fills_the_paths_holes() -> None:
+    from saha_ml.detect.base import Box, Detection
+
+    def ball(score: float) -> Detection:
+        return Detection(Box(100, 200, 110, 210), "ball", score)
+
+    person = Detection(Box(0, 0, 50, 100), "player", 0.99)
+    seen = {"state": "seen", "x": 1.0, "y": 2.0, "conf": 0.9}
+    assert clips.detector_sighting(seen, [ball(0.95)], 0.5) is seen  # the path's sighting stays
+    for state in ({"state": "none"}, {"state": "filled", "x": 1.0, "y": 2.0, "conf": None}):
+        assert clips.detector_sighting(state, [person, ball(0.3)], 0.5) is state  # too weak
+        got = clips.detector_sighting(state, [person, ball(0.3), ball(0.7)], 0.5)
+        assert got == {"state": "detector", "x": 105.0, "y": 205.0, "conf": 0.7}
+
+
+def test_detector_dots_are_keyframes_on_their_own() -> None:
+    names = [f"m_f{i:06d}.jpg" for i in range(4)]
+    record = {
+        "images": {
+            names[0]: {"state": "none"},
+            names[1]: {"state": "detector", "x": 5.0, "y": 6.0},
+            names[2]: {"state": "none"},
+            names[3]: {"state": "none"},
+        }
+    }
+    (track,) = ball_tracks(record, {n: i for i, n in enumerate(names)}, [names], label_id=1)
+    assert [(s["frame"], s["outside"]) for s in track["shapes"]] == [(1, False), (2, True)]
+
+
 def test_ball_labels_are_read_from_the_video_export() -> None:
     xml = b"""<annotations><version>1.1</version>
       <track id="0" label="ball" source="manual">
@@ -146,6 +175,23 @@ def _fake_tracked(match: str, n_frames: int) -> None:
         for f in range(n_frames)
     ]
     pq.write_table(pa.Table.from_pylist(rows), folder / "track" / "ball.parquet")
+    from saha_ml.detect.base import Box, Detection
+    from saha_ml.track.detections import to_table
+
+    (folder / "detect").mkdir()
+    pq.write_table(
+        to_table([50, 60], [[Detection(Box(300, 80, 310, 90), "ball", 0.9)], []]),
+        folder / "detect" / "part-0.parquet",
+    )
+    (folder / "detect" / "detect.json").write_text(
+        json.dumps(
+            {
+                "fps": 30.0,
+                "settings": {"every_n_frames": 1},
+                "chunks": {"0": {"start": 0, "end": n_frames, "file": "part-0.parquet"}},
+            }
+        )
+    )
     pq.write_table(
         pa.table({"frame": [0], "x1": [0.0], "x2": [10.0], "y2": [50.0]}),
         folder / "track" / "tracks.parquet",
@@ -177,8 +223,12 @@ def test_sample_and_prefill_clips(tmp_path: Path, data_root: Path) -> None:  # n
     assert len(rows) == 60 == len(list((out / "images").iterdir()))
     assert {r["kind"] for r in rows} == {"open"}
 
-    record = json.loads(clips.prefill(out, log=lambda _: None).read_text())
+    record = json.loads(clips.prefill(out, config=cfg, log=lambda _: None).read_text())
     assert set(record["images"]) == {Path(r["image"]).name for r in rows}
+    assert record["detector_min_score"] == cfg.prefill_detector_score
+    for r in rows:  # the detector's ball (frame 50, in the path's gap) wherever it was picked
+        if int(r["frame"]) == 50:
+            assert record["images"][Path(r["image"]).name]["state"] == "detector"
     with pytest.raises(RuntimeError, match="from scratch"):
         clips.prefill(held, log=lambda _: None)
     with pytest.raises(RuntimeError, match="already exists"):

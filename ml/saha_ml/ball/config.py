@@ -17,6 +17,7 @@ class ClipsConfig(ConfigModel):
     crowded_px: float = Field(gt=0)
     open_every_s: float = Field(gt=0)
     jpeg_quality: int = Field(ge=50, le=100)
+    prefill_detector_score: float = Field(gt=0, le=1)
 
 
 class ColorJitter(ConfigModel):

@@ -5,7 +5,8 @@ data/datasets/<YYYY-MM-DD>_<name>/
     images/<match_id>_f<frame>.jpg   every frame of every clip, at full resolution
     manifest.csv   one row per image: match, frame, time, YouTube moment, clip, clip kind
     dataset.json   kind "ball-clips", frames per clip, the clips, settings, counts
-    prefill.json   (`saha ball prefill`) the ball path's position per image, to correct
+    prefill.json   (`saha ball prefill`) the ball path's position per image, to correct, and
+                   the detector's confident sightings where the path has none
 
 Clips come from tracked matches (`saha run-match <id> --stage detect --stage track`), since
 the ball path shows where the hard moments are. Three kinds:
@@ -37,6 +38,7 @@ import numpy as np
 import pyarrow.parquet as pq
 
 from saha_ml.ball.config import ClipsConfig, load_ball_config
+from saha_ml.detect.base import Detection
 from saha_ml.ingest.pipeline import load_ingested, video_dir
 from saha_ml.ingest.sampler import frames_in_datasets, golden_matches, read_frame
 from saha_ml.labeling.cvat import PREFILL_FILE
@@ -360,9 +362,35 @@ def load_clips_info(dataset: Path) -> dict[str, Any]:
     return info
 
 
-def prefill(dataset: Path, *, log: Callable[[str], None] = print) -> Path:
+def detector_sighting(
+    point: dict[str, Any], dets: list[Detection], min_score: float
+) -> dict[str, Any]:
+    """A pre-filled image's point, or the detector's most confident ball there instead when
+    the ball path has none or only a straight-line fill and the ball scores `min_score` or more
+    (state "detector"). Seen points are kept."""
+    if point["state"] == "seen":
+        return point
+    best = max((d for d in dets if d.kind == "ball"), key=lambda d: d.score, default=None)
+    if best is None or best.score < min_score:
+        return point
+    b = best.box
+    return {
+        "state": "detector",
+        "x": round((b.x1 + b.x2) / 2, 1),
+        "y": round((b.y1 + b.y2) / 2, 1),
+        "conf": round(float(best.score), 3),
+    }
+
+
+def prefill(
+    dataset: Path, *, config: ClipsConfig | None = None, log: Callable[[str], None] = print
+) -> Path:
     """Write prefill.json: for every image, the ball path's state there (seen, filled in, or
-    none) and position. Held-out clips are refused: they are labeled from scratch."""
+    none) and position, or the detector's own sighting (`detector_sighting`). Held-out clips
+    are refused: they are labeled from scratch."""
+    from saha_ml.track.detections import load_detections
+
+    cfg = config or load_ball_config().clips
     info = load_clips_info(dataset)
     if info.get("holdout_of"):
         raise RuntimeError(
@@ -371,12 +399,15 @@ def prefill(dataset: Path, *, log: Callable[[str], None] = print) -> Path:
         )
     rows = read_manifest(dataset)
     paths: dict[str, dict[int, dict[str, Any]]] = {}
+    seen_by: dict[str, dict[int, list[Detection]]] = {}
     sources: dict[str, Any] = {}
     for match in sorted({r["match_id"] for r in rows}):
         folder = track_dir(match)
         wanted = {int(r["frame"]) for r in rows if r["match_id"] == match}
         table = pq.read_table(folder / "ball.parquet").to_pylist()
         paths[match] = {r["frame"]: r for r in table if r["frame"] in wanted}
+        by_frame = load_detections(match).by_frame
+        seen_by[match] = {f: by_frame.get(f, []) for f in wanted}
         summary = json.loads((folder / "track.json").read_text())
         sources[match] = {
             "ball_settings": summary["settings"]["ball"],
@@ -397,8 +428,13 @@ def prefill(dataset: Path, *, log: Callable[[str], None] = print) -> Path:
                 "y": round(b["img_y"], 1),
                 "conf": None if b["conf"] is None else round(b["conf"], 3),
             }
+        images[name] = detector_sighting(
+            images[name], seen_by[r["match_id"]][int(r["frame"])], cfg.prefill_detector_score
+        )
     record = {
-        "source": "the ball path, track/ball.parquet (ml/saha_ml/track/ball.py)",
+        "source": "the ball path, track/ball.parquet (ml/saha_ml/track/ball.py), and the "
+        "detector's own ball (detect/) where the path has none or a fill",
+        "detector_min_score": cfg.prefill_detector_score,
         "tracks": sources,
         "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "git_commit": git_commit(),

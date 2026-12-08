@@ -19,6 +19,10 @@ clips:
   # "open" clips are centred anywhere in good footage, one candidate every this many seconds.
   open_every_s: 1.0
   jpeg_quality: 95 # frames are saved as JPEG at this quality, like sample-frames
+  # `saha ball prefill` also puts a dot on the detector's own most confident ball where the ball
+  # path has none or only a straight-line fill, if it scores at least this. On the labeled trial
+  # clips, 19 of the 24 such dots at 0.5 were on the ball (within 12 px); at 0.25, 21 of 33.
+  prefill_detector_score: 0.5
 
 # `saha ball train <run>`: the multi-frame ball model (ADR 0007). WASB's network reads three
 # consecutive frames and outputs a heatmap of the ball for each; we train it on the labeled

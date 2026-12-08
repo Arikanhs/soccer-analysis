@@ -187,8 +187,8 @@ def clip_images(dataset: Path) -> list[list[str]]:
 def ball_tracks(
     record: dict[str, Any], frames: dict[str, int], clips: list[list[str]], label_id: int
 ) -> list[dict[str, Any]]:
-    """One CVAT track per clip from a ball prefill record. A keyframe where the ball path saw
-    the ball, nothing where it filled a gap (CVAT fills in between keyframes in a straight line,
+    """One CVAT track per clip from a ball prefill record. A keyframe where the ball path or
+    the detector saw the ball, nothing where the path filled a gap (CVAT fills in between keyframes in a straight line,
     as the ball step does) except at a clip's first and last frame, and `outside` where the
     ball is unknown. Each track ends after its clip's last frame, so it never runs into the
     next clip."""
@@ -201,7 +201,7 @@ def ball_tracks(
         for k, name in enumerate(names):
             p = record["images"][name]
             edge = k in (0, len(names) - 1)
-            if p["state"] == "seen" or (p["state"] == "filled" and edge):
+            if p["state"] in ("seen", "detector") or (p["state"] == "filled" and edge):
                 last = [p["x"], p["y"]]
                 shapes.append(_point(frames[name], last, outside=False))
                 visible = True
@@ -345,7 +345,7 @@ def push(
             log(f"{len(clip_names)} clips, one job each")
         if record is not None and clips:
             saved = _upload_ball_prefill(client, task, project_id, record, clip_names)
-            log(f"pre-filled the ball as {saved} tracks, from the ball path")
+            log(f"pre-filled the ball as {saved} tracks, from the ball path and the detector")
         elif record is not None:
             saved = _upload_prefill(client, task, project_id, record)
             log(f"pre-filled {saved} boxes from {record['candidate']['name']}")
