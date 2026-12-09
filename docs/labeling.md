@@ -107,7 +107,7 @@ For the multi-frame ball model ([ADR 0007](adr/0007-detector-choice.md)): short 
 
 1. Point off the ball: drag it onto the ball.
 2. Ball visible but no point: switch outside off (**O**) and drag the point onto the ball. If the clip has no ball track at all, start one as above.
-3. Point where the ball isn't visible, or on the wrong thing (a shoe, a glove, a head): mark it outside.
+3. Point where the ball isn't visible, or on the wrong thing (a shoe, a glove, a head): mark it outside. The ball path also sometimes takes a small yellow mark at the foot of the boards for the ball (seen in two matches).
 
 Clips of the kind `fast` (see `manifest.csv`) are where the path lost the ball in flight, so they need the most work. Points can also be placed by eye on zoomed crops before the review (`visual.json` in the dataset folder, merged by `saha ball prefill`); about 9 in 10 were right on the trial clips. **Held-out clips start empty:** label the ball from scratch. The exception is `ball-v1-holdout`, which the captain chose to review from a pre-fill (2026-12-08, `--allow-holdout`), frame by frame; `saha ball eval` says so in its report. Press F1 to check the shortcuts, and save often (Ctrl+S).
 
