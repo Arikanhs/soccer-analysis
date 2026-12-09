@@ -31,6 +31,7 @@ from saha_ml.ball.labels import latest_clips_export
 from saha_ml.ball.metrics import Point, Scored, score
 from saha_ml.ball.train import TRAIN_INFO, LabeledClip, load_labeled_clips, windows_of
 from saha_ml.detect.wasb import FRAMES_IN
+from saha_ml.labeling.cvat import PREFILL_FILE
 from saha_ml.paths import data_dir, git_commit, models_dir
 from saha_ml.track.tracking import track_dir
 
@@ -157,12 +158,19 @@ def evaluate(
     cfg = load_ball_config()
     clips: list[LabeledClip] = []
     sources = {}
+    prefilled = []
     for name in cfg.eval.datasets:
         dataset = data_dir() / "datasets" / name
         if not load_clips_info(dataset).get("holdout_of"):
             raise RuntimeError(f"{name} is not a held-out dataset: models may have seen it")
         clips += load_labeled_clips(dataset, forbidden_matches=golden_matches())
         sources[name] = latest_clips_export(dataset).name
+        if (dataset / PREFILL_FILE).exists():
+            prefilled.append(name)
+            log(
+                f"note: {name} was pre-filled before it was labeled (captain's choice), so the "
+                "path and the detector may score a little high on it"
+            )
     match_px = cfg.train.match_px
     labeled = sum(b is not None for c in clips for b in c.balls)
     log(
@@ -201,6 +209,7 @@ def evaluate(
     out.parent.mkdir(parents=True, exist_ok=True)
     report = {
         "datasets": sources,
+        "prefilled": prefilled,  # held-out datasets labeled from a pre-fill, not from scratch
         "clips": {c.id: c.kind for c in clips},
         "match_px": match_px,
         "results": results,

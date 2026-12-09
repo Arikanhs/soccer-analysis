@@ -125,18 +125,33 @@ def test_the_detectors_own_ball_fills_the_paths_holes() -> None:
         assert got == {"state": "detector", "x": 105.0, "y": 205.0, "conf": 0.7}
 
 
-def test_detector_dots_are_keyframes_on_their_own() -> None:
-    names = [f"m_f{i:06d}.jpg" for i in range(4)]
+def test_detector_and_visual_dots_are_keyframes_on_their_own() -> None:
+    names = [f"m_f{i:06d}.jpg" for i in range(5)]
     record = {
         "images": {
             names[0]: {"state": "none"},
             names[1]: {"state": "detector", "x": 5.0, "y": 6.0},
             names[2]: {"state": "none"},
-            names[3]: {"state": "none"},
+            names[3]: {"state": "visual", "x": 7.0, "y": 8.0},
+            names[4]: {"state": "none"},
         }
     }
     (track,) = ball_tracks(record, {n: i for i, n in enumerate(names)}, [names], label_id=1)
-    assert [(s["frame"], s["outside"]) for s in track["shapes"]] == [(1, False), (2, True)]
+    got = [(s["frame"], s["outside"]) for s in track["shapes"]]
+    assert got == [(1, False), (2, True), (3, False), (4, True)]
+
+
+def test_points_placed_by_eye_are_read_per_clip(tmp_path: Path) -> None:
+    rows = [
+        {"clip": c, "image": f"images/{c}_f{f:06d}.jpg"}
+        for c in ("m_c000010", "m_c000500")
+        for f in range(3)
+    ]
+    assert clips.visual_points(tmp_path, rows) == {}
+    (tmp_path / clips.VISUAL_FILE).write_text(
+        json.dumps({"m_c000500": {"1": [10.0, 20.0], "2": None, "0": "?"}})
+    )
+    assert clips.visual_points(tmp_path, rows) == {"m_c000500_f000001.jpg": (10.0, 20.0)}
 
 
 def test_ball_labels_are_read_from_the_video_export() -> None:
@@ -231,5 +246,8 @@ def test_sample_and_prefill_clips(tmp_path: Path, data_root: Path) -> None:  # n
             assert record["images"][Path(r["image"]).name]["state"] == "detector"
     with pytest.raises(RuntimeError, match="from scratch"):
         clips.prefill(held, log=lambda _: None)
+    held_record = clips.prefill(held, config=cfg, allow_holdout=True, log=lambda _: None)
+    assert json.loads(held_record.read_text())["holdout"] is True
+    assert record["holdout"] is False
     with pytest.raises(RuntimeError, match="already exists"):
         clips.sample_clips("ball-test", {"open": 1}, config=cfg, log=lambda _: None)

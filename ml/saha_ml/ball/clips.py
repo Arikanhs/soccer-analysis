@@ -7,6 +7,9 @@ data/datasets/<YYYY-MM-DD>_<name>/
     dataset.json   kind "ball-clips", frames per clip, the clips, settings, counts
     prefill.json   (`saha ball prefill`) the ball path's position per image, to correct, and
                    the detector's confident sightings where the path has none
+    visual.json    optional: points placed by eye on zoomed crops where neither had one,
+                   {clip: {index in the clip: [x, y], or null / "?" for none / unsure}};
+                   `saha ball prefill` adds them (state "visual")
 
 Clips come from tracked matches (`saha run-match <id> --stage detect --stage track`), since
 the ball path shows where the hard moments are. Three kinds:
@@ -48,6 +51,7 @@ from saha_ml.track.tracking import track_dir
 
 KINDS = ("fast", "crowded", "open")
 DATASET_KIND = "ball-clips"
+VISUAL_FILE = "visual.json"
 
 
 @dataclass(frozen=True)
@@ -382,22 +386,46 @@ def detector_sighting(
     }
 
 
+def visual_points(dataset: Path, rows: list[dict[str, str]]) -> dict[str, tuple[float, float]]:
+    """Image name -> the point placed by eye (VISUAL_FILE), if any. Clips are indexed in
+    manifest order."""
+    path = dataset / VISUAL_FILE
+    if not path.exists():
+        return {}
+    by_clip: dict[str, list[str]] = {}
+    for r in rows:
+        by_clip.setdefault(r["clip"], []).append(Path(r["image"]).name)
+    return {
+        by_clip[clip][int(k)]: (float(v[0]), float(v[1]))
+        for clip, marks in json.loads(path.read_text(encoding="utf-8")).items()
+        for k, v in marks.items()
+        if isinstance(v, list)
+    }
+
+
 def prefill(
-    dataset: Path, *, config: ClipsConfig | None = None, log: Callable[[str], None] = print
+    dataset: Path,
+    *,
+    config: ClipsConfig | None = None,
+    allow_holdout: bool = False,
+    log: Callable[[str], None] = print,
 ) -> Path:
     """Write prefill.json: for every image, the ball path's state there (seen, filled in, or
     none) and position, or the detector's own sighting (`detector_sighting`). Held-out clips
-    are refused: they are labeled from scratch."""
+    are labeled from scratch, and refused unless `allow_holdout` (the captain's choice, recorded
+    as "holdout": true, and reported by `saha ball eval`: a ball both the pre-fill and the
+    review missed isn't counted against the path or the detector)."""
     from saha_ml.track.detections import load_detections
 
     cfg = config or load_ball_config().clips
     info = load_clips_info(dataset)
-    if info.get("holdout_of"):
+    if info.get("holdout_of") and not allow_holdout:
         raise RuntimeError(
             f"{dataset.name} is held out from {info['holdout_of']}: it is labeled from scratch, "
-            "never pre-filled"
+            "not pre-filled (unless --allow-holdout)"
         )
     rows = read_manifest(dataset)
+    by_eye = visual_points(dataset, rows)
     paths: dict[str, dict[int, dict[str, Any]]] = {}
     seen_by: dict[str, dict[int, list[Detection]]] = {}
     sources: dict[str, Any] = {}
@@ -431,10 +459,19 @@ def prefill(
         images[name] = detector_sighting(
             images[name], seen_by[r["match_id"]][int(r["frame"])], cfg.prefill_detector_score
         )
+        if name in by_eye and images[name]["state"] not in ("seen", "detector"):
+            x, y = by_eye[name]
+            images[name] = {"state": "visual", "x": round(x, 1), "y": round(y, 1), "conf": None}
     record = {
         "source": "the ball path, track/ball.parquet (ml/saha_ml/track/ball.py), and the "
         "detector's own ball (detect/) where the path has none or a fill",
+        "visual": (
+            f"{VISUAL_FILE}: points placed by eye on zoomed crops where neither had one"
+            if by_eye
+            else None
+        ),
         "detector_min_score": cfg.prefill_detector_score,
+        "holdout": bool(info.get("holdout_of")),
         "tracks": sources,
         "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "git_commit": git_commit(),

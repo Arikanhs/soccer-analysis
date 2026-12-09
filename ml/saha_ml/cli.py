@@ -558,13 +558,21 @@ def ball_sample_clips(
 @ball_app.command("prefill")
 def ball_prefill(
     dataset: Annotated[Path, typer.Argument(help="Dataset folder from `saha ball sample-clips`")],
+    allow_holdout: Annotated[
+        bool,
+        typer.Option(
+            "--allow-holdout",
+            help="Pre-fill held-out clips too (recorded; `saha ball eval` reports it)",
+        ),
+    ] = False,
 ) -> None:
     """Pre-fill the ball on every frame of the clips from the ball path, for the captain to
-    correct in CVAT (`saha cvat push <dataset> --prefill`). Held-out clips are refused."""
+    correct in CVAT (`saha cvat push <dataset> --prefill`). Held-out clips are refused unless
+    --allow-holdout."""
     from saha_ml.ball.clips import prefill
 
     try:
-        prefill(dataset, log=typer.echo)
+        prefill(dataset, allow_holdout=allow_holdout, log=typer.echo)
     except (RuntimeError, ValueError, FileNotFoundError) as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from exc
