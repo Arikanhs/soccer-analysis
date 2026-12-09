@@ -1,0 +1,145 @@
+# Accuracy over time
+
+Every measured result, oldest first. Numbers only compare within one table: each table is one set of labels. Written by `saha progress` from [metrics.jsonl](metrics.jsonl), one line per result (where it came from, and when); never edit either by hand. Bold is the best in its column; percentages are of the labeled ones; dates are UTC.
+
+## Golden match, end to end
+
+The whole pipeline against the captain's labels of a match it never trained on (`saha eval`, configs/golden.yaml).
+
+Nothing measured yet.
+
+## Detector
+
+`saha detect bakeoff` on labeled frames no model trained on (configs/detect.yaml, `bakeoff` and `eval`). Recall and precision are at the operating score.
+
+### 2026-12-03_tool-trial
+
+Labeled: 202 people, 17 balls.
+
+| Date | Model | Ball AP % | Ball recall % | Ball precision % | Person AP % | Person recall % | Person precision % | ms/frame | Notes |
+|---|---|--:|--:|--:|--:|--:|--:|--:|---|
+| 2026-12-04 | rfdetr-m-576 | 62.9 | 58.8 | 58.8 | 65.7 | 78.7 | 58.7 | 52 | the same 2 times |
+| 2026-12-04 | yolo26m-640 | 44.4 | 41.2 | 46.7 | 60.3 | 77.2 | 64.2 | 20 |  |
+| 2026-12-04 | yolo26l-640 | 49.8 | 52.9 | 56.2 | 58.1 | 73.3 | 61.9 | 23 |  |
+| 2026-12-04 | yolo26x-640 | 50.6 | 47.1 | 61.5 | 59.8 | 76.7 | 62.5 | 45 |  |
+| 2026-12-04 | yolo26x-1280 | 72.3 | 58.8 | 76.9 | 64.0 | **81.7** | 63.5 | 167 | the same 3 times |
+| 2026-12-04 | yolo26x-tiled | 75.9 | 70.6 | 63.2 | 47.7 | 77.2 | 41.0 | 415 |  |
+| 2026-12-04 | rfdetr-l-704 | 68.6 | 64.7 | 84.6 | 68.3 | 80.7 | 60.4 | 63 |  |
+| 2026-12-04 | rfdetr-l-1280 | 81.5 | 64.7 | 91.7 | 68.1 | 81.2 | 60.3 | 217 | the same 3 times |
+| 2026-12-04 | rfdetr-l-tiled | 84.1 | **88.2** | 68.2 | 52.1 | 77.2 | 38.1 | 430 |  |
+| 2026-12-04 | yolo26x-1280-balltiles | 80.5 | 64.7 | 68.8 | 64.0 | **81.7** | 63.5 | 1879 |  |
+| 2026-12-04 | rfdetr-l-1280-balltiles | 78.9 | 70.6 | 70.6 | 67.9 | 80.7 | 61.7 | 1553 |  |
+| 2026-12-04 | wasb-512-centered | 1.1 | 0.0 | 0.0 | – | – | – | 68 |  |
+| 2026-12-04 | wasb-512-past | 3.7 | 5.9 | 5.0 | – | – | – | 68 |  |
+| 2026-12-04 | wasb-1024-centered | 6.9 | 23.5 | 2.0 | – | – | – | 590 |  |
+| 2026-12-04 | wasb-1536-centered | 0.9 | 11.8 | 0.6 | – | – | – | 1678 |  |
+| 2026-12-05 | yolo26x-1280-ft (`yolo26x-1280/2026-12-05_v1`) | 82.3 | 76.5 | **100.0** | 72.8 | 78.7 | **76.8** | 258 | the same 2 times |
+| 2026-12-06 | rfdetr-l-1280-ft (`rfdetr-l-1280/2026-12-05_v1`) | **90.2** | 76.5 | **100.0** | **72.9** | 81.2 | 76.6 | 253 |  |
+
+### 2026-12-04_detect-v1-holdout
+
+Labeled: 312 people, 29 balls.
+
+| Date | Model | Ball AP % | Ball recall % | Ball precision % | Person AP % | Person recall % | Person precision % | ms/frame | Notes |
+|---|---|--:|--:|--:|--:|--:|--:|--:|---|
+| 2026-12-05 | yolo26x-1280 | 68.0 | 72.4 | 67.7 | 77.4 | 96.5 | 73.4 | 230 | the same 2 times |
+| 2026-12-05 | rfdetr-l-1280 | 76.2 | 79.3 | 79.3 | 85.6 | **96.8** | 69.4 | 267 | the same 2 times |
+| 2026-12-05 | yolo26x-1280-ft (`yolo26x-1280/2026-12-05_v1`) | 83.2 | **86.2** | **96.2** | 94.6 | 95.2 | **95.8** | 258 | the same 2 times |
+| 2026-12-06 | rfdetr-l-1280-ft (`rfdetr-l-1280/2026-12-05_v1`) | **83.5** | 79.3 | 85.2 | **96.9** | 95.2 | **95.8** | 253 |  |
+
+### 2026-12-03_tool-trial + 2026-12-04_detect-v1-holdout
+
+Labeled: 514 people, 46 balls.
+
+| Date | Model | Ball AP % | Ball recall % | Ball precision % | Person AP % | Person recall % | Person precision % | Player AP % | Goalkeeper AP % | Referee AP % | ms/frame | Notes |
+|---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|---|
+| 2026-12-05 | yolo26x-1280 | 68.8 | 67.4 | 70.5 | 71.0 | **90.7** | 69.5 | – | – | – | 230 | the same 2 times |
+| 2026-12-05 | rfdetr-l-1280 | 77.6 | 73.9 | 82.9 | 78.4 | **90.7** | 65.9 | – | – | – | 267 | the same 2 times |
+| 2026-12-05 | yolo26x-1280-ft (`yolo26x-1280/2026-12-05_v1`) | 82.8 | **82.6** | **97.4** | 85.4 | 88.7 | **88.2** | 85.7 | 58.5 | 79.2 | 258 | the same 2 times |
+| 2026-12-06 | rfdetr-l-1280-ft (`rfdetr-l-1280/2026-12-05_v1`) | **85.5** | 78.3 | 90.0 | **86.7** | 89.7 | 88.0 | **87.2** | **61.3** | **84.5** | 253 |  |
+
+## Ball
+
+`saha ball eval` on the held-out clips, scored per frame (configs/ball.yaml). The path is the track stage's ball; the detector is its most confident ball box per frame.
+
+### 2026-12-07_ball-trial-holdout
+
+Labeled: ball in 148 of 180 frames.
+
+| Date | Model | Recall % | Precision % | F1 % | Error px | Fast clips recall % | Crowded clips recall % | Threshold | Notes |
+|---|---|--:|--:|--:|--:|--:|--:|--:|---|
+| 2026-12-08 | ball path | **60.8** | 88.2 | **72.0** | 1.8 | 0.0 | **100.0** | 0.00 |  |
+| 2026-12-08 | detector alone | 36.5 | **93.1** | 52.4 | **1.5** | 0.0 | 60.0 | 0.35 |  |
+
+## Detector training: its own validation
+
+Each training run's best score on a slice of its own training labels, logged while training: a guide, not a test.
+
+### own validation slice of 2026-12-04_detect-v1
+
+Labeled: 30 frames.
+
+| Date | Model | Best val mAP50 % | Best val mAP50-95 % | Notes |
+|---|---|--:|--:|---|
+| 2026-12-05 | yolo26x-1280 (`yolo26x-1280/2026-12-05_v1`) | 92.4 | 83.2 |  |
+| 2026-12-06 | rfdetr-l-1280 (`rfdetr-l-1280/2026-12-05_v1`) | **96.2** | **89.6** |  |
+
+## Ball model training: its own validation
+
+Each training run's score on clips set aside from its own training labels, at the threshold it chose there: a guide, not a test.
+
+### own validation slice of 2026-12-07_ball-trial
+
+Labeled: ball in 27 of 90 frames.
+
+| Date | Model | Recall % | Precision % | F1 % | Error px | Threshold | Notes |
+|---|---|--:|--:|--:|--:|--:|---|
+| 2026-12-08 | wasb-512 (`wasb-512/2026-12-08_mac-timing`) | 22.2 | 35.3 | 27.3 | 2.4 | 0.50 | stopped after 2 of 30 epochs |
+
+## Tracking runs
+
+Counts from `saha run-match --stage track`. No labels are involved, so these are not accuracy: longer tracklets and more frames with a ball are only hints.
+
+### 2026-12-02
+
+Processed: 81855 frames.
+
+| Date | Model | Tracklets | Median tracklet s | People per frame (median) | Ball seen % | Ball placed % | Notes |
+|---|---|--:|--:|--:|--:|--:|---|
+| 2026-12-07 | rfdetr-l-1280-ft | 1988 | 6.7 | 9 | 41.8 | 49.3 |  |
+
+### 2026-11-11
+
+Processed: 91928 frames.
+
+| Date | Model | Tracklets | Median tracklet s | People per frame (median) | Ball seen % | Ball placed % | Notes |
+|---|---|--:|--:|--:|--:|--:|---|
+| 2026-12-08 | rfdetr-l-1280-ft | 3157 | 4 | 8 | 54.4 | 62.7 |  |
+
+### 2026-11-26
+
+Processed: 78067 frames.
+
+| Date | Model | Tracklets | Median tracklet s | People per frame (median) | Ball seen % | Ball placed % | Notes |
+|---|---|--:|--:|--:|--:|--:|---|
+| 2026-12-08 | rfdetr-l-1280-ft | 2034 | 6.3 | 9 | 53.4 | 61.8 |  |
+
+### 2026-10-21
+
+Processed: 85996 frames.
+
+| Date | Model | Tracklets | Median tracklet s | People per frame (median) | Ball seen % | Ball placed % | Notes |
+|---|---|--:|--:|--:|--:|--:|---|
+| 2026-12-09 | rfdetr-l-1280-ft | 2349 | 6.2 | 9 | 58.6 | 66.1 | golden match: looked at, never tuned on |
+
+## Labeling helpers
+
+How often the dots placed before the captain's review were right, checked against the captain's labels.
+
+### 2026-12-07_ball-trial
+
+| Date | Model | Dots | Right | Right % | Median error px | Left unsure | Notes |
+|---|---|--:|--:|--:|--:|--:|---|
+| 2026-12-09 | detector's own ball dots, score at least 0.25 | 33 | 21 | 63.6 | – | – | right = within 12 px of the captain's label |
+| 2026-12-09 | detector's own ball dots, score at least 0.5 (used) | 24 | 19 | 79.2 | – | – | right = within 12 px of the captain's label |
+| 2026-12-09 | dots placed by eye (Claude) | 25 | 22 | **88.0** | 2.9 | 11 | right = within 12 px of the captain's label; 1 dot further off, 2 where no ball was labeled |

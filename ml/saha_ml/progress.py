@@ -1,0 +1,587 @@
+"""The accuracy history: every measured result, kept so progress shows over time.
+
+One line per result in `docs/metrics.jsonl` (configs/progress.yaml): what was measured (`area`,
+`kind`), on which labels (`benchmark`), with which model or method (`subject`, `weights`), when,
+from which report (`source`), and the numbers. Lines are only ever added: a result stays when its
+report is deleted, and a re-run adds a new line. `docs/metrics.md` is rewritten from the log, one
+table per set of labels, oldest first, since numbers only compare on the same labels.
+
+`sync()` adds what it finds on disk that the log doesn't have yet. `saha progress` runs it, and so
+do `saha detect bakeoff`, `saha ball eval` and `saha run-match --stage track` when they finish.
+Training runs (in Colab) are picked up from models/ the next time it runs on the Mac.
+
+- data/reports/detect/*/results.json (kind `test`): the detector bakeoffs, per scoring dataset
+  and, when there are several, all together with the roles;
+- data/reports/ball/eval_*.json (`test`): the ball methods on the held-out clips, all together
+  and per dataset;
+- models/*/*/train.json (`validation`): each training run's score on its own validation slice,
+  part of its training labels: a guide while training, not a test;
+- data/matches/*/track/track.json (`run`): tracking runs. No labels: counts, not accuracy.
+
+A few early results came from one-off checks, entered once by hand with their source (`check`).
+"""
+
+from __future__ import annotations
+
+import csv
+import json
+import os
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from saha_ml.config import ConfigModel, load_config
+from saha_ml.paths import data_dir, models_dir, repo_root
+
+Entry = dict[str, Any]
+
+
+class ProgressConfig(ConfigModel):
+    log: str
+    page: str
+
+
+def files() -> tuple[Path, Path]:
+    """The log and its page."""
+    override = os.environ.get("SAHA_PROGRESS_DIR")
+    if override:
+        return Path(override) / "metrics.jsonl", Path(override) / "metrics.md"
+    cfg = load_config("progress", ProgressConfig)
+    return repo_root() / cfg.log, repo_root() / cfg.page
+
+
+def _num(v: Any) -> Any:
+    return v if v is None or isinstance(v, int) else round(float(v), 4)
+
+
+def entry(
+    *,
+    area: str,
+    kind: str,
+    benchmark: str,
+    subject: str,
+    date: str,
+    source: str,
+    metrics: dict[str, Any],
+    labeled: dict[str, int] | None = None,
+    weights: str | None = None,
+    git_commit: str | None = None,
+    notes: Iterable[str] = (),
+) -> Entry:
+    return {
+        "id": f"{source}#{subject}#{benchmark}#{date}",
+        "area": area,
+        "kind": kind,
+        "benchmark": benchmark,
+        "subject": subject,
+        "weights": weights,
+        "date": date,
+        "git_commit": git_commit,
+        "source": source,
+        "labeled": labeled or {},
+        "metrics": {k: _num(v) for k, v in metrics.items()},
+        "notes": list(notes),
+    }
+
+
+def _source(path: Path) -> str:
+    for root, name in ((data_dir(), "data"), (models_dir(), "models")):
+        if path.is_relative_to(root):
+            return f"{name}/{path.relative_to(root).as_posix()}"
+    return path.as_posix()
+
+
+# --- reading the reports ---------------------------------------------------------------------
+
+
+def _class_scores(prefix: str, s: dict[str, Any] | None) -> dict[str, Any]:
+    if not s:
+        return {}
+    return {f"{prefix}_{k}": s.get(k) for k in ("ap", "recall", "precision")}
+
+
+def _counts(person: dict[str, Any] | None, ball: dict[str, Any] | None) -> dict[str, int]:
+    out = {}
+    if person:
+        out["people"] = person["labeled"]
+    if ball:
+        out["balls"] = ball["labeled"]
+    return out
+
+
+def from_bakeoff(path: Path) -> list[Entry]:
+    """A `saha detect bakeoff` results.json: per scoring dataset, and all of them together."""
+    r = json.loads(path.read_text())
+    datasets = r.get("datasets") or [r["dataset"]]
+    out = []
+    for x in r["results"]:
+        common: dict[str, Any] = {
+            "area": "detector",
+            "kind": "test",
+            "subject": x["name"],
+            "weights": (r.get("trained") or {}).get(x["name"]),
+            "date": r["created_at"],
+            "source": _source(path),
+            "git_commit": r.get("git_commit"),
+        }
+        speed = {"ms_per_frame": x.get("ms_per_frame")}
+        if len(datasets) == 1:
+            parts = {datasets[0]: (x.get("person"), x["ball"])}
+        else:
+            parts = {d: (v[0], v[1]) for d, v in (x.get("by_dataset") or {}).items()}
+        for name, (person, ball) in parts.items():
+            scores = {**_class_scores("ball", ball), **_class_scores("person", person), **speed}
+            out.append(
+                entry(benchmark=name, metrics=scores, labeled=_counts(person, ball), **common)
+            )
+        if len(datasets) > 1:
+            person, ball = x.get("person"), x["ball"]
+            roles = {f"{s['kind']}_ap": s.get("ap") for s in x.get("roles") or []}
+            scores = {
+                **_class_scores("ball", ball),
+                **_class_scores("person", person),
+                **roles,
+                **speed,
+            }
+            out.append(
+                entry(
+                    benchmark=" + ".join(datasets),
+                    metrics=scores,
+                    labeled=_counts(person, ball),
+                    **common,
+                )
+            )
+    return out
+
+
+def _ball_scores(s: dict[str, Any], threshold: float | None) -> dict[str, Any]:
+    a = s["all"]
+    return {
+        **{k: a.get(k) for k in ("recall", "precision", "f1", "error_px")},
+        **{f"{k}_recall": v.get("recall") for k, v in sorted((s.get("per_kind") or {}).items())},
+        "threshold": threshold,
+    }
+
+
+def from_ball_eval(path: Path) -> list[Entry]:
+    """A `saha ball eval` report: each method on all the held-out clips, and per dataset."""
+    r = json.loads(path.read_text())
+    datasets = sorted(r["datasets"])
+    prefilled = set(r.get("prefilled") or [])
+
+    def notes(names: Sequence[str]) -> list[str]:
+        return [
+            f"{d} was labeled from a pre-fill: the path and the detector may score a little high"
+            for d in names
+            if d in prefilled
+        ]
+
+    out = []
+    for method, res in r["results"].items():
+        parts = {" + ".join(datasets): (res, datasets)}
+        parts |= {d: (s, [d]) for d, s in (res.get("per_dataset") or {}).items()}
+        for bench, (s, names) in parts.items():
+            out.append(
+                entry(
+                    area="ball",
+                    kind="test",
+                    benchmark=bench,
+                    subject=method,
+                    weights=None if method in ("path", "detector") else method,
+                    date=r["created_at"],
+                    source=_source(path),
+                    git_commit=r.get("git_commit"),
+                    metrics=_ball_scores(s, res.get("threshold")),
+                    labeled={"balls": s["all"]["labeled"], "frames": s["all"]["frames"]},
+                    notes=notes(names),
+                )
+            )
+    return out
+
+
+def _detector_validation(folder: Path, backend: str) -> dict[str, float] | None:
+    """The best validation mAP a detector training run logged (its own CSV)."""
+    if backend == "rfdetr":
+        path, k50, k5095 = folder / "rfdetr" / "metrics.csv", "val/mAP_50", "val/mAP_50_95"
+    elif backend == "ultralytics":
+        path = folder / "ultralytics" / "results.csv"
+        k50, k5095 = "metrics/mAP50(B)", "metrics/mAP50-95(B)"
+    else:
+        return None
+    if not path.exists():
+        return None
+    with path.open(newline="") as f:
+        rows = [
+            {k.strip(): (v or "").strip() for k, v in row.items() if k} for row in csv.DictReader(f)
+        ]
+    rows = [row for row in rows if row.get(k5095) and row.get(k50)]
+    if not rows:
+        return None
+    best = max(rows, key=lambda row: float(row[k5095]))
+    return {"val_map50": float(best[k50]), "val_map50_95": float(best[k5095])}
+
+
+def from_training(path: Path) -> list[Entry]:
+    """A training run's train.json: its score on its own validation slice."""
+    t = json.loads(path.read_text())
+    run = t.get("run") or {}
+    folder = path.parent
+    datasets = sorted(t.get("datasets") or {})
+    notes = []
+    planned = run.get("epochs")
+    if planned and t.get("epochs") and t["epochs"] < planned:
+        notes.append(f"stopped after {t['epochs']} of {planned} epochs")
+    if t.get("limit"):
+        notes.append(f"a quick check, limited to {t['limit']}")
+    common: dict[str, Any] = {
+        "kind": "validation",
+        "benchmark": f"own validation slice of {' + '.join(datasets)}",
+        "subject": run.get("name", folder.parent.name),
+        "weights": folder.relative_to(models_dir()).as_posix(),
+        "date": t["created_at"],
+        "source": _source(path),
+        "git_commit": t.get("git_commit"),
+        "notes": notes,
+    }
+    if "valid" in t:  # the ball model
+        v = t["valid"]
+        scores = {k: v.get(k) for k in ("recall", "precision", "f1", "error_px")}
+        return [
+            entry(
+                area="ball",
+                metrics={**scores, "threshold": t.get("threshold")},
+                labeled={"balls": v["labeled"], "frames": v["frames"]},
+                **common,
+            )
+        ]
+    scores = _detector_validation(folder, run.get("backend", ""))
+    if scores is None:
+        return []
+    frames = len(t.get("valid_frames") or [])
+    return [entry(area="detector", metrics=scores, labeled={"frames": frames}, **common)]
+
+
+def from_track(path: Path, golden: Iterable[str] = ()) -> list[Entry]:
+    """A match's track.json: counts from the tracking run (no labels, so not accuracy)."""
+    t = json.loads(path.read_text())
+    n = t.get("processed_frames") or 0
+    ball = t.get("ball") or {}
+    seen, filled = ball.get("frames_seen"), ball.get("frames_filled")
+    scores = {
+        "tracklets": t.get("tracklets"),
+        "tracklet_median_s": (t.get("tracklet_seconds") or {}).get("median"),
+        "people_per_frame_median": t.get("people_per_frame_median"),
+        "ball_seen_share": seen / n if n and seen is not None else None,
+        "ball_placed_share": (seen + filled) / n if n and None not in (seen, filled) else None,
+    }
+    detect = (t.get("settings") or {}).get("detect") or {}
+    return [
+        entry(
+            area="tracking",
+            kind="run",
+            benchmark=t["match_id"],
+            subject=detect.get("candidate", "tracker"),
+            date=t["created_at"],
+            source=_source(path),
+            git_commit=t.get("git_commit"),
+            metrics=scores,
+            labeled={"frames": n},
+            notes=["golden match: looked at, never tuned on"] if t["match_id"] in golden else [],
+        )
+    ]
+
+
+def collect(log: Callable[[str], None] = print) -> list[Entry]:
+    """Every result in the reports and training records on disk now."""
+    from saha_ml.ingest.sampler import golden_matches
+
+    golden = set(golden_matches())
+    reports = data_dir() / "reports"
+    readers: list[tuple[Path, Callable[[Path], list[Entry]]]] = [
+        *((p, from_bakeoff) for p in sorted((reports / "detect").glob("*/results.json"))),
+        *((p, from_ball_eval) for p in sorted((reports / "ball").glob("eval_*.json"))),
+        *((p, from_training) for p in sorted(models_dir().glob("*/*/train.json"))),
+        *(
+            (p, lambda q: from_track(q, golden))
+            for p in sorted((data_dir() / "matches").glob("*/track/track.json"))
+        ),
+    ]
+    out = []
+    for path, read in readers:
+        try:
+            out += read(path)
+        except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:
+            log(f"warning: skipped {_source(path)}: {exc!r}")
+    return out
+
+
+def read_log(path: Path) -> list[Entry]:
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+
+
+def add(entries: Sequence[Entry], log: Callable[[str], None] = print) -> list[Entry]:
+    """Append the entries the log doesn't have yet (by id), then rewrite the page."""
+    log_path, page_path = files()
+    old = read_log(log_path)
+    known = {e["id"] for e in old}
+    new = []
+    for e in sorted(entries, key=lambda e: e["date"]):
+        if e["id"] not in known:
+            known.add(e["id"])
+            new.append(e)
+    if new:
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        with log_path.open("a", encoding="utf-8") as f:
+            for e in new:
+                f.write(json.dumps(e, ensure_ascii=False) + "\n")
+    page_path.parent.mkdir(parents=True, exist_ok=True)
+    page_path.write_text(render(old + new), encoding="utf-8")
+    return new
+
+
+def sync(log: Callable[[str], None] = print) -> list[Entry]:
+    """Add every result on disk that the log doesn't have yet; returns the new ones."""
+    return add(collect(log), log)
+
+
+# --- the page --------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Col:
+    key: str
+    header: str
+    fmt: str = "pct"  # pct (a share, shown x100), px, ms, int, num, num2
+    better: str | None = "high"  # high or low: the best in a table is bold; None: not a score
+
+
+def _pct(key: str, header: str, better: str | None = "high") -> Col:
+    return Col(key, header, "pct", better)
+
+
+BALL_TEST = [
+    _pct("recall", "Recall %"),
+    _pct("precision", "Precision %"),
+    _pct("f1", "F1 %"),
+    Col("error_px", "Error px", "px", "low"),
+    _pct("fast_recall", "Fast clips recall %"),
+    _pct("crowded_recall", "Crowded clips recall %"),
+    _pct("open_recall", "Open clips recall %"),
+    Col("threshold", "Threshold", "num2", None),
+]
+
+COLUMNS: dict[tuple[str, str], list[Col]] = {
+    ("detector", "test"): [
+        _pct("ball_ap", "Ball AP %"),
+        _pct("ball_recall", "Ball recall %"),
+        _pct("ball_precision", "Ball precision %"),
+        _pct("person_ap", "Person AP %"),
+        _pct("person_recall", "Person recall %"),
+        _pct("person_precision", "Person precision %"),
+        _pct("player_ap", "Player AP %"),
+        _pct("goalkeeper_ap", "Goalkeeper AP %"),
+        _pct("referee_ap", "Referee AP %"),
+        Col("ms_per_frame", "ms/frame", "ms", None),
+    ],
+    ("ball", "test"): BALL_TEST,
+    ("detector", "validation"): [
+        _pct("val_map50", "Best val mAP50 %"),
+        _pct("val_map50_95", "Best val mAP50-95 %"),
+    ],
+    ("ball", "validation"): [c for c in BALL_TEST if c.key in ("recall", "precision", "f1")]
+    + [c for c in BALL_TEST if c.key in ("error_px", "threshold")],
+    ("tracking", "run"): [
+        Col("tracklets", "Tracklets", "int", None),
+        Col("tracklet_median_s", "Median tracklet s", "num", None),
+        Col("people_per_frame_median", "People per frame (median)", "num", None),
+        _pct("ball_seen_share", "Ball seen %", None),
+        _pct("ball_placed_share", "Ball placed %", None),
+    ],
+    ("labeling", "check"): [
+        Col("dots", "Dots", "int", None),
+        Col("right", "Right", "int", None),
+        _pct("right_share", "Right %"),
+        Col("median_error_px", "Median error px", "px", "low"),
+        Col("unsure", "Left unsure", "int", None),
+    ],
+}
+
+SECTIONS = [
+    (
+        "golden",
+        "test",
+        "Golden match, end to end",
+        "The whole pipeline against the captain's labels of a match it never trained on "
+        "(`saha eval`, configs/golden.yaml).",
+    ),
+    (
+        "detector",
+        "test",
+        "Detector",
+        "`saha detect bakeoff` on labeled frames no model trained on (configs/detect.yaml, "
+        "`bakeoff` and `eval`). Recall and precision are at the operating score.",
+    ),
+    (
+        "ball",
+        "test",
+        "Ball",
+        "`saha ball eval` on the held-out clips, scored per frame (configs/ball.yaml). The path is "
+        "the track stage's ball; the detector is its most confident ball box per frame.",
+    ),
+    (
+        "detector",
+        "validation",
+        "Detector training: its own validation",
+        "Each training run's best score on a slice of its own training labels, logged while "
+        "training: a guide, not a test.",
+    ),
+    (
+        "ball",
+        "validation",
+        "Ball model training: its own validation",
+        "Each training run's score on clips set aside from its own training labels, at the "
+        "threshold it chose there: a guide, not a test.",
+    ),
+    (
+        "tracking",
+        "run",
+        "Tracking runs",
+        "Counts from `saha run-match --stage track`. No labels are involved, so these are not "
+        "accuracy: longer tracklets and more frames with a ball are only hints.",
+    ),
+    (
+        "labeling",
+        "check",
+        "Labeling helpers",
+        "How often the dots placed before the captain's review were right, checked against the "
+        "captain's labels.",
+    ),
+]
+
+DISPLAY = {"path": "ball path", "detector": "detector alone"}
+
+
+def _fmt(v: Any, fmt: str) -> str:
+    if v is None:
+        return "–"
+    if fmt == "pct":
+        return f"{100 * v:.1f}"
+    if fmt in ("px", "num"):
+        return f"{v:.1f}" if fmt == "px" or v != int(v) else f"{v:.0f}"
+    if fmt in ("ms", "int"):
+        return f"{v:.0f}"
+    if fmt == "num2":
+        return f"{v:.2f}"
+    return str(v)
+
+
+def _labeled(labeled: dict[str, int]) -> str:
+    if {"balls", "frames"} <= labeled.keys() and len(labeled) == 2:
+        return f"ball in {labeled['balls']} of {labeled['frames']} frames"
+    return ", ".join(f"{v} {k}" for k, v in labeled.items())
+
+
+def _shared(dicts: Sequence[dict[str, int]]) -> dict[str, int] | None:
+    """The counts every row agrees on (a row may lack some, e.g. a ball-only model has no
+    people), or None if two rows disagree."""
+    out: dict[str, int] = {}
+    for d in dicts:
+        for k, v in d.items():
+            if out.setdefault(k, v) != v:
+                return None
+    return out
+
+
+def _model(e: Entry) -> str:
+    name = DISPLAY.get(e["subject"], e["subject"]) if e["weights"] is None else e["subject"]
+    if e["weights"] and e["weights"] != e["subject"]:
+        name += f" (`{e['weights']}`)"
+    return name
+
+
+def _rows(entries: Sequence[Entry], cols: Sequence[Col]) -> list[tuple[Entry, int]]:
+    """In date order; a result the same as the same model's previous one is counted, not
+    repeated (the bakeoffs score the same models again)."""
+    rows: list[list[Any]] = []
+    last: dict[tuple[str, str | None], int] = {}
+    for e in sorted(entries, key=lambda e: e["date"]):
+        model = (e["subject"], e["weights"])
+        same = (
+            tuple(e["metrics"].get(c.key) for c in cols if c.fmt != "ms"),
+            e["labeled"],
+            e["notes"],
+        )
+        i = last.get(model)
+        if i is not None and rows[i][2] == same:
+            rows[i][1] += 1
+            continue
+        last[model] = len(rows)
+        rows.append([e, 1, same])
+    return [(e, n) for e, n, _ in rows]
+
+
+def _table(entries: Sequence[Entry], cols: Sequence[Col], counted: str = "Labeled") -> list[str]:
+    rows = _rows(entries, cols)
+    cols = [c for c in cols if any(e["metrics"].get(c.key) is not None for e, _ in rows)]
+    if not cols:  # a kind of result without its own columns yet: show whatever it has
+        keys = sorted({k for e, _ in rows for k in e["metrics"]})
+        cols = [Col(k, k, "num", None) for k in keys]
+    shared = _shared([e["labeled"] for e, _ in rows])
+    by_row = shared is None
+    best = {}
+    for c in cols:
+        values = [e["metrics"][c.key] for e, _ in rows if e["metrics"].get(c.key) is not None]
+        if c.better and len(set(values)) > 1:
+            best[c.key] = max(values) if c.better == "high" else min(values)
+    head = ["Date", "Model", *([counted] if by_row else []), *(c.header for c in cols), "Notes"]
+    lines = [
+        *([f"{counted}: {_labeled(shared)}.", ""] if shared else []),
+        "| " + " | ".join(head) + " |",
+        "|"
+        + "|".join(["---", "---", *(["---"] if by_row else []), *("--:" for _ in cols), "---"])
+        + "|",
+    ]
+    for e, n in rows:
+        cells = [e["date"][:10], _model(e)]
+        if by_row:
+            cells.append(_labeled(e["labeled"]))
+        for c in cols:
+            v = e["metrics"].get(c.key)
+            text = _fmt(v, c.fmt)
+            cells.append(f"**{text}**" if v is not None and best.get(c.key) == v else text)
+        notes = list(e["notes"])
+        if n > 1:
+            notes.append(f"the same {n} times")
+        cells.append("; ".join(notes))
+        lines.append("| " + " | ".join(cells) + " |")
+    return lines
+
+
+def render(entries: Sequence[Entry]) -> str:
+    lines = [
+        "# Accuracy over time",
+        "",
+        "Every measured result, oldest first. Numbers only compare within one table: each table "
+        "is one set of labels. Written by `saha progress` from [metrics.jsonl](metrics.jsonl), "
+        "one line per result (where it came from, and when); never edit either by hand. Bold is "
+        "the best in its column; percentages are of the labeled ones; dates are UTC.",
+        "",
+    ]
+    for area, kind, title, about in SECTIONS:
+        mine = [e for e in entries if e["area"] == area and e["kind"] == kind]
+        lines += [f"## {title}", "", about, ""]
+        if not mine:
+            lines += ["Nothing measured yet.", ""]
+            continue
+        first: dict[str, str] = {}
+        for e in sorted(mine, key=lambda e: e["date"]):
+            first.setdefault(e["benchmark"], e["date"])
+        for bench in sorted(first, key=lambda b: first[b]):
+            lines += [f"### {bench}", ""]
+            cols = COLUMNS.get((area, kind), [])
+            counted = "Processed" if kind == "run" else "Labeled"
+            lines += [*_table([e for e in mine if e["benchmark"] == bench], cols, counted), ""]
+    return "\n".join(lines).rstrip() + "\n"

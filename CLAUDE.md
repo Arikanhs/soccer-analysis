@@ -43,6 +43,7 @@ Update this section when a phase starts and when it ends.
 | `cd ml && uv run saha detect bakeoff [--only <name>]` | Scores the detectors in `configs/detect.yaml`, pretrained and fine-tuned, on the trial and held-out frames; report in `data/reports/detect/` |
 | `cd ml && uv run saha detect train <run>` | Fine-tunes a detector on the labeled batch (`train` in `configs/detect.yaml`); weights in `models/<run>/<date>_<tag>/`. Runs in Colab with `notebooks/colab/train_detector.ipynb` |
 | `cd ml && uv run saha detect prefill <dataset>` | Pre-fills a dataset's boxes and roles with the detector, to correct in CVAT; refuses held-out frames, and golden ones unless `--allow-golden`. Boxes clearly outside the boards are dropped; `saha detect drop-outside <dataset>` does that for a task already in CVAT |
+| `cd ml && uv run saha progress` | Adds every measured result on disk (reports, training runs in `models/`, tracking runs) to the accuracy history and rewrites [docs/metrics.md](docs/metrics.md). Bakeoffs, `saha ball eval` and tracking runs do it themselves when they finish |
 | `cd ml && uv run saha --help` | Shows the pipeline CLI |
 
 ## Layout
@@ -64,6 +65,7 @@ Update this section when a phase starts and when it ends.
   - deleting data;
   - libraries with license implications.
 - **Never invent numbers.** Anything not measured is `null` or "unavailable". Open questions are listed in `docs/project-facts.md`.
+- **Keep every measured result** (captain's request, 2026-12-08), so progress shows: [docs/metrics.md](docs/metrics.md), written from `docs/metrics.jsonl`, one line per result, only ever added to. A new kind of evaluation (`saha eval` too) must add its results there. Commit both files after a run. Never edit either by hand.
 - Thresholds and paths go in YAML configs, not in code.
 - Never edit generated files by hand. Run `make contract` or `make fixtures` instead; tests fail when the generated files are stale.
 - A new dependency needs a one-line reason in its commit and a row in `docs/licenses.md`.

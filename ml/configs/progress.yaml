@@ -1,0 +1,8 @@
+# The accuracy history (`saha progress`, saha_ml/progress.py): every measured result is kept, so
+# progress shows over time. Paths are from the repo root; SAHA_PROGRESS_DIR puts both files in
+# another folder (the tests do, so they never touch the real ones).
+
+# One line per result, never rewritten or removed.
+log: docs/metrics.jsonl
+# Rewritten from the log after every change: one table per set of labels.
+page: docs/metrics.md

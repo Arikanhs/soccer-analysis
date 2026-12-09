@@ -124,7 +124,7 @@ def test_eval_scores_each_kind_of_clip() -> None:
 
     def clip(i: int, kind: str, balls: list[tuple[float, float] | None]) -> bt.LabeledClip:
         images = tuple(Path(f"m_f{i * 100 + k:06d}.jpg") for k in range(len(balls)))
-        return bt.LabeledClip("d", f"m_c{i:06d}", "m", kind, images, tuple(balls))
+        return bt.LabeledClip(f"d{i}", f"m_c{i:06d}", "m", kind, images, tuple(balls))
 
     clips = [clip(0, "fast", [(10.0, 10.0), (20.0, 10.0)]), clip(1, "open", [None, (5.0, 5.0)])]
     assert frame_of(clips[1].images[1]) == 101
@@ -135,6 +135,12 @@ def test_eval_scores_each_kind_of_clip() -> None:
     r = summarize(clips, preds, threshold=0.5, match_px=12)
     assert r["all"]["found"] == 1 and r["all"]["wrong"] == 1 and r["all"]["missed"] == 2
     assert r["per_kind"]["fast"]["recall"] == 0.5 and r["per_kind"]["open"]["recall"] == 0.0
+    # and per held-out dataset, so each stays comparable on its own
+    assert (
+        r["per_dataset"]["d0"]["all"]["found"] == 1 and r["per_dataset"]["d1"]["all"]["wrong"] == 1
+    )
+    assert list(r["per_dataset"]["d1"]["per_kind"]) == ["open"]
+    assert "per_dataset" not in summarize(clips[:1], preds, threshold=0.5, match_px=12)
 
 
 def test_predictions_come_back_in_video_coordinates(tmp_path: Path) -> None:

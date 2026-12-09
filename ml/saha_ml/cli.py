@@ -163,6 +163,7 @@ def config_check() -> None:
     from saha_ml.ingest.sampler import GoldenConfig, SamplerConfig
     from saha_ml.ingest.settings import IngestConfig
     from saha_ml.labeling.cvat import CvatConfig
+    from saha_ml.progress import ProgressConfig
     from saha_ml.quality.settings import QualityConfig
     from saha_ml.track.config import TrackConfig
 
@@ -175,6 +176,7 @@ def config_check() -> None:
         ("detect", DetectConfig),
         ("track", TrackConfig),
         ("ball", BallConfig),
+        ("progress", ProgressConfig),
     ):
         path = config_dir() / f"{name}.yaml"
         try:
@@ -195,6 +197,26 @@ def _not_yet(command: str, phase: str) -> None:
         err=True,
     )
     raise typer.Exit(2)
+
+
+def _record_progress() -> None:
+    """Add the run's results to the accuracy history. The run itself already succeeded, so a
+    problem here is only reported."""
+    from saha_ml.progress import files, sync
+
+    try:
+        new = sync(log=typer.echo)
+    except (OSError, ValueError, KeyError) as exc:
+        typer.echo(f"warning: the accuracy history wasn't updated ({exc}); run `saha progress`")
+        return
+    typer.echo(f"accuracy history: {len(new)} new results, {_show(files()[1])}")
+
+
+@app.command()
+def progress() -> None:
+    """Add every measured result on disk to the accuracy history (docs/metrics.jsonl) and rewrite
+    its page (docs/metrics.md): reports, training runs (models/) and tracking runs."""
+    _record_progress()
 
 
 @app.command()
@@ -374,6 +396,8 @@ def run_match(
     except (IngestError, RuntimeError) as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from exc
+    if "track" in chosen:
+        _record_progress()
 
 
 @render_app.command("tracks")
@@ -445,6 +469,7 @@ def detect_bakeoff(
     from saha_ml.detect.bakeoff import run_bakeoff
 
     run_bakeoff(only, log=typer.echo)
+    _record_progress()
 
 
 @detect_app.command("train")
@@ -634,3 +659,4 @@ def ball_eval(
     except (RuntimeError, ValueError, FileNotFoundError) as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from exc
+    _record_progress()

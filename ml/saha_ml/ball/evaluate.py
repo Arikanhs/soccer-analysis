@@ -134,15 +134,21 @@ def summarize(
     def pairs(cs: Sequence[LabeledClip]) -> list[tuple[Point | None, Scored | None]]:
         return [pair for c in cs for pair in zip(c.balls, preds[c.id], strict=True)]
 
-    kinds = sorted({c.kind for c in clips})
-    return {
-        "threshold": threshold,
-        "all": score(pairs(clips), threshold, match_px).as_dict(),
-        "per_kind": {
-            k: score(pairs([c for c in clips if c.kind == k]), threshold, match_px).as_dict()
-            for k in kinds
-        },
-    }
+    def scores(cs: Sequence[LabeledClip]) -> dict[str, Any]:
+        return {
+            "all": score(pairs(cs), threshold, match_px).as_dict(),
+            "per_kind": {
+                k: score(pairs([c for c in cs if c.kind == k]), threshold, match_px).as_dict()
+                for k in sorted({c.kind for c in cs})
+            },
+        }
+
+    out = {"threshold": threshold, **scores(clips)}
+    # Per held-out dataset too, so a set keeps being comparable when another one joins it.
+    datasets = sorted({c.dataset for c in clips})
+    if len(datasets) > 1:
+        out["per_dataset"] = {d: scores([c for c in clips if c.dataset == d]) for d in datasets}
+    return out
 
 
 def evaluate(

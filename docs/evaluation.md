@@ -40,5 +40,5 @@ The frame interval and counts above are a starting plan, not measurements. The C
 ## Rules
 
 - Never sample training frames from a golden match. Never tune a threshold while looking at one.
-- `saha eval --match <id>` (from M2) writes a markdown report. Keep every report, and re-run it after every model or rule change.
+- `saha eval --match <id>` (from M2) writes a markdown report. Keep every report, and re-run it after every model or rule change. Its numbers also go in the accuracy history ([metrics.md](metrics.md)), where the golden section is waiting for them.
 - If a golden match gets used by mistake, say so, retire it from the golden set, and pick a new one. Don't quietly keep using it.
