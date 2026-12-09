@@ -118,7 +118,7 @@ Weights are downloaded to `models/pretrained/` (gitignored): RF-DETR from Robofl
 |---|---|---|---|
 | YOLO26 m, l, x (COCO) | github.com/ultralytics/assets releases, v8.4.0 | AGPL-3.0 | Detector comparison, rounds 1 and 2 only (ADR 0007). No longer used |
 | RF-DETR Medium, Large (COCO) | repo.roboflow.com/rfdetr | Apache-2.0 | Detector comparison; RF-DETR Large is the starting point of our fine-tuned detector (ADR 0007) |
-| WASB soccer weights (`wasb_soccer_best.pth.tar`) | Google Drive link in github.com/nttcom/WASB-SBDT (code MIT, pinned commit `923462c`, cloned into `models/third_party/`, not into git) | Not stated for the weights | Ball model comparison (ADR 0007). Loaded with `weights_only=True`, checked by SHA-256 |
+| WASB soccer weights (`wasb_soccer_best.pth.tar`) | Google Drive link in github.com/nttcom/WASB-SBDT (code MIT, pinned commit `923462c`, cloned into `models/third_party/`, not into git) | Not stated for the weights | Ball model comparison (ADR 0007), and the starting point for our own ball model (`init: wasb-soccer` in `configs/ball.yaml`, captain's choice, 2026-12-09). These weights and every model trained from them stay private (Drive, never in git); publishing a ball model would mean training from scratch or asking the authors. Loaded with `weights_only=True`, checked by SHA-256 |
 
 COCO itself (the images these were trained on) is CC BY 4.0 for the annotations, with images under their Flickr terms; we don't use the dataset directly.
 
