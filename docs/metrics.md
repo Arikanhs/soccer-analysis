@@ -114,6 +114,14 @@ Labeled: ball in 27 of 90 frames.
 |---|---|--:|--:|--:|--:|--:|---|
 | 2026-12-08 | wasb-512 (`wasb-512/2026-12-08_mac-timing`) | 22.2 | 35.3 | 27.3 | 2.4 | 0.50 | stopped after 2 of 30 epochs |
 
+### own validation slice of 2026-12-07_ball-trial + 2026-12-08_ball-v1
+
+Labeled: ball in 463 of 630 frames.
+
+| Date | Model | Recall % | Precision % | F1 % | Error px | Threshold | Notes |
+|---|---|--:|--:|--:|--:|--:|---|
+| 2026-12-09 | wasb-512 (`wasb-512/2026-12-09_timing`) | 27.9 | 58.6 | 37.8 | 3.7 | 0.40 | stopped after 2 of 30 epochs |
+
 ## Tracking runs
 
 Counts from `saha run-match --stage track`. No labels are involved, so these are not accuracy: longer tracklets and more frames with a ball are only hints.
