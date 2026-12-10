@@ -68,8 +68,9 @@ Labeled: ball in 148 of 180 frames.
 
 | Date | Model | Recall % | Precision % | F1 % | Error px | Fast clips recall % | Crowded clips recall % | Threshold | Notes |
 |---|---|--:|--:|--:|--:|--:|--:|--:|---|
-| 2026-12-08 | ball path | **60.8** | 88.2 | **72.0** | 1.8 | 0.0 | **100.0** | 0.00 | the same 2 times |
-| 2026-12-08 | detector alone | 36.5 | **93.1** | 52.4 | **1.5** | 0.0 | 60.0 | 0.35 | the same 2 times |
+| 2026-12-08 | ball path | **60.8** | 88.2 | **72.0** | 1.8 | 0.0 | **100.0** | 0.00 | the same 3 times |
+| 2026-12-08 | detector alone | 36.5 | **93.1** | 52.4 | 1.5 | 0.0 | 60.0 | 0.35 | the same 3 times |
+| 2026-12-10 | wasb-512/2026-12-09_v1 | 39.9 | 57.8 | 47.2 | **1.4** | 0.0 | 65.6 | 0.25 |  |
 
 ### 2026-12-07_ball-trial-holdout + 2026-12-08_ball-v1-holdout
 
@@ -77,8 +78,9 @@ Labeled: ball in 998 of 1260 frames.
 
 | Date | Model | Recall % | Precision % | F1 % | Error px | Fast clips recall % | Crowded clips recall % | Open clips recall % | Threshold | Notes |
 |---|---|--:|--:|--:|--:|--:|--:|--:|--:|---|
-| 2026-12-09 | ball path | **67.5** | 90.7 | **77.4** | 0.8 | 43.9 | **73.5** | 87.9 | 0.00 | 2026-12-08_ball-v1-holdout was labeled from a pre-fill: the path and the detector may score a little high |
-| 2026-12-09 | detector alone | 59.8 | **96.5** | 73.8 | **0.2** | **47.5** | 49.9 | **91.4** | 0.35 | 2026-12-08_ball-v1-holdout was labeled from a pre-fill: the path and the detector may score a little high |
+| 2026-12-09 | ball path | **67.5** | 90.7 | **77.4** | 0.8 | 43.9 | **73.5** | 87.9 | 0.00 | 2026-12-08_ball-v1-holdout was labeled from a pre-fill: the path and the detector may score a little high; the same 2 times |
+| 2026-12-09 | detector alone | 59.8 | **96.5** | 73.8 | **0.2** | 47.5 | 49.9 | **91.4** | 0.35 | 2026-12-08_ball-v1-holdout was labeled from a pre-fill: the path and the detector may score a little high; the same 2 times |
+| 2026-12-10 | wasb-512/2026-12-09_v1 | 58.0 | 83.5 | 68.5 | 1.8 | **48.2** | 68.9 | 52.9 | 0.25 | 2026-12-08_ball-v1-holdout was labeled from a pre-fill: the path and the detector may score a little high |
 
 ### 2026-12-08_ball-v1-holdout
 
@@ -86,8 +88,9 @@ Labeled: ball in 850 of 1080 frames.
 
 | Date | Model | Recall % | Precision % | F1 % | Error px | Fast clips recall % | Crowded clips recall % | Open clips recall % | Threshold | Notes |
 |---|---|--:|--:|--:|--:|--:|--:|--:|--:|---|
-| 2026-12-09 | ball path | **68.7** | 91.1 | **78.3** | 0.6 | 53.4 | **66.1** | 87.9 | 0.00 | 2026-12-08_ball-v1-holdout was labeled from a pre-fill: the path and the detector may score a little high |
-| 2026-12-09 | detector alone | 63.9 | **96.8** | 77.0 | **0.1** | **57.8** | 47.1 | **91.4** | 0.35 | 2026-12-08_ball-v1-holdout was labeled from a pre-fill: the path and the detector may score a little high |
+| 2026-12-09 | ball path | **68.7** | 91.1 | **78.3** | 0.6 | 53.4 | 66.1 | 87.9 | 0.00 | 2026-12-08_ball-v1-holdout was labeled from a pre-fill: the path and the detector may score a little high; the same 2 times |
+| 2026-12-09 | detector alone | 63.9 | **96.8** | 77.0 | **0.1** | 57.8 | 47.1 | **91.4** | 0.35 | 2026-12-08_ball-v1-holdout was labeled from a pre-fill: the path and the detector may score a little high; the same 2 times |
+| 2026-12-10 | wasb-512/2026-12-09_v1 | 61.2 | 88.0 | 72.2 | 1.9 | **58.6** | **69.8** | 52.9 | 0.25 | 2026-12-08_ball-v1-holdout was labeled from a pre-fill: the path and the detector may score a little high |
 
 ## Detector training: its own validation
 
@@ -121,6 +124,7 @@ Labeled: ball in 463 of 630 frames.
 | Date | Model | Recall % | Precision % | F1 % | Error px | Threshold | Notes |
 |---|---|--:|--:|--:|--:|--:|---|
 | 2026-12-09 | wasb-512 (`wasb-512/2026-12-09_timing`) | 27.9 | 58.6 | 37.8 | 3.7 | 0.40 | stopped after 2 of 30 epochs |
+| 2026-12-09 | wasb-512 (`wasb-512/2026-12-09_v1`) | **41.7** | **76.9** | **54.1** | **2.5** | 0.25 |  |
 
 ## Tracking runs
 
