@@ -7,9 +7,11 @@ data/datasets/<YYYY-MM-DD>_<name>/
     dataset.json   kind "ball-clips", frames per clip, the clips, settings, counts
     prefill.json   (`saha ball prefill`) the ball path's position per image, to correct, and
                    the detector's confident sightings where the path has none
-    visual.json    optional: points placed by eye on zoomed crops where neither had one,
-                   {clip: {index in the clip: [x, y], or null / "?" for none / unsure}};
-                   `saha ball prefill` adds them (state "visual")
+    visual.json    optional: answers given by eye on zoomed crops, {clip: {index in the clip:
+                   [x, y], or null / "?" for no ball visible / unsure}}; `saha ball prefill`
+                   puts a point where the path has none, a fill or the detector's own dot
+                   (state "visual"), and takes that dot away for null (state "hidden").
+                   The path's own sightings are kept either way.
 
 Clips come from tracked matches (`saha run-match <id> --stage detect --stage track`), since
 the ball path shows where the hard moments are. Four kinds:
@@ -374,6 +376,17 @@ def load_clips_info(dataset: Path) -> dict[str, Any]:
     return info
 
 
+def eye_answer(point: dict[str, Any], answer: tuple[float, float] | None) -> dict[str, Any]:
+    """A pre-filled point after an answer by eye (VISUAL_FILE): the ball path's own sightings
+    are kept; a fill, the detector's own dot or no dot becomes the point placed by eye
+    (visual), or no ball (hidden) for None."""
+    if point["state"] == "seen":
+        return point
+    if answer is None:
+        return {"state": "hidden"}
+    return {"state": "visual", "x": round(answer[0], 1), "y": round(answer[1], 1), "conf": None}
+
+
 def detector_sighting(
     point: dict[str, Any], dets: list[Detection], min_score: float
 ) -> dict[str, Any]:
@@ -394,9 +407,11 @@ def detector_sighting(
     }
 
 
-def visual_points(dataset: Path, rows: list[dict[str, str]]) -> dict[str, tuple[float, float]]:
-    """Image name -> the point placed by eye (VISUAL_FILE), if any. Clips are indexed in
-    manifest order."""
+def visual_points(
+    dataset: Path, rows: list[dict[str, str]]
+) -> dict[str, tuple[float, float] | None]:
+    """Image name -> the point placed by eye (VISUAL_FILE), or None where no ball is visible.
+    Unsure answers ("?") are left out. Clips are indexed in manifest order."""
     path = dataset / VISUAL_FILE
     if not path.exists():
         return {}
@@ -404,10 +419,10 @@ def visual_points(dataset: Path, rows: list[dict[str, str]]) -> dict[str, tuple[
     for r in rows:
         by_clip.setdefault(r["clip"], []).append(Path(r["image"]).name)
     return {
-        by_clip[clip][int(k)]: (float(v[0]), float(v[1]))
+        by_clip[clip][int(k)]: (float(v[0]), float(v[1])) if isinstance(v, list) else None
         for clip, marks in json.loads(path.read_text(encoding="utf-8")).items()
         for k, v in marks.items()
-        if isinstance(v, list)
+        if v is None or isinstance(v, list)
     }
 
 
@@ -467,14 +482,14 @@ def prefill(
         images[name] = detector_sighting(
             images[name], seen_by[r["match_id"]][int(r["frame"])], cfg.prefill_detector_score
         )
-        if name in by_eye and images[name]["state"] not in ("seen", "detector"):
-            x, y = by_eye[name]
-            images[name] = {"state": "visual", "x": round(x, 1), "y": round(y, 1), "conf": None}
+        if name in by_eye:
+            images[name] = eye_answer(images[name], by_eye[name])
     record = {
         "source": "the ball path, track/ball.parquet (ml/saha_ml/track/ball.py), and the "
         "detector's own ball (detect/) where the path has none or a fill",
         "visual": (
-            f"{VISUAL_FILE}: points placed by eye on zoomed crops where neither had one"
+            f"{VISUAL_FILE}: answers by eye on zoomed crops, a point (visual) or no ball "
+            "visible (hidden), over fills, the detector's own dots and frames with none"
             if by_eye
             else None
         ),

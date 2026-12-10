@@ -146,12 +146,29 @@ def test_detector_and_visual_dots_are_keyframes_on_their_own() -> None:
             names[1]: {"state": "detector", "x": 5.0, "y": 6.0},
             names[2]: {"state": "none"},
             names[3]: {"state": "visual", "x": 7.0, "y": 8.0},
-            names[4]: {"state": "none"},
+            names[4]: {"state": "hidden"},
         }
     }
     (track,) = ball_tracks(record, {n: i for i, n in enumerate(names)}, [names], label_id=1)
     got = [(s["frame"], s["outside"]) for s in track["shapes"]]
     assert got == [(1, False), (2, True), (3, False), (4, True)]
+
+
+def test_answers_by_eye_replace_all_but_the_paths_own_sightings() -> None:
+    seen = {"state": "seen", "x": 1.0, "y": 2.0, "conf": 0.9}
+    assert clips.eye_answer(seen, None) is seen and clips.eye_answer(seen, (5.0, 5.0)) is seen
+    for point in (
+        {"state": "none"},
+        {"state": "filled", "x": 1.0, "y": 2.0, "conf": None},
+        {"state": "detector", "x": 1.0, "y": 2.0, "conf": 0.6},
+    ):
+        assert clips.eye_answer(point, None) == {"state": "hidden"}
+        assert clips.eye_answer(point, (10.04, 20.06)) == {
+            "state": "visual",
+            "x": 10.0,
+            "y": 20.1,
+            "conf": None,
+        }
 
 
 def test_points_placed_by_eye_are_read_per_clip(tmp_path: Path) -> None:
@@ -164,7 +181,10 @@ def test_points_placed_by_eye_are_read_per_clip(tmp_path: Path) -> None:
     (tmp_path / clips.VISUAL_FILE).write_text(
         json.dumps({"m_c000500": {"1": [10.0, 20.0], "2": None, "0": "?"}})
     )
-    assert clips.visual_points(tmp_path, rows) == {"m_c000500_f000001.jpg": (10.0, 20.0)}
+    assert clips.visual_points(tmp_path, rows) == {
+        "m_c000500_f000001.jpg": (10.0, 20.0),
+        "m_c000500_f000002.jpg": None,  # no ball visible; "?" (unsure) is left out
+    }
 
 
 def test_ball_labels_are_read_from_the_video_export() -> None:
@@ -257,6 +277,22 @@ def test_sample_and_prefill_clips(tmp_path: Path, data_root: Path) -> None:  # n
     for r in rows:  # the detector's ball (frame 50, in the path's gap) wherever it was picked
         if int(r["frame"]) == 50:
             assert record["images"][Path(r["image"]).name]["state"] == "detector"
+
+    # Answers by eye: a point where there was none, no ball over a fill or the detector's own
+    # dot, and the path's own sightings kept whatever the answer.
+    by_clip: dict[str, list[str]] = {}
+    for r in rows:
+        by_clip.setdefault(r["clip"], []).append(Path(r["image"]).name)
+    answers: dict[str, dict[str, list[float] | None]] = {}
+    expected = {}
+    for clip, names in by_clip.items():
+        for k, name in enumerate(names):
+            state = record["images"][name]["state"]
+            answers.setdefault(clip, {})[str(k)] = [1.0, 2.0] if state == "none" else None
+            expected[name] = {"none": "visual", "seen": "seen"}.get(state, "hidden")
+    (out / clips.VISUAL_FILE).write_text(json.dumps(answers))
+    again = json.loads(clips.prefill(out, config=cfg, log=lambda _: None).read_text())
+    assert {n: again["images"][n]["state"] for n in expected} == expected
     with pytest.raises(RuntimeError, match="from scratch"):
         clips.prefill(held, log=lambda _: None)
     held_record = clips.prefill(held, config=cfg, allow_holdout=True, log=lambda _: None)

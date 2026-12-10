@@ -188,9 +188,10 @@ def ball_tracks(
     record: dict[str, Any], frames: dict[str, int], clips: list[list[str]], label_id: int
 ) -> list[dict[str, Any]]:
     """One CVAT track per clip from a ball prefill record. A keyframe where the ball path or
-    the detector saw the ball or it was placed by eye, nothing where the path filled a gap (CVAT fills in between keyframes in a straight line,
-    as the ball step does) except at a clip's first and last frame, and `outside` where the
-    ball is unknown. Each track ends after its clip's last frame, so it never runs into the
+    the detector saw the ball or it was placed by eye, nothing where the path filled a gap
+    (CVAT fills in between keyframes in a straight line, as the ball step does) except at a
+    clip's first and last frame, and `outside` where the ball is unknown or was judged hidden
+    by eye. Each track ends after its clip's last frame, so it never runs into the
     next clip."""
     n_frames = len(frames)
     tracks = []
@@ -205,7 +206,7 @@ def ball_tracks(
                 last = [p["x"], p["y"]]
                 shapes.append(_point(frames[name], last, outside=False))
                 visible = True
-            elif p["state"] == "none" and visible:
+            elif p["state"] in ("none", "hidden") and visible:
                 assert last is not None
                 shapes.append(_point(frames[name], last, outside=True))
                 visible = False
