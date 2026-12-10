@@ -547,6 +547,9 @@ def ball_sample_clips(
         int, typer.Option("--crowded", help="Clips with the ball among players' feet")
     ] = 0,
     open_: Annotated[int, typer.Option("--open", help="Clips of ordinary play")] = 0,
+    near: Annotated[
+        int, typer.Option("--near", help="Clips with the ball close to the camera")
+    ] = 0,
     holdout: Annotated[
         int,
         typer.Option(
@@ -569,7 +572,7 @@ def ball_sample_clips(
     try:
         sample_clips(
             name,
-            {"fast": fast, "crowded": crowded, "open": open_},
+            {"fast": fast, "crowded": crowded, "open": open_, "near": near},
             holdout=holdout,
             matches=match,
             purpose=purpose,

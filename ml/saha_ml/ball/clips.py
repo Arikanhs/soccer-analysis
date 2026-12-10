@@ -12,12 +12,14 @@ data/datasets/<YYYY-MM-DD>_<name>/
                    `saha ball prefill` adds them (state "visual")
 
 Clips come from tracked matches (`saha run-match <id> --stage detect --stage track`), since
-the ball path shows where the hard moments are. Three kinds:
+the ball path shows where the hard moments are. Four kinds:
 - fast: the ball path lost the ball for `fast_gap_s` and found it again at least
   `fast_jump_px` away: most likely a long ball or a shot the detector lost in flight, which
   is what the multi-frame model is for;
 - crowded: the ball seen with at least `crowded_people` people's feet within `crowded_px`;
-- open: anywhere in good footage, so the model also learns ordinary play.
+- open: anywhere in good footage, so the model also learns ordinary play;
+- near: the ball seen at least `near_min_y` down the picture, close to the camera (often
+  behind the near glass), which the first ball model missed.
 The matches take turns, so every match gives clips. Clips never come within `min_gap_s` of
 each other or of frames already in a dataset. With `holdout`, that many clips (the kinds
 taking turns) go to <name>-holdout: labeled from scratch, never pre-filled or trained on, to
@@ -49,7 +51,7 @@ from saha_ml.paths import data_dir, git_commit
 from saha_ml.quality.run import load_segments
 from saha_ml.track.tracking import track_dir
 
-KINDS = ("fast", "crowded", "open")
+KINDS = ("fast", "crowded", "open", "near")
 DATASET_KIND = "ball-clips"
 VISUAL_FILE = "visual.json"
 
@@ -96,6 +98,11 @@ def crowded_moments(
     return out
 
 
+def near_moments(seen: list[tuple[int, float, float]], cfg: ClipsConfig) -> list[int]:
+    """Frames where the ball was seen at least `near_min_y` down the picture."""
+    return [frame for frame, _, y in seen if y >= cfg.near_min_y]
+
+
 def good_ranges(match_id: str, fps: float) -> list[tuple[int, int]]:
     """[start, end) frames of the coverage pass's good footage."""
     return [
@@ -140,6 +147,7 @@ def moments(match_id: str, cfg: ClipsConfig) -> dict[str, list[int]]:
         "fast": fast_moments(known, fps, cfg),
         "crowded": crowded_moments(seen, feet, cfg),
         "open": [f for a, b_ in good_ranges(match_id, fps) for f in range(a, b_, step)],
+        "near": near_moments(seen, cfg),
     }
 
 

@@ -13,7 +13,14 @@ import pyarrow.parquet as pq
 import pytest
 
 from saha_ml.ball import clips
-from saha_ml.ball.clips import Clip, crowded_moments, fast_moments, pick_clips, split_holdout
+from saha_ml.ball.clips import (
+    Clip,
+    crowded_moments,
+    fast_moments,
+    near_moments,
+    pick_clips,
+    split_holdout,
+)
 from saha_ml.ball.labels import parse_video_xml
 from saha_ml.ingest.pipeline import ingest
 from saha_ml.labeling.cvat import ball_tracks
@@ -50,6 +57,12 @@ def _pick(counts: dict[str, int], taken: dict[str, list[float]] | None = None) -
         taken=taken or {},
         cfg=CFG,
     )
+
+
+def test_near_moments_are_balls_low_in_the_picture() -> None:
+    low = CFG.near_min_y
+    seen = [(1, 500.0, low - 1), (2, 500.0, low), (3, 900.0, 1000.0)]
+    assert near_moments(seen, CFG) == [2, 3]
 
 
 def test_clips_are_apart_inside_good_footage_and_from_every_match() -> None:

@@ -18,6 +18,11 @@ clips:
   crowded_px: 200
   # "open" clips are centred anywhere in good footage, one candidate every this many seconds.
   open_every_s: 1.0
+  # "near": the ball seen at least this low in the picture (pixels of the 1080p video from the
+  # top), so close to the camera, often behind the near glass. Added 2026-12-10: wasb-512 v1
+  # found 28% of such balls in the held-out clips (detector 85%), and only 3% of its training
+  # balls were there (14% of the held-out ones).
+  near_min_y: 750
   jpeg_quality: 95 # frames are saved as JPEG at this quality, like sample-frames
   # `saha ball prefill` also puts a dot on the detector's own most confident ball where the ball
   # path has none or only a straight-line fill, if it scores at least this. On the labeled trial
