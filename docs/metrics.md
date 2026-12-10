@@ -173,3 +173,12 @@ How often the dots placed before the captain's review were right, checked agains
 | 2026-12-09 | detector's own ball dots, score at least 0.25 | 33 | 21 | 63.6 | – | – | right = within 12 px of the captain's label |
 | 2026-12-09 | detector's own ball dots, score at least 0.5 (used) | 24 | 19 | 79.2 | – | – | right = within 12 px of the captain's label |
 | 2026-12-09 | dots placed by eye (Claude) | 25 | 22 | **88.0** | 2.9 | 11 | right = within 12 px of the captain's label; 1 dot further off, 2 where no ball was labeled |
+
+### 2026-12-09_ball-near
+
+| Date | Model | Dots | Right | Right % | Median error px | Left unsure | Notes |
+|---|---|--:|--:|--:|--:|--:|---|
+| 2026-12-10 | dots placed by eye (Claude) | 90 | 88 | 97.8 | **0.0** | 9 | right = within 12 px of the captain's label; 2 further off, 0 where no ball was labeled |
+| 2026-12-10 | detector's own ball dots, score at least 0.5 (used) | 35 | 29 | 82.9 | 3.0 | – | right = within 12 px of the captain's label; 6 further off, 0 where no ball was labeled |
+| 2026-12-10 | ball path's own sightings | 660 | 657 | 99.6 | **0.0** | – | right = within 12 px of the captain's label; 3 further off, 0 where no ball was labeled |
+| 2026-12-10 | no-ball answers by eye (Claude) | 141 | 141 | **100.0** | – | – | answers, not dots: right = the captain also left the frame without a ball |

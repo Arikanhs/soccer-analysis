@@ -34,7 +34,7 @@ clips:
 # clips. Targets, loss (weighted BCE) and the starting learning rate follow WASB's own setup.
 train:
   # Labeled ball-clips datasets to learn from. Held-out and golden ones are refused.
-  datasets: [2026-12-07_ball-trial, 2026-12-08_ball-v1]
+  datasets: [2026-12-07_ball-trial, 2026-12-08_ball-v1, 2026-12-09_ball-near]
   # Whole clips per match set aside to watch training and keep the best epoch (not the test,
   # which is the held-out clips).
   val_share: 0.15
