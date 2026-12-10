@@ -9,7 +9,13 @@ captain's labels (saha_ml/ball/metrics.py), overall and per clip kind:
 - detector: the detector's most confident ball box per frame (its centre), at the ball
   step's `start_score`;
 - <run> or <run>/<folder>: a trained ball model (`saha ball train`), at the threshold chosen
-  on its own validation clips (train.json), never on these.
+  on its own validation clips (train.json), never on these;
+- path, rebuilt around each clip: the track stage's ball step (track/ball.py) run again on
+  the detector's balls of `path_pad_s` before to `path_pad_s` after each clip: the like-for-like
+  baseline for the next one;
+- path + <model>: the same, with the model's dots as candidates too (each at least the model's
+  threshold; starting ball tracks only if `ball.model_starts_tracks` in configs/track.yaml);
+  the model runs on those frames of the video.
 
 Writes data/reports/ball/eval_<time>.json and prints a table.
 """
@@ -17,12 +23,14 @@ Writes data/reports/ball/eval_<time>.json and prints a table.
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import cv2
+import numpy as np
 import pyarrow.parquet as pq
 
 from saha_ml.ball.clips import load_clips_info
@@ -30,12 +38,13 @@ from saha_ml.ball.config import load_ball_config
 from saha_ml.ball.labels import latest_clips_export
 from saha_ml.ball.metrics import Point, Scored, score
 from saha_ml.ball.train import TRAIN_INFO, LabeledClip, load_labeled_clips, windows_of
-from saha_ml.detect.wasb import FRAMES_IN
+from saha_ml.detect.wasb import DRAW_SIZE_PX, FRAMES_IN
 from saha_ml.labeling.cvat import PREFILL_FILE
 from saha_ml.paths import data_dir, git_commit, models_dir
 from saha_ml.track.tracking import track_dir
 
 Predictions = dict[str, list[Scored | None]]  # clip id -> the ball per frame
+AROUND = "path, rebuilt around each clip"
 
 
 def frame_of(path: Path) -> int:
@@ -99,20 +108,32 @@ def find_model(ref: str) -> tuple[Path, dict[str, Any]]:
     return folder, json.loads((folder / TRAIN_INFO).read_text())
 
 
-def model_balls(
-    clips: Sequence[LabeledClip], ref: str, device: str
-) -> tuple[Predictions, float, str]:
+def load_model(ref: str, device: str, min_score: float | None = None) -> tuple[Any, float, str]:
+    """A trained ball model, its threshold (chosen on its own validation clips) and its name.
+    Heatmap peaks below `min_score` (default: the threshold) are not kept."""
     from saha_ml.detect.config import load_detect_config
     from saha_ml.detect.wasb import WASBBallDetector, fetch_wasb
 
     folder, info = find_model(ref)
     if info["threshold"] is None:
         raise RuntimeError(f"{folder}: trained without validation clips, so no threshold")
+    threshold = float(info["threshold"])
     wasb_cfg = load_detect_config().wasb
     fetch_wasb(wasb_cfg)
     model = WASBBallDetector(
-        wasb_cfg, info["run"]["input"], device, min_score=0.05, weights=folder / info["weights"]
+        wasb_cfg,
+        info["run"]["input"],
+        device,
+        min_score=threshold if min_score is None else min_score,
+        weights=folder / info["weights"],
     )
+    return model, threshold, str(folder.relative_to(models_dir()))
+
+
+def model_balls(
+    clips: Sequence[LabeledClip], ref: str, device: str
+) -> tuple[Predictions, float, str]:
+    model, threshold, name = load_model(ref, device, min_score=0.05)
     out: Predictions = {}
     for clip in clips:
         frames = [cv2.imread(str(p)) for p in clip.images]
@@ -124,8 +145,80 @@ def model_balls(
                     b = best.box
                     balls[s + k] = ((b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2, best.score)
         out[clip.id] = balls
-    name = str(folder.relative_to(models_dir()))
-    return out, float(info["threshold"]), name
+    return out, threshold, name
+
+
+def read_frames(capture: cv2.VideoCapture, first: int, last: int) -> list[np.ndarray]:
+    """Frames [first, last) of an open video."""
+    from saha_ml.ingest.sampler import read_frame
+
+    frames = [read_frame(capture, first)]
+    for frame in range(first + 1, last):
+        ok, image = capture.read()
+        if not ok:
+            raise RuntimeError(f"cannot read frame {frame}")
+        frames.append(image)
+    return frames
+
+
+def paths_around_clips(
+    clips: Sequence[LabeledClip], pad_s: float, model: tuple[Any, float] | None = None
+) -> Predictions:
+    """The ball step (track/ball.py) run again on `pad_s` before to `pad_s` after each clip,
+    from the detector's balls and, with `model` (a loaded model and its threshold), its dots."""
+    from saha_ml.ingest.pipeline import load_ingested, video_dir
+    from saha_ml.track import ball
+    from saha_ml.track.config import load_track_config
+    from saha_ml.track.detections import MatchDetections, load_detections
+
+    stage = load_track_config().ball
+    out: Predictions = {}
+    for match in sorted({c.match_id for c in clips}):
+        dets = load_detections(match)
+        meta = load_ingested(match)
+        pad = round(pad_s * dets.fps)
+        capture = None
+        if model is not None:
+            capture = cv2.VideoCapture(str(video_dir(match) / meta.video.path))
+            if not capture.isOpened():
+                raise RuntimeError(f"cannot open the video of {match}")
+        try:
+            for clip in (c for c in clips if c.match_id == match):
+                first = max(0, frame_of(clip.images[0]) - pad)
+                last = min(meta.video.n_frames, frame_of(clip.images[-1]) + 1 + pad)
+                frames = [f for f in dets.frames if first <= f < last]
+                window = MatchDetections(
+                    frames,
+                    {f: dets.by_frame[f] for f in frames if f in dets.by_frame},
+                    dets.every_n,
+                    dets.fps,
+                )
+                dots = None
+                if model is not None and capture is not None:
+                    net, threshold = model
+                    images = read_frames(capture, first, last)
+                    by_frame: dict[int, list[ball.Dot]] = {}
+                    for s in windows_of(len(images)):
+                        found = net.predict_clip(images[s : s + FRAMES_IN])
+                        for k, ds in enumerate(found):
+                            by_frame[first + s + k] = [(d.box.cx, d.box.cy, d.score) for d in ds]
+                    start = threshold if stage.model_starts_tracks else math.inf
+                    dots = ball.ModelDots(by_frame, start, threshold, DRAW_SIZE_PX)
+                tracks = ball.link(ball.candidates(window, stage, dots), stage, dets.fps)
+                chosen = ball.chain(tracks, stage)
+                rows = {
+                    r["frame"]: r for r in ball.ball_rows(chosen.tracks, frames, dets.fps, stage)
+                }
+                out[clip.id] = [
+                    None
+                    if (r := rows.get(frame_of(p))) is None or r["img_x"] is None
+                    else (r["img_x"], r["img_y"], 1.0)
+                    for p in clip.images
+                ]
+        finally:
+            if capture is not None:
+                capture.release()
+    return out
 
 
 def summarize(
@@ -189,10 +282,19 @@ def evaluate(
             clips, detector_balls(clips), load_track_config().ball.start_score, match_px
         ),
     }
+    pad_s = cfg.eval.path_pad_s
+    if models:
+        results[AROUND] = {
+            **summarize(clips, paths_around_clips(clips, pad_s), 0.0, match_px),
+            "weights": None,
+        }
     dev = pick_device(device or cfg.train.device)
     for ref in models:
         preds, threshold, name = model_balls(clips, ref, dev)
-        results[name] = summarize(clips, preds, threshold, match_px)
+        results[name] = {**summarize(clips, preds, threshold, match_px), "weights": name}
+        net, threshold, name = load_model(ref, dev)
+        preds = paths_around_clips(clips, pad_s, (net, threshold))
+        results[f"path + {name}"] = {**summarize(clips, preds, 0.0, match_px), "weights": name}
 
     kinds = sorted({c.kind for c in clips})
     log(
@@ -218,6 +320,7 @@ def evaluate(
         "prefilled": prefilled,  # held-out datasets labeled from a pre-fill, not from scratch
         "clips": {c.id: c.kind for c in clips},
         "match_px": match_px,
+        "path_pad_s": pad_s,
         "results": results,
         "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "git_commit": git_commit(),

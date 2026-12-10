@@ -68,6 +68,7 @@ class BallTrainConfig(ConfigModel):
 
 class BallEvalConfig(ConfigModel):
     datasets: list[str]
+    path_pad_s: float = Field(ge=0)
 
 
 class BallConfig(ConfigModel):

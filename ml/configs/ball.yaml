@@ -63,3 +63,7 @@ train:
 # path, the detector's ball and trained ball models are scored on.
 eval:
   datasets: [2026-12-07_ball-trial-holdout, 2026-12-08_ball-v1-holdout]
+  # With a model, the ball step is also run again on this many seconds before and after each
+  # clip, from the detector alone and with the model's dots: enough to link the ball into the
+  # clip, and less than the 6 s every clip keeps from the others (clips.min_gap_s).
+  path_pad_s: 2.0

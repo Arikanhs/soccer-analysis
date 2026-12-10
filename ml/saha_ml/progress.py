@@ -188,7 +188,7 @@ def from_ball_eval(path: Path) -> list[Entry]:
                     kind="test",
                     benchmark=bench,
                     subject=method,
-                    weights=None if method in ("path", "detector") else method,
+                    weights=res.get("weights", None if method in ("path", "detector") else method),
                     date=r["created_at"],
                     source=_source(path),
                     git_commit=r.get("git_commit"),
@@ -429,7 +429,9 @@ SECTIONS = [
         "test",
         "Ball",
         "`saha ball eval` on the held-out clips, scored per frame (configs/ball.yaml). The path is "
-        "the track stage's ball; the detector is its most confident ball box per frame.",
+        "the track stage's ball; the detector is its most confident ball box per frame. The path "
+        "rebuilt around each clip is the same ball step run on a few seconds around each clip, "
+        "and path + <model> that step with the model's dots as well.",
     ),
     (
         "detector",

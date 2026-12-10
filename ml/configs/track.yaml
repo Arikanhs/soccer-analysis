@@ -54,6 +54,11 @@ ball:
   # Kalman filter (constant velocity): how much the ball's speed can change in a frame, and
   # how far a detected centre can be from the true one, in pixels.
   kalman: { accel_px: 10, measure_px: 3 }
+  # A trained ball model's dots (`saha ball train`) are candidates too, from the model's own
+  # threshold (train.json) up. May they start ball tracks, or only continue them? On wasb-512
+  # v2's 8 validation clips (never trained on), starting brought in strays: F1 82.1 against
+  # 84.1 for the detector alone; only continuing gave 87.2 (recall 82.2, precision 92.7).
+  model_starts_tracks: false
 
 render:
   width: 1280 # review video width in pixels (the height keeps the aspect ratio)

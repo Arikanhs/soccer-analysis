@@ -195,7 +195,7 @@ def run_track(
     rows = track_people(dets, eval_cfg.person_labels, eval_cfg.role_merge_iou, cfg.track)
     tls = tracklets(rows)
     fps = dets.fps
-    linked = ball.link(ball.candidates(dets, cfg.ball.keep_score), cfg.ball, fps)
+    linked = ball.link(ball.candidates(dets, cfg.ball), cfg.ball, fps)
     chosen = ball.chain(linked, cfg.ball)
     balls = ball.ball_rows(chosen.tracks, dets.frames, fps, cfg.ball)
 

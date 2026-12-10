@@ -1,4 +1,5 @@
-"""The ball step: at most one ball position per frame, from the detector's ball candidates.
+"""The ball step: at most one ball position per frame, from the detector's ball candidates and,
+when given, a trained ball model's dots (`saha ball train`).
 
 1. Link: candidates are linked frame to frame into short ball tracks. A constant-velocity
    Kalman filter predicts where each track's ball goes next, and a candidate continues the
@@ -8,7 +9,10 @@
    track's second sighting may be anywhere within `max_speed_px`, as its speed isn't known
    yet. A candidate at least `start_score` confident that continues no track starts one;
    weaker ones (down to `keep_score`) only continue a track, which keeps the ball through a
-   crowd, where the detector is less sure. A track not seen for `lost_s` ends.
+   crowd, where the detector is less sure. A track not seen for `lost_s` ends. A ball
+   model's dots are candidates too, judged by the model's own `start_score` and `keep_score`
+   (`ModelDots`; `model_starts_tracks` says whether they may start tracks at all); a dot on a
+   ball the detector found as well counts once, at the detector's position.
 2. Chain: tracks seen in fewer than `min_frames` frames are dropped (stray detections: a
    shoe, a head, a glove). The rest are joined into one path through the match, the one with
    the most evidence (sum of scores): tracks in a path don't overlap in time, and between one
@@ -25,37 +29,84 @@ coordinates come with the homography (Phase M3).
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from itertools import pairwise
-from typing import Any
+from typing import Any, NamedTuple
 
 import numpy as np
 
 from saha_ml.track.config import BallStage
 from saha_ml.track.detections import MatchDetections
 
-Candidate = tuple[float, float, float]  # x, y (centre, pixels), score
+Dot = tuple[float, float, float]  # x, y (centre, pixels), score
 
 
-def candidates(dets: MatchDetections, keep_score: float) -> dict[int, list[Candidate]]:
-    """Ball candidates per frame. Two boxes on one ball (closer than its size) count once:
-    the more confident."""
+class Candidate(NamedTuple):
+    x: float  # centre, pixels
+    y: float
+    score: float
+    starts: bool  # confident enough to start a ball track
+
+
+@dataclass(frozen=True)
+class ModelDots:
+    """A trained ball model's dots per frame, with the model's own scores: a dot at least
+    `start_score` may start a ball track, weaker ones down to `keep_score` only continue one."""
+
+    by_frame: dict[int, Sequence[Dot]]
+    start_score: float
+    keep_score: float
+    size_px: float  # how close two dots must be to count as one ball
+
+
+def _same_ball(
+    found: Sequence[Candidate], sizes: Sequence[float], x: float, y: float, size: float
+) -> int | None:
+    """The candidate already found that (x, y) is on, if any: closer than either's size."""
+    for i, (c, other) in enumerate(zip(found, sizes, strict=True)):
+        if np.hypot(x - c.x, y - c.y) <= max(size, other):
+            return i
+    return None
+
+
+def candidates(
+    dets: MatchDetections, stage: BallStage, model: ModelDots | None = None
+) -> dict[int, list[Candidate]]:
+    """Ball candidates per frame. Two on one ball (closer than its size) count once: the more
+    confident detector box, which a model dot on it may let start a track, and whose score
+    becomes the higher of the two."""
     out: dict[int, list[Candidate]] = {}
     for frame in dets.frames:
         balls = sorted(
-            (d for d in dets.by_frame.get(frame, []) if d.kind == "ball" and d.score >= keep_score),
+            (
+                d
+                for d in dets.by_frame.get(frame, [])
+                if d.kind == "ball" and d.score >= stage.keep_score
+            ),
             key=lambda d: -d.score,
         )
         found: list[Candidate] = []
         sizes: list[float] = []
         for d in balls:
             size = max(d.box.w, d.box.h)
-            if all(
-                np.hypot(d.box.cx - x, d.box.cy - y) > max(size, other)
-                for (x, y, _), other in zip(found, sizes, strict=True)
-            ):
-                found.append((d.box.cx, d.box.cy, d.score))
+            if _same_ball(found, sizes, d.box.cx, d.box.cy, size) is None:
+                found.append(Candidate(d.box.cx, d.box.cy, d.score, d.score >= stage.start_score))
                 sizes.append(size)
+        if model is not None:
+            dots = sorted(
+                (p for p in model.by_frame.get(frame, ()) if p[2] >= model.keep_score),
+                key=lambda p: -p[2],
+            )
+            for x, y, score in dots:
+                starts = score >= model.start_score
+                i = _same_ball(found, sizes, x, y, model.size_px)
+                if i is None:
+                    found.append(Candidate(x, y, score, starts))
+                    sizes.append(model.size_px)
+                else:
+                    c = found[i]
+                    found[i] = c._replace(score=max(c.score, score), starts=c.starts or starts)
         if found:
             out[frame] = found
     return out
@@ -103,7 +154,7 @@ class BallTrack:
 
     @property
     def evidence(self) -> float:
-        return sum(p[2] for p in self.points)
+        return sum(p.score for p in self.points)
 
 
 def link(cands: dict[int, list[Candidate]], stage: BallStage, fps: float) -> list[BallTrack]:
@@ -121,8 +172,8 @@ def link(cands: dict[int, list[Candidate]], stage: BallStage, fps: float) -> lis
             guess = t.kalman.predict(steps)
             fresh = len(t.frames) == 1 and steps == 1
             gate = stage.max_speed_px if fresh else stage.link_px * steps
-            for ci, (x, y, _) in enumerate(found):
-                off = float(np.hypot(x - guess[0], y - guess[1]))
+            for ci, c in enumerate(found):
+                off = float(np.hypot(c.x - guess[0], c.y - guess[1]))
                 if off <= gate:
                     pairs.append((off, ti, ci))
         used_t: set[int] = set()
@@ -133,14 +184,13 @@ def link(cands: dict[int, list[Candidate]], stage: BallStage, fps: float) -> lis
             used_t.add(ti)
             used_c.add(ci)
             t = active[ti]
-            x, y, _ = found[ci]
-            t.kalman.update(frame - t.last, x, y)
+            t.kalman.update(frame - t.last, found[ci].x, found[ci].y)
             t.frames.append(frame)
             t.points.append(found[ci])
-        for ci, (x, y, score) in enumerate(found):
-            if ci not in used_c and score >= stage.start_score:
-                k = Kalman(x, y, stage.kalman.accel_px, stage.kalman.measure_px)
-                active.append(BallTrack([frame], [(x, y, score)], k))
+        for ci, c in enumerate(found):
+            if ci not in used_c and c.starts:
+                k = Kalman(c.x, c.y, stage.kalman.accel_px, stage.kalman.measure_px)
+                active.append(BallTrack([frame], [c], k))
     done += active
     return sorted(done, key=lambda t: t.frames[0])
 
@@ -155,8 +205,8 @@ class Chosen:
 def _can_follow(a: BallTrack, b: BallTrack, max_speed_px: float) -> bool:
     if a.last >= b.frames[0]:
         return False
-    (xa, ya, _), (xb, yb, _) = a.points[-1], b.points[0]
-    return bool(np.hypot(xb - xa, yb - ya) <= max_speed_px * (b.frames[0] - a.last))
+    pa, pb = a.points[-1], b.points[0]
+    return bool(np.hypot(pb.x - pa.x, pb.y - pa.y) <= max_speed_px * (b.frames[0] - a.last))
 
 
 def chain(tracks: list[BallTrack], stage: BallStage) -> Chosen:
@@ -197,12 +247,12 @@ def ball_rows(
         span = b - a
         if span <= 1 or span > max_gap:
             continue
-        (xa, ya, _), (xb, yb, _) = seen[a], seen[b]
-        if np.hypot(xb - xa, yb - ya) > stage.max_speed_px * span:
+        pa, pb = seen[a], seen[b]
+        if np.hypot(pb.x - pa.x, pb.y - pa.y) > stage.max_speed_px * span:
             continue
         for f in range(a + 1, b):
             w = (f - a) / span
-            filled[f] = (xa + w * (xb - xa), ya + w * (yb - ya))
+            filled[f] = (pa.x + w * (pb.x - pa.x), pa.y + w * (pb.y - pa.y))
     rows = []
     for f in frames:
         row: dict[str, Any] = {
@@ -217,7 +267,7 @@ def ball_rows(
             "in_gap": False,
         }
         if f in seen:
-            row["img_x"], row["img_y"], row["conf"] = seen[f]
+            row["img_x"], row["img_y"], row["conf"] = seen[f].x, seen[f].y, seen[f].score
         elif f in filled:
             row["img_x"], row["img_y"] = filled[f]
             row["interpolated"] = True

@@ -19,7 +19,7 @@ def _ball(x: float, y: float, score: float = 0.9) -> Detection:
 
 def _rows(by_frame: dict[int, list[Detection]], n_frames: int) -> list[dict]:
     dets = MatchDetections(list(range(n_frames)), by_frame, every_n=1, fps=FPS)
-    tracks = ball.link(ball.candidates(dets, STAGE.keep_score), STAGE, FPS)
+    tracks = ball.link(ball.candidates(dets, STAGE), STAGE, FPS)
     chosen = ball.chain(tracks, STAGE)
     return ball.ball_rows(chosen.tracks, dets.frames, FPS, STAGE)
 
@@ -47,7 +47,7 @@ def test_short_gaps_are_filled_and_long_ones_marked() -> None:
 def test_a_long_ball_stays_one_track() -> None:
     by_frame = {f: [_ball(100 + 120 * f, 400 + 10 * f, 0.6)] for f in range(14)}
     tracks = ball.link(
-        ball.candidates(MatchDetections(list(range(14)), by_frame, 1, FPS), STAGE.keep_score),
+        ball.candidates(MatchDetections(list(range(14)), by_frame, 1, FPS), STAGE),
         STAGE,
         FPS,
     )
@@ -71,7 +71,7 @@ def test_of_two_tracks_at_once_the_better_supported_wins() -> None:
 def test_two_boxes_on_one_ball_count_once() -> None:
     by_frame = {f: [_ball(500 + 4 * f, 500, 0.9), _ball(505 + 4 * f, 503, 0.6)] for f in range(30)}
     dets = MatchDetections(list(range(30)), by_frame, every_n=1, fps=FPS)
-    tracks = ball.link(ball.candidates(dets, STAGE.keep_score), STAGE, FPS)
+    tracks = ball.link(ball.candidates(dets, STAGE), STAGE, FPS)
     assert len(tracks) == 1
 
 
@@ -102,6 +102,44 @@ def test_a_kick_starts_a_new_track_that_joins_the_path() -> None:
     by_frame = {f: [_ball(500, 500, 0.9)] for f in range(10)}  # at a player's feet
     by_frame.update({f: [_ball(500 + 110 * (f - 9), 500, 0.7)] for f in range(10, 18)})
     dets = MatchDetections(list(range(18)), by_frame, every_n=1, fps=FPS)
-    tracks = ball.link(ball.candidates(dets, STAGE.keep_score), STAGE, FPS)
+    tracks = ball.link(ball.candidates(dets, STAGE), STAGE, FPS)
     chosen = ball.chain(tracks, STAGE)
     assert len(chosen.tracks) == 2 and sum(len(t.frames) for t in chosen.tracks) == 18
+
+
+def _dots(by_frame: dict[int, list[ball.Dot]], start: float = 0.5, keep: float = 0.3):
+    return ball.ModelDots(by_frame, start_score=start, keep_score=keep, size_px=14.0)
+
+
+def test_a_models_dots_fill_in_where_the_detector_misses() -> None:
+    # The detector sees the ball at a player's feet, then loses it once it's kicked (blurred);
+    # the ball model keeps finding it.
+    dets = MatchDetections(
+        list(range(30)), {f: [_ball(500, 500, 0.9)] for f in range(10)}, every_n=1, fps=FPS
+    )
+    model = _dots({f: [(500 + 60 * (f - 9), 500, 0.8)] for f in range(10, 30)})
+    without = ball.chain(ball.link(ball.candidates(dets, STAGE), STAGE, FPS), STAGE)
+    with_model = ball.chain(ball.link(ball.candidates(dets, STAGE, model), STAGE, FPS), STAGE)
+    assert sum(len(t.frames) for t in without.tracks) == 10
+    assert sum(len(t.frames) for t in with_model.tracks) == 30
+    rows = ball.ball_rows(with_model.tracks, dets.frames, FPS, STAGE)
+    assert rows[20]["img_x"] == 500 + 60 * 11 and rows[20]["conf"] == 0.8
+
+
+def test_a_model_dot_on_a_detector_ball_counts_once() -> None:
+    # A weak detector box (can't start a track alone) with a confident dot on it: one
+    # candidate, at the box's centre, that may start a track, with the higher score.
+    dets = MatchDetections([0], {0: [_ball(700, 300, 0.2)]}, every_n=1, fps=FPS)
+    cands = ball.candidates(dets, STAGE, _dots({0: [(703, 302, 0.9)]}))
+    assert cands == {0: [ball.Candidate(700, 300, 0.9, True)]}
+
+
+def test_weak_model_dots_continue_a_track_but_never_start_one() -> None:
+    dets = MatchDetections(list(range(40)), {}, every_n=1, fps=FPS)
+    dots = {f: [(300 + 3 * f, 300, 0.9 if f < 5 else 0.4)] for f in range(20)}
+    dots.update({f: [(1500, 900, 0.4)] for f in range(30, 40)})  # weak only
+    tracks = ball.link(ball.candidates(dets, STAGE, _dots(dots)), STAGE, FPS)
+    rows = ball.ball_rows(ball.chain(tracks, STAGE).tracks, dets.frames, FPS, STAGE)
+    assert all(r["img_x"] is not None for r in rows[:20])
+    assert all(r["in_gap"] for r in rows[30:])
+    assert ball.candidates(dets, STAGE, _dots({0: [(10, 10, 0.29)]})) == {}  # under keep

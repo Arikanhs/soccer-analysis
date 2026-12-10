@@ -37,6 +37,7 @@ class BallStage(ConfigModel):
     min_frames: int = Field(ge=1)
     max_gap_s: float = Field(ge=0)
     kalman: Kalman
+    model_starts_tracks: bool
 
     @model_validator(mode="after")
     def _scores(self) -> BallStage:
