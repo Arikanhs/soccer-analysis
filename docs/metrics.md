@@ -153,6 +153,7 @@ Labeled: ball in 607 of 720 frames.
 | 2026-12-10 | path + wasb-512/2026-12-10_v2: dots start tracks from 0.8, continue them from 0.35 (`wasb-512/2026-12-10_v2`) | 82.2 | **92.8** | **87.2** | 0.7 | – | the ball step run on 2 s around each clip |
 | 2026-12-10 | path + wasb-512/2026-12-10_v2: dots continue tracks from 0.35, never start them (`wasb-512/2026-12-10_v2`) | 82.2 | **92.8** | **87.2** | 0.7 | – | the ball step run on 2 s around each clip |
 | 2026-12-10 | path + wasb-512/2026-12-10_v2: dots continue tracks from 0.2, never start them (`wasb-512/2026-12-10_v2`) | 82.4 | 91.4 | 86.7 | 0.7 | – | the ball step run on 2 s around each clip |
+| 2026-12-11 | wasb-1024 (`wasb-1024/2026-12-11_v1b`) | 57.3 | 83.7 | 68.0 | 2.2 | 0.30 | stopped after at least 16 of 30 epochs (Colab), so before the learning-rate drops at 20 and 25; best.pt is from epoch 16 and the run wrote no train.json; scored on the Mac; threshold chosen on these clips, as training does |
 
 ## Tracking runs
 
