@@ -136,16 +136,21 @@ def model_balls(
     model, threshold, name = load_model(ref, device, min_score=0.05)
     out: Predictions = {}
     for clip in clips:
-        frames = [cv2.imread(str(p)) for p in clip.images]
-        balls: list[Scored | None] = [None] * len(frames)
-        for s in windows_of(len(frames)):
-            for k, dets in enumerate(model.predict_clip(frames[s : s + FRAMES_IN])):
-                best = max(dets, key=lambda d: d.score, default=None)
-                if best is not None:
-                    b = best.box
-                    balls[s + k] = ((b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2, best.score)
-        out[clip.id] = balls
+        out[clip.id] = best_dots(model, [cv2.imread(str(p)) for p in clip.images])
     return out, threshold, name
+
+
+def best_dots(model: Any, frames: Sequence[np.ndarray]) -> list[Scored | None]:
+    """A loaded ball model's best dot in each of a clip's consecutive frames (or None), run on
+    windows of FRAMES_IN frames that cover each frame once (the last may overlap)."""
+    balls: list[Scored | None] = [None] * len(frames)
+    for s in windows_of(len(frames)):
+        for k, dets in enumerate(model.predict_clip(list(frames[s : s + FRAMES_IN]))):
+            best = max(dets, key=lambda d: d.score, default=None)
+            if best is not None:
+                b = best.box
+                balls[s + k] = ((b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2, best.score)
+    return balls
 
 
 def read_frames(capture: cv2.VideoCapture, first: int, last: int) -> list[np.ndarray]:
@@ -166,13 +171,26 @@ def paths_around_clips(
 ) -> Predictions:
     """The ball step (track/ball.py) run again on `pad_s` before to `pad_s` after each clip,
     from the detector's balls and, with `model` (a loaded model and its threshold), its dots."""
+    return {
+        clip_id: [
+            None if r is None or r["img_x"] is None else (r["img_x"], r["img_y"], 1.0) for r in rows
+        ]
+        for clip_id, rows in ball_rows_around_clips(clips, pad_s, model).items()
+    }
+
+
+def ball_rows_around_clips(
+    clips: Sequence[LabeledClip], pad_s: float, model: tuple[Any, float] | None = None
+) -> dict[str, list[dict[str, Any] | None]]:
+    """`paths_around_clips`, as the ball step's row (track/ball.parquet's columns) for each
+    frame of each clip, or None."""
     from saha_ml.ingest.pipeline import load_ingested, video_dir
     from saha_ml.track import ball
     from saha_ml.track.config import load_track_config
     from saha_ml.track.detections import MatchDetections, load_detections
 
     stage = load_track_config().ball
-    out: Predictions = {}
+    out: dict[str, list[dict[str, Any] | None]] = {}
     for match in sorted({c.match_id for c in clips}):
         dets = load_detections(match)
         meta = load_ingested(match)
@@ -209,12 +227,7 @@ def paths_around_clips(
                 rows = {
                     r["frame"]: r for r in ball.ball_rows(chosen.tracks, frames, dets.fps, stage)
                 }
-                out[clip.id] = [
-                    None
-                    if (r := rows.get(frame_of(p))) is None or r["img_x"] is None
-                    else (r["img_x"], r["img_y"], 1.0)
-                    for p in clip.images
-                ]
+                out[clip.id] = [rows.get(frame_of(p)) for p in clip.images]
         finally:
             if capture is not None:
                 capture.release()

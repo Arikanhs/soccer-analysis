@@ -6,13 +6,14 @@ from __future__ import annotations
 import csv
 import json
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from saha_ml.ball import clips
+from saha_ml.ball import clips, evaluate
 from saha_ml.ball.clips import (
     Clip,
     crowded_moments,
@@ -22,6 +23,7 @@ from saha_ml.ball.clips import (
     split_holdout,
 )
 from saha_ml.ball.labels import parse_video_xml
+from saha_ml.detect.base import Box, Detection
 from saha_ml.ingest.pipeline import ingest
 from saha_ml.labeling.cvat import ball_tracks
 
@@ -138,8 +140,21 @@ def test_the_detectors_own_ball_fills_the_paths_holes() -> None:
         assert got == {"state": "detector", "x": 105.0, "y": 205.0, "conf": 0.7}
 
 
-def test_detector_and_visual_dots_are_keyframes_on_their_own() -> None:
-    names = [f"m_f{i:06d}.jpg" for i in range(5)]
+def test_a_ball_models_own_dots_fill_the_paths_holes_before_the_detectors() -> None:
+    seen = {"state": "seen", "x": 1.0, "y": 2.0, "conf": 0.9}
+    filled = {"state": "filled", "x": 1.0, "y": 2.0, "conf": None}
+    for point in (seen, filled):  # the path, rebuilt with the model's dots, already chose
+        assert clips.model_sighting(point, (5.0, 5.0, 0.9)) is point
+    none = {"state": "none"}
+    assert clips.model_sighting(none, None) is none
+    got = clips.model_sighting(none, (100.04, 200.06, 0.4567))
+    assert got == {"state": "model", "x": 100.0, "y": 200.1, "conf": 0.457}
+    # the detector's own ball doesn't replace the model's dot
+    assert clips.detector_sighting(got, [Detection(Box(0, 0, 9, 9), "ball", 0.99)], 0.5) is got
+
+
+def test_detector_model_and_visual_dots_are_keyframes_on_their_own() -> None:
+    names = [f"m_f{i:06d}.jpg" for i in range(7)]
     record = {
         "images": {
             names[0]: {"state": "none"},
@@ -147,11 +162,13 @@ def test_detector_and_visual_dots_are_keyframes_on_their_own() -> None:
             names[2]: {"state": "none"},
             names[3]: {"state": "visual", "x": 7.0, "y": 8.0},
             names[4]: {"state": "hidden"},
+            names[5]: {"state": "model", "x": 9.0, "y": 9.0},
+            names[6]: {"state": "none"},
         }
     }
     (track,) = ball_tracks(record, {n: i for i, n in enumerate(names)}, [names], label_id=1)
     got = [(s["frame"], s["outside"]) for s in track["shapes"]]
-    assert got == [(1, False), (2, True), (3, False), (4, True)]
+    assert got == [(1, False), (2, True), (3, False), (4, True), (5, False), (6, True)]
 
 
 def test_answers_by_eye_replace_all_but_the_paths_own_sightings() -> None:
@@ -250,7 +267,11 @@ def _fake_tracked(match: str, n_frames: int) -> None:
 
 
 @needs_ffmpeg
-def test_sample_and_prefill_clips(tmp_path: Path, data_root: Path) -> None:  # noqa: F811
+def test_sample_and_prefill_clips(
+    tmp_path: Path,
+    data_root: Path,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     downloader, _ = fake_downloader(make_clip(tmp_path / "clip.mp4", seconds=12))
     ingest("https://youtu.be/yTW5cxUMdMc", "m-one", downloader=downloader, log=lambda _: None)
     _fake_tracked("m-one", 360)
@@ -278,6 +299,42 @@ def test_sample_and_prefill_clips(tmp_path: Path, data_root: Path) -> None:  # n
         if int(r["frame"]) == 50:
             assert record["images"][Path(r["image"]).name]["state"] == "detector"
 
+    # With a trained ball model (a stand-in here, with a dot in every frame): the path rebuilt
+    # around each clip with its dots (a stand-in too, with the ball in every other frame), and
+    # the model's own dot where that path has none.
+    class FakeModel:
+        def predict_clip(self, frames: list[Any]) -> list[list[Detection]]:
+            assert len(frames) == 3
+            return [[Detection(Box(300, 400, 310, 410), "ball", 0.8)] for _ in frames]
+
+    def fake_path(
+        cs: list[Any], pad_s: float, model: tuple[Any, float]
+    ) -> dict[str, list[dict[str, Any] | None]]:
+        assert pad_s == clips.load_ball_config().eval.path_pad_s and model[1] == 0.4
+        assert all(c.images == tuple(sorted(c.images)) for c in cs)
+        return {
+            c.id: [
+                {"img_x": 7.0, "img_y": 8.0, "conf": 0.5, "interpolated": k % 4 == 2}
+                if k % 2 == 0
+                else None
+                for k in range(len(c.images))
+            ]
+            for c in cs
+        }
+
+    monkeypatch.setattr(evaluate, "load_model", lambda ref, device: (FakeModel(), 0.4, ref))
+    monkeypatch.setattr(evaluate, "ball_rows_around_clips", fake_path)
+    with_model = json.loads(
+        clips.prefill(out, config=cfg, model="wasb-x", device="cpu", log=lambda _: None).read_text()
+    )
+    assert with_model["model"]["name"] == "wasb-x" and with_model["model"]["threshold"] == 0.4
+    assert record["model"] is None
+    for clip in {r["clip"] for r in rows}:
+        names = sorted(Path(r["image"]).name for r in rows if r["clip"] == clip)
+        got = [with_model["images"][n] for n in names]
+        assert [p["state"] for p in got[:4]] == ["seen", "model", "filled", "model"]
+        assert (got[0]["x"], got[1]["x"], got[1]["conf"]) == (7.0, 305.0, 0.8)
+
     # Answers by eye: a point where there was none, no ball over a fill or the detector's own
     # dot, and the path's own sightings kept whatever the answer.
     by_clip: dict[str, list[str]] = {}
@@ -295,6 +352,8 @@ def test_sample_and_prefill_clips(tmp_path: Path, data_root: Path) -> None:  # n
     assert {n: again["images"][n]["state"] for n in expected} == expected
     with pytest.raises(RuntimeError, match="from scratch"):
         clips.prefill(held, log=lambda _: None)
+    with pytest.raises(RuntimeError, match="favour that model"):
+        clips.prefill(held, config=cfg, allow_holdout=True, model="wasb-x", log=lambda _: None)
     held_record = clips.prefill(held, config=cfg, allow_holdout=True, log=lambda _: None)
     assert json.loads(held_record.read_text())["holdout"] is True
     assert record["holdout"] is False

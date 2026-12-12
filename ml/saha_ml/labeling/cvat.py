@@ -187,8 +187,8 @@ def clip_images(dataset: Path) -> list[list[str]]:
 def ball_tracks(
     record: dict[str, Any], frames: dict[str, int], clips: list[list[str]], label_id: int
 ) -> list[dict[str, Any]]:
-    """One CVAT track per clip from a ball prefill record. A keyframe where the ball path or
-    the detector saw the ball or it was placed by eye, nothing where the path filled a gap
+    """One CVAT track per clip from a ball prefill record. A keyframe where the ball path, a
+    ball model or the detector saw the ball or it was placed by eye, nothing where the path filled a gap
     (CVAT fills in between keyframes in a straight line, as the ball step does) except at a
     clip's first and last frame, and `outside` where the ball is unknown or was judged hidden
     by eye. Each track ends after its clip's last frame, so it never runs into the
@@ -202,7 +202,9 @@ def ball_tracks(
         for k, name in enumerate(names):
             p = record["images"][name]
             edge = k in (0, len(names) - 1)
-            if p["state"] in ("seen", "detector", "visual") or (p["state"] == "filled" and edge):
+            if p["state"] in ("seen", "model", "detector", "visual") or (
+                p["state"] == "filled" and edge
+            ):
                 last = [p["x"], p["y"]]
                 shapes.append(_point(frames[name], last, outside=False))
                 visible = True
@@ -346,7 +348,9 @@ def push(
             log(f"{len(clip_names)} clips, one job each")
         if record is not None and clips:
             saved = _upload_ball_prefill(client, task, project_id, record, clip_names)
-            log(f"pre-filled the ball as {saved} tracks, from the ball path and the detector")
+            model = (record.get("model") or {}).get("name")
+            path = f"the ball path with {model}'s dots" if model else "the ball path"
+            log(f"pre-filled the ball as {saved} tracks, from {path} and the detector")
         elif record is not None:
             saved = _upload_prefill(client, task, project_id, record)
             log(f"pre-filled {saved} boxes from {record['candidate']['name']}")

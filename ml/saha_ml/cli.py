@@ -593,14 +593,25 @@ def ball_prefill(
             help="Pre-fill held-out clips too (recorded; `saha ball eval` reports it)",
         ),
     ] = False,
+    model: Annotated[
+        str | None,
+        typer.Option(
+            "--model",
+            help="Also a trained ball model's dots where the path has none or a fill: "
+            "<run> or <run>/<folder>, at its own threshold",
+        ),
+    ] = None,
+    device: Annotated[
+        str | None, typer.Option("--device", help="cuda, mps or cpu (default: the config's)")
+    ] = None,
 ) -> None:
-    """Pre-fill the ball on every frame of the clips from the ball path, for the captain to
-    correct in CVAT (`saha cvat push <dataset> --prefill`). Held-out clips are refused unless
-    --allow-holdout."""
+    """Pre-fill the ball on every frame of the clips from the ball path (and a ball model's
+    dots with --model), for the captain to correct in CVAT (`saha cvat push <dataset>
+    --prefill`). Held-out clips are refused unless --allow-holdout."""
     from saha_ml.ball.clips import prefill
 
     try:
-        prefill(dataset, allow_holdout=allow_holdout, log=typer.echo)
+        prefill(dataset, allow_holdout=allow_holdout, model=model, device=device, log=typer.echo)
     except (RuntimeError, ValueError, FileNotFoundError) as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from exc

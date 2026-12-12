@@ -6,10 +6,12 @@ data/datasets/<YYYY-MM-DD>_<name>/
     manifest.csv   one row per image: match, frame, time, YouTube moment, clip, clip kind
     dataset.json   kind "ball-clips", frames per clip, the clips, settings, counts
     prefill.json   (`saha ball prefill`) the ball path's position per image, to correct, and
-                   the detector's confident sightings where the path has none
+                   where the path has none or a fill, a trained ball model's dot (with
+                   --model) or else the detector's confident sighting
     visual.json    optional: answers given by eye on zoomed crops, {clip: {index in the clip:
                    [x, y], or null / "?" for no ball visible / unsure}}; `saha ball prefill`
-                   puts a point where the path has none, a fill or the detector's own dot
+                   puts a point where the path has none, a fill or a model's or the
+                   detector's own dot
                    (state "visual"), and takes that dot away for null (state "hidden").
                    The path's own sightings are kept either way.
 
@@ -378,8 +380,8 @@ def load_clips_info(dataset: Path) -> dict[str, Any]:
 
 def eye_answer(point: dict[str, Any], answer: tuple[float, float] | None) -> dict[str, Any]:
     """A pre-filled point after an answer by eye (VISUAL_FILE): the ball path's own sightings
-    are kept; a fill, the detector's own dot or no dot becomes the point placed by eye
-    (visual), or no ball (hidden) for None."""
+    are kept; a fill, a model's or the detector's own dot or no dot becomes the point placed
+    by eye (visual), or no ball (hidden) for None."""
     if point["state"] == "seen":
         return point
     if answer is None:
@@ -387,13 +389,28 @@ def eye_answer(point: dict[str, Any], answer: tuple[float, float] | None) -> dic
     return {"state": "visual", "x": round(answer[0], 1), "y": round(answer[1], 1), "conf": None}
 
 
+def model_sighting(point: dict[str, Any], dot: tuple[float, float, float] | None) -> dict[str, Any]:
+    """A pre-filled image's point, or a trained ball model's own dot there (x, y, score, at
+    the model's threshold) where the ball path has none (state "model"). The path's sightings
+    and fills are kept: the path, rebuilt with the model's dots, already took the dots that
+    fit the ball's movement."""
+    if point["state"] != "none" or dot is None:
+        return point
+    return {
+        "state": "model",
+        "x": round(dot[0], 1),
+        "y": round(dot[1], 1),
+        "conf": round(float(dot[2]), 3),
+    }
+
+
 def detector_sighting(
     point: dict[str, Any], dets: list[Detection], min_score: float
 ) -> dict[str, Any]:
     """A pre-filled image's point, or the detector's most confident ball there instead when
     the ball path has none or only a straight-line fill and the ball scores `min_score` or more
-    (state "detector"). Seen points are kept."""
-    if point["state"] == "seen":
+    (state "detector"). Seen points and a model's dots are kept."""
+    if point["state"] in ("seen", "model"):
         return point
     best = max((d for d in dets if d.kind == "ball"), key=lambda d: d.score, default=None)
     if best is None or best.score < min_score:
@@ -426,18 +443,68 @@ def visual_points(
     }
 
 
+def path_with_model(
+    dataset: Path, rows: list[dict[str, str]], ref: str, device: str | None
+) -> tuple[
+    dict[str, dict[str, Any] | None],
+    dict[str, tuple[float, float, float] | None],
+    dict[str, Any],
+]:
+    """With a trained ball model (`ref` as in `saha ball eval --model`, at the threshold
+    chosen on its own validation clips): image name -> the ball step's row there (or None),
+    the path rebuilt around each clip with the model's dots as `saha ball eval` scores
+    "path + <model>"; image name -> the model's own best dot there (or None); and what was
+    used, for the record."""
+    from saha_ml.ball.evaluate import ball_rows_around_clips, best_dots, load_model
+    from saha_ml.ball.train import LabeledClip
+    from saha_ml.detect.backends import pick_device
+    from saha_ml.track.config import load_track_config
+
+    cfg = load_ball_config()
+    net, threshold, name = load_model(ref, pick_device(device or cfg.train.device))
+    by_clip: dict[str, list[dict[str, str]]] = {}
+    for r in rows:
+        by_clip.setdefault(r["clip"], []).append(r)
+    clips = []
+    for clip_id, rs in by_clip.items():
+        rs = sorted(rs, key=lambda r: int(r["frame"]))
+        images = tuple(dataset / r["image"] for r in rs)
+        clips.append(
+            LabeledClip(dataset.name, clip_id, rs[0]["match_id"], rs[0]["kind"], images, ())
+        )
+    around = ball_rows_around_clips(clips, cfg.eval.path_pad_s, (net, threshold))
+    path: dict[str, dict[str, Any] | None] = {}
+    dots: dict[str, tuple[float, float, float] | None] = {}
+    for clip in clips:
+        names = [p.name for p in clip.images]
+        path.update(zip(names, around[clip.id], strict=True))
+        frames = [cv2.imread(str(p)) for p in clip.images]
+        dots.update(zip(names, best_dots(net, frames), strict=True))
+    used = {
+        "name": name,
+        "threshold": threshold,
+        "path_pad_s": cfg.eval.path_pad_s,
+        "ball_settings": load_track_config().ball.model_dump(),
+    }
+    return path, dots, used
+
+
 def prefill(
     dataset: Path,
     *,
     config: ClipsConfig | None = None,
     allow_holdout: bool = False,
+    model: str | None = None,
+    device: str | None = None,
     log: Callable[[str], None] = print,
 ) -> Path:
     """Write prefill.json: for every image, the ball path's state there (seen, filled in, or
-    none) and position, or the detector's own sighting (`detector_sighting`). Held-out clips
-    are labeled from scratch, and refused unless `allow_holdout` (the captain's choice, recorded
-    as "holdout": true, and reported by `saha ball eval`: a ball both the pre-fill and the
-    review missed isn't counted against the path or the detector)."""
+    none) and position, or else the detector's own sighting (`detector_sighting`). With a
+    trained ball `model`, the path is rebuilt around each clip with its dots
+    (`path_with_model`), and the model's own dot fills the path's holes (`model_sighting`).
+    Held-out clips are labeled from scratch, and refused unless `allow_holdout` (the captain's
+    choice, recorded as "holdout": true, and reported by `saha ball eval`: a ball both the
+    pre-fill and the review missed isn't counted against the path or the detector)."""
     from saha_ml.track.detections import load_detections
 
     cfg = config or load_ball_config().clips
@@ -447,8 +514,16 @@ def prefill(
             f"{dataset.name} is held out from {info['holdout_of']}: it is labeled from scratch, "
             "not pre-filled (unless --allow-holdout)"
         )
+    if info.get("holdout_of") and model:
+        raise RuntimeError(
+            f"{dataset.name} is held out: a ball model's dots there would favour that model "
+            "when it is scored on them"
+        )
     rows = read_manifest(dataset)
     by_eye = visual_points(dataset, rows)
+    around, dots, model_info = (
+        path_with_model(dataset, rows, model, device) if model else ({}, {}, None)
+    )
     paths: dict[str, dict[int, dict[str, Any]]] = {}
     seen_by: dict[str, dict[int, list[Detection]]] = {}
     sources: dict[str, Any] = {}
@@ -467,8 +542,8 @@ def prefill(
         }
     images: dict[str, dict[str, Any]] = {}
     for r in rows:
-        b = paths[r["match_id"]].get(int(r["frame"]))
         name = Path(r["image"]).name
+        b = around[name] if model else paths[r["match_id"]].get(int(r["frame"]))
         if b is None or b["img_x"] is None:
             images[name] = {"state": "none"}
         else:
@@ -479,17 +554,27 @@ def prefill(
                 "y": round(b["img_y"], 1),
                 "conf": None if b["conf"] is None else round(b["conf"], 3),
             }
+        images[name] = model_sighting(images[name], dots.get(name))
         images[name] = detector_sighting(
             images[name], seen_by[r["match_id"]][int(r["frame"])], cfg.prefill_detector_score
         )
         if name in by_eye:
             images[name] = eye_answer(images[name], by_eye[name])
     record = {
-        "source": "the ball path, track/ball.parquet (ml/saha_ml/track/ball.py), and the "
-        "detector's own ball (detect/) where the path has none or a fill",
+        "source": (
+            "the ball path rebuilt around each clip with the ball model's dots (ml/saha_ml/"
+            "track/ball.py, as `saha ball eval` scores path + model); where it has none, the "
+            "model's own dot (model), or else"
+            if model_info
+            else "the ball path, track/ball.parquet (ml/saha_ml/track/ball.py), and where it "
+            "has none or a fill,"
+        )
+        + " the detector's own ball (detect/)",
+        "model": model_info,
         "visual": (
             f"{VISUAL_FILE}: answers by eye on zoomed crops, a point (visual) or no ball "
-            "visible (hidden), over fills, the detector's own dots and frames with none"
+            "visible (hidden), over fills, a model's or the detector's own dots and frames "
+            "with none"
             if by_eye
             else None
         ),

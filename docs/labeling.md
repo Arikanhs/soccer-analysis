@@ -103,7 +103,7 @@ For the multi-frame ball model ([ADR 0007](adr/0007-detector-choice.md)): short 
 
 **How the point moves.** The ball is a *track*: you place it on **keyframes**, and between two keyframes CVAT moves it in a straight line. So you don't click every frame. Step through with **F** (next) and **D** (previous); where the point is off the ball, drag it onto the ball, and that frame becomes a keyframe. A ball rolling or flying straight needs keyframes only where the straight run starts and ends. Where it changes direction (a kick, a touch, a bounce off the boards), put a keyframe on that frame. To start a ball from nothing, pick `ball`, choose **Track**, set the number of points to 1, and click the ball.
 
-**Pre-filled clips.** The point starts where our ball path found the ball, or where the detector alone saw it clearly (`prefill_detector_score` in `configs/ball.yaml`), and the ball is outside where neither did. About 1 in 5 of the detector's own points was wrong on the trial clips, so look at those too. Step through every frame and make it right:
+**Pre-filled clips.** The point starts where our ball path found the ball, or where the detector alone saw it clearly (`prefill_detector_score` in `configs/ball.yaml`), and the ball is outside where neither did. About 1 in 5 of the detector's own points was wrong on the trial clips, so look at those too. With `--model`, a trained ball model helps: the ball path is rebuilt around each clip with the model's dots, as `saha ball eval` scores "path + model", and where that path has no ball, the model's own dot is used if it has one. The `ball-fast` clips (2026-12-11, CVAT task 10) were pre-filled this way with wasb-1024. Step through every frame and make it right:
 
 1. Point off the ball: drag it onto the ball.
 2. Ball visible but no point: switch outside off (**O**) and drag the point onto the ball. If the clip has no ball track at all, start one as above.
@@ -127,6 +127,7 @@ Ball clips work the same way:
 ```bash
 uv run saha ball sample-clips --name ball-trial --fast 2 --crowded 2 --open 2 --holdout 2
 uv run saha ball prefill ../data/datasets/<date>_ball-trial                 # the ball path's points, and the detector's
+uv run saha ball prefill ../data/datasets/<date>_ball-fast --model wasb-1024 # or: the path rebuilt with a ball model's dots
 uv run saha cvat push ../data/datasets/<date>_ball-trial-holdout             # empty: from scratch
 uv run saha cvat push ../data/datasets/<date>_ball-trial --prefill           # one job per clip
 uv run saha cvat pull ../data/datasets/<date>_ball-trial                     # when labeled
