@@ -37,6 +37,13 @@ How detections are matched to labels (IoU for people, centre distance for the ba
 
 The frame interval and counts above are a starting plan, not measurements. The CVAT trial measured about 40–50 s a frame for boxes, so the M2 boxes for one golden match are roughly 3–4 hours of labeling, which can be spread over several sessions.
 
+## Test matches
+
+A test match gives held-out labels only: no model trains on it, so a held-out set can measure a match no model has seen. Unlike a golden match, it isn't labeled end to end. Test matches are listed under `test_matches` in `ml/configs/golden.yaml`.
+
+- `saha ball sample-clips --match <id>` puts every clip from a test match in one held-out dataset (`"test_matches"` in its `dataset.json`). It's labeled from scratch and never pre-filled. Ball and detector training refuse it, and `saha sample-frames` skips the match.
+- **`2026-12-09`** (added 2026-12-12) is the first test match. The captain says the camera lost the ball for long stretches. The coverage pass can't see that yet, so open clips need the ball path to see the ball somewhere in the clip.
+
 ## Rules
 
 - Never sample training frames from a golden match. Never tune a threshold while looking at one.

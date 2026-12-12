@@ -359,3 +359,51 @@ def test_sample_and_prefill_clips(
     assert record["holdout"] is False
     with pytest.raises(RuntimeError, match="already exists"):
         clips.sample_clips("ball-test", {"open": 1}, config=cfg, log=lambda _: None)
+
+
+@needs_ffmpeg
+def test_a_test_match_gives_only_held_out_clips(
+    tmp_path: Path,
+    data_root: Path,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from saha_ml.ball.train import check_trainable
+    from saha_ml.ingest.sampler import held_out_from
+
+    downloader, _ = fake_downloader(make_clip(tmp_path / "clip.mp4", seconds=12))
+    ingest("https://youtu.be/yTW5cxUMdMc", "m-one", downloader=downloader, log=lambda _: None)
+    _fake_tracked("m-one", 360)
+    monkeypatch.setattr(clips, "test_matches", lambda: ["m-one"])
+    cfg = CFG.model_copy(update={"clip_s": 1.0, "min_gap_s": 1.0, "fast_jump_px": 100})
+
+    with pytest.raises(RuntimeError, match="no tracked matches"):  # never picked by default
+        clips.sample_clips("ball-test", {"open": 1}, config=cfg, log=lambda _: None)
+    with pytest.raises(ValueError, match="held out already"):
+        clips.sample_clips(
+            "ball-test", {"open": 1}, holdout=1, matches=["m-one"], config=cfg, log=lambda _: None
+        )
+    out = clips.sample_clips(
+        "ball-test", {"fast": 1, "open": 1}, matches=["m-one"], config=cfg, log=lambda _: None
+    )
+    info = json.loads((out / "dataset.json").read_text())
+    assert info["test_matches"] == ["m-one"] and len(info["clips"]) == 2
+    assert not out.with_name(out.name + "-holdout").exists()
+    assert held_out_from(info) == "from the test match m-one"
+    with pytest.raises(RuntimeError, match="test match m-one: never trained on"):
+        check_trainable(out)
+    with pytest.raises(RuntimeError, match="from scratch"):
+        clips.prefill(out, config=cfg, log=lambda _: None)
+
+
+@needs_ffmpeg
+def test_open_clips_need_the_ball_seen_in_them(
+    tmp_path: Path,
+    data_root: Path,  # noqa: F811
+) -> None:
+    downloader, _ = fake_downloader(make_clip(tmp_path / "clip.mp4", seconds=12))
+    ingest("https://youtu.be/yTW5cxUMdMc", "m-one", downloader=downloader, log=lambda _: None)
+    _fake_tracked("m-one", 360)  # the ball path sees no ball in frames 40-69
+    cfg = CFG.model_copy(update={"clip_s": 1.0, "open_every_s": 1 / 30})
+    open_ = clips.moments("m-one", cfg)["open"]
+    # a 30-frame clip centred on 55 spans frames 40-69, with no sighting; 54 and 56 reach one
+    assert 54 in open_ and 55 not in open_ and 56 in open_

@@ -120,11 +120,10 @@ def check_prefillable(dataset: Path, allow_golden: bool = False) -> bool:
     """Refuse held-out datasets, and golden ones unless allowed. Returns whether it's golden."""
     info_path = dataset / "dataset.json"
     info: dict[str, Any] = json.loads(info_path.read_text()) if info_path.exists() else {}
-    if info.get("holdout_of"):
-        raise RuntimeError(
-            f"{dataset.name} is held out from {info['holdout_of']}: it is labeled from scratch, "
-            "never pre-filled"
-        )
+    from saha_ml.ingest.sampler import held_out_from
+
+    if why := held_out_from(info):
+        raise RuntimeError(f"{dataset.name} is {why}: it is labeled from scratch, never pre-filled")
     golden = bool(info.get("golden"))
     if golden and not allow_golden:
         raise RuntimeError(

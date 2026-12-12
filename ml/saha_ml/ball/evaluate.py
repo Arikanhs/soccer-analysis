@@ -282,14 +282,14 @@ def held_out_clips(
 ) -> tuple[list[LabeledClip], dict[str, str], list[str]]:
     """The held-out clips (`eval.datasets`), their datasets' label exports, and the datasets
     labeled from a pre-fill."""
-    from saha_ml.ingest.sampler import golden_matches
+    from saha_ml.ingest.sampler import golden_matches, held_out_from
 
     clips: list[LabeledClip] = []
     sources = {}
     prefilled = []
     for name in load_ball_config().eval.datasets:
         dataset = data_dir() / "datasets" / name
-        if not load_clips_info(dataset).get("holdout_of"):
+        if not held_out_from(load_clips_info(dataset)):
             raise RuntimeError(f"{name} is not a held-out dataset: models may have seen it")
         clips += load_labeled_clips(dataset, forbidden_matches=golden_matches())
         sources[name] = latest_clips_export(dataset).name

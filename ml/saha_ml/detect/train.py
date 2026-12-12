@@ -29,7 +29,7 @@ import yaml
 
 from saha_ml.detect.config import TrainConfig, TrainRun, load_detect_config
 from saha_ml.detect.dataset import LabeledFrame, latest_export, load_labeled_frames
-from saha_ml.ingest.sampler import golden_matches
+from saha_ml.ingest.sampler import held_out_from, untrainable_matches
 from saha_ml.paths import data_dir, git_commit, models_dir
 
 
@@ -39,8 +39,8 @@ def check_trainable(name: str, scoring: Collection[str]) -> None:
         raise RuntimeError(f"{name} is a scoring dataset of the detector comparison")
     info_path = data_dir() / "datasets" / name / "dataset.json"
     info: dict[str, Any] = json.loads(info_path.read_text()) if info_path.exists() else {}
-    if info.get("holdout_of"):
-        raise RuntimeError(f"{name} is held out from {info['holdout_of']}: never trained on")
+    if why := held_out_from(info):
+        raise RuntimeError(f"{name} is {why}: never trained on")
     if info.get("golden"):
         raise RuntimeError(f"{name} has golden-match frames: never trained on")
 
@@ -195,7 +195,7 @@ def train(
     sources = {}
     for name in tc.datasets:
         check_trainable(name, cfg.bakeoff.datasets)
-        frames += load_labeled_frames(name, forbidden_matches=golden_matches())
+        frames += load_labeled_frames(name, forbidden_matches=untrainable_matches())
         sources[name] = latest_export(data_dir() / "datasets" / name).name
     frames.sort(key=lambda f: f.image.name)
     if limit:

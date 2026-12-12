@@ -63,8 +63,11 @@ class SamplerConfig(ConfigModel):
 class GoldenConfig(ConfigModel):
     matches: list[str]
     label_every_s: float = Field(gt=0)  # M2 boxes: one frame every this many seconds
+    # Matches that only give held-out labels: never trained on, so a held-out set can test a
+    # match no model has seen. Unlike golden matches, they aren't labeled end to end.
+    test_matches: list[str] = Field(default_factory=list)
 
-    @field_validator("matches", mode="before")
+    @field_validator("matches", "test_matches", mode="before")
     @classmethod
     def _dates_as_ids(cls, value: Any) -> Any:
         # Match IDs look like dates, and YAML turns an unquoted 2026-10-21 into a date.
@@ -83,6 +86,26 @@ def load_golden_config() -> GoldenConfig:
 
 def golden_matches() -> list[str]:
     return load_golden_config().matches
+
+
+def test_matches() -> list[str]:
+    return load_golden_config().test_matches
+
+
+def untrainable_matches() -> list[str]:
+    """Matches no model may train on: the golden ones and the test ones."""
+    cfg = load_golden_config()
+    return [*cfg.matches, *cfg.test_matches]
+
+
+def held_out_from(info: dict[str, Any]) -> str | None:
+    """Why a dataset (its dataset.json) is never trained on or pre-filled, or None: it was
+    held out from another dataset, or it comes from test matches."""
+    if info.get("holdout_of"):
+        return f"held out from {info['holdout_of']}"
+    if info.get("test_matches"):
+        return f"from the test match {', '.join(info['test_matches'])}"
+    return None
 
 
 @dataclass
@@ -349,7 +372,7 @@ def sample_frames(
             if root.exists()
             else []
         )
-        matches = [m for m in matches if (m in gold) == golden]
+        matches = [m for m in matches if (m in gold) == golden and m not in test_matches()]
     if golden:
         outside = [m for m in matches if m not in gold]
         if outside:
@@ -368,6 +391,12 @@ def sample_frames(
             raise RuntimeError(
                 f"{', '.join(leaked)} is in the golden set: its frames are for evaluation only. "
                 "Use --golden to make evaluation labels."
+            )
+        testing = [m for m in matches if m in test_matches()]
+        if testing:
+            raise RuntimeError(
+                f"{', '.join(testing)} is a test match (configs/golden.yaml): only held-out ball "
+                "clips come from it"
             )
     if not matches:
         raise RuntimeError("no matches to sample from: ingest some first")

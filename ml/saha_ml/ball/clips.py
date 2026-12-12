@@ -21,7 +21,8 @@ the ball path shows where the hard moments are. Four kinds:
   `fast_jump_px` away: most likely a long ball or a shot the detector lost in flight, which
   is what the multi-frame model is for;
 - crowded: the ball seen with at least `crowded_people` people's feet within `crowded_px`;
-- open: anywhere in good footage, so the model also learns ordinary play;
+- open: anywhere in good footage where the ball path saw the ball at least once, so the model
+  also learns ordinary play (a stretch where the camera lost the ball gives none);
 - near: the ball seen at least `near_min_y` down the picture, close to the camera (often
   behind the near glass), which the first ball model missed.
 The matches take turns, so every match gives clips. Clips never come within `min_gap_s` of
@@ -49,7 +50,13 @@ import pyarrow.parquet as pq
 from saha_ml.ball.config import ClipsConfig, load_ball_config
 from saha_ml.detect.base import Detection
 from saha_ml.ingest.pipeline import load_ingested, video_dir
-from saha_ml.ingest.sampler import frames_in_datasets, golden_matches, read_frame
+from saha_ml.ingest.sampler import (
+    frames_in_datasets,
+    golden_matches,
+    held_out_from,
+    read_frame,
+    test_matches,
+)
 from saha_ml.labeling.cvat import PREFILL_FILE
 from saha_ml.paths import data_dir, git_commit
 from saha_ml.quality.run import load_segments
@@ -147,10 +154,20 @@ def moments(match_id: str, cfg: ClipsConfig) -> dict[str, list[int]]:
         int(frames[s]): xy[s:e] for s, e in zip(starts, np.r_[starts[1:], len(frames)], strict=True)
     }
     step = max(1, round(cfg.open_every_s * fps))
+    n = round(cfg.clip_s * fps)
+    sighted = np.array(sorted(f for f, _, _ in seen), dtype=np.int64)
+
+    def ball_seen(centre: int) -> bool:
+        start = centre - n // 2  # as pick_clips places the clip
+        i = int(np.searchsorted(sighted, start))
+        return i < len(sighted) and sighted[i] < start + n
+
     return {
         "fast": fast_moments(known, fps, cfg),
         "crowded": crowded_moments(seen, feet, cfg),
-        "open": [f for a, b_ in good_ranges(match_id, fps) for f in range(a, b_, step)],
+        "open": [
+            f for a, b_ in good_ranges(match_id, fps) for f in range(a, b_, step) if ball_seen(f)
+        ],
         "near": near_moments(seen, cfg),
     }
 
@@ -300,6 +317,7 @@ def sample_clips(
 ) -> Path:
     cfg = config or load_ball_config().clips
     gold = set(golden_matches())
+    test = set(test_matches())
     if matches is None:
         root = data_dir() / "matches"
         matches = (
@@ -307,10 +325,20 @@ def sample_clips(
             if root.exists()
             else []
         )
-        matches = [m for m in matches if m not in gold]
+        matches = [m for m in matches if m not in gold and m not in test]
     leaked = [m for m in matches if m in gold]
     if leaked:
         raise RuntimeError(f"{', '.join(leaked)} is a golden match: never used for training")
+    testing = [m for m in matches if m in test]
+    if testing and len(testing) < len(matches):
+        raise RuntimeError(
+            f"{', '.join(testing)}: test matches are sampled on their own (--match), since every "
+            "clip from them is held out"
+        )
+    if testing and holdout:
+        raise ValueError(
+            "every clip from a test match is held out already: --holdout doesn't apply"
+        )
     if not matches:
         raise RuntimeError(
             "no tracked matches: run `saha run-match <id> --stage detect --stage track`"
@@ -341,8 +369,18 @@ def sample_clips(
         taken=taken,
         cfg=cfg,
     )
-    kept, held = split_holdout(clips, holdout, cfg.seed)
     common = {"golden": False, "matches": matches}
+    if testing:  # one dataset, all of it held out: labeled from scratch, never trained on
+        about = "test clips from a match no model trains on: labeled from scratch, never pre-filled"
+        _write_dataset(
+            out,
+            clips,
+            {"purpose": purpose or about, **common, "test_matches": testing, "holdout": None},
+            cfg,
+            log,
+        )
+        return out
+    kept, held = split_holdout(clips, holdout, cfg.seed)
     _write_dataset(
         out,
         kept,
@@ -509,12 +547,13 @@ def prefill(
 
     cfg = config or load_ball_config().clips
     info = load_clips_info(dataset)
-    if info.get("holdout_of") and not allow_holdout:
+    why = held_out_from(info)
+    if why and not allow_holdout:
         raise RuntimeError(
-            f"{dataset.name} is held out from {info['holdout_of']}: it is labeled from scratch, "
-            "not pre-filled (unless --allow-holdout)"
+            f"{dataset.name} is {why}: it is labeled from scratch, not pre-filled "
+            "(unless --allow-holdout)"
         )
-    if info.get("holdout_of") and model:
+    if why and model:
         raise RuntimeError(
             f"{dataset.name} is held out: a ball model's dots there would favour that model "
             "when it is scored on them"
@@ -579,7 +618,7 @@ def prefill(
             else None
         ),
         "detector_min_score": cfg.prefill_detector_score,
-        "holdout": bool(info.get("holdout_of")),
+        "holdout": bool(why),
         "tracks": sources,
         "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "git_commit": git_commit(),

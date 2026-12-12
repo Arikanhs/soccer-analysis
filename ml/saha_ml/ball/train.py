@@ -63,12 +63,13 @@ class LabeledClip:
 
 
 def check_trainable(dataset: Path) -> dict[str, Any]:
-    """The dataset's info, if it may be trained on; refuses held-out and golden ones."""
+    """The dataset's info, if it may be trained on; refuses held-out, test-match and golden
+    ones."""
+    from saha_ml.ingest.sampler import held_out_from
+
     info = load_clips_info(dataset)
-    if info.get("holdout_of"):
-        raise RuntimeError(
-            f"{dataset.name} is held out from {info['holdout_of']}: never trained on"
-        )
+    if why := held_out_from(info):
+        raise RuntimeError(f"{dataset.name} is {why}: never trained on")
     if info.get("golden"):
         raise RuntimeError(f"{dataset.name} has golden-match frames: never trained on")
     return info
@@ -375,7 +376,7 @@ def train(
     from saha_ml.detect.bakeoff import _versions
     from saha_ml.detect.config import load_detect_config
     from saha_ml.detect.wasb import _abs, _sha256, fetch_wasb
-    from saha_ml.ingest.sampler import golden_matches
+    from saha_ml.ingest.sampler import untrainable_matches
 
     tc = load_ball_config().train
     run = next((r for r in tc.runs if r.name == run_name), None)
@@ -412,7 +413,7 @@ def train(
     for name in datasets or tc.datasets:
         dataset = data_dir() / "datasets" / name
         check_trainable(dataset)
-        clips += load_labeled_clips(dataset, forbidden_matches=golden_matches())
+        clips += load_labeled_clips(dataset, forbidden_matches=untrainable_matches())
         sources[name] = latest_clips_export(dataset).name
     clips.sort(key=lambda c: c.id)
     if limit:
