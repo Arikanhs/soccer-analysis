@@ -38,6 +38,10 @@ class BallStage(ConfigModel):
     max_gap_s: float = Field(ge=0)
     kalman: Kalman
     model_starts_tracks: bool
+    # Defaults only until configs/track.yaml gets these (after the 2026-12-09 run, which reads
+    # the file with the code it started with): they keep the ball step as it was.
+    model_start_score: float = Field(default=0.0, ge=0, le=1)
+    model_fill_between_tracks: bool = True
 
     @model_validator(mode="after")
     def _scores(self) -> BallStage:

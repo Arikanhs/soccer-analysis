@@ -143,3 +143,20 @@ def test_weak_model_dots_continue_a_track_but_never_start_one() -> None:
     assert all(r["img_x"] is not None for r in rows[:20])
     assert all(r["in_gap"] for r in rows[30:])
     assert ball.candidates(dets, STAGE, _dots({0: [(10, 10, 0.29)]})) == {}  # under keep
+
+
+def test_with_a_models_dots_gaps_are_filled_only_inside_one_track() -> None:
+    # Two tracks with a 5-frame gap between them, slow enough to cross: the ball step fills
+    # it, but with a ball model's dots (long tracks) a gap between two tracks stays a gap.
+    by_frame = {f: [_ball(200 + 2 * f, 300)] for f in range(20)}
+    by_frame.update({f: [_ball(800 + 2 * f, 300)] for f in range(25, 45)})
+    by_frame.update(
+        {f: [_ball(200 + 2 * f, 300)] for f in (50, 52, 53, 54)}
+    )  # one track, a hole at 51
+    dets = MatchDetections(list(range(55)), by_frame, every_n=1, fps=FPS)
+    chosen = ball.chain(ball.link(ball.candidates(dets, STAGE), STAGE, FPS), STAGE).tracks
+    across = {r["frame"]: r for r in ball.ball_rows(chosen, dets.frames, FPS, STAGE)}
+    inside = {r["frame"]: r for r in ball.ball_rows(chosen, dets.frames, FPS, STAGE, True)}
+    assert len(chosen) == 3
+    assert across[22]["interpolated"] and inside[22]["in_gap"]
+    assert across[51]["interpolated"] and inside[51]["interpolated"]

@@ -14,7 +14,9 @@ captain's labels (saha_ml/ball/metrics.py), overall and per clip kind:
   the detector's balls of `path_pad_s` before to `path_pad_s` after each clip: the like-for-like
   baseline for the next one;
 - path + <model>: the same, with the model's dots as candidates too (each at least the model's
-  threshold; starting ball tracks only if `ball.model_starts_tracks` in configs/track.yaml);
+  threshold; dots of at least `ball.model_start_score` start ball tracks, if
+  `ball.model_starts_tracks`, and gaps are filled as `ball.model_fill_between_tracks` says,
+  in configs/track.yaml);
   the model runs on those frames of the video.
 
 Writes data/reports/ball/eval_<time>.json and prints a table.
@@ -233,12 +235,14 @@ def ball_rows_around_clips(
                         found = net.predict_clip(images[s : s + FRAMES_IN])
                         for k, ds in enumerate(found):
                             by_frame[first + s + k] = [(d.box.cx, d.box.cy, d.score) for d in ds]
-                    start = threshold if starts_tracks else math.inf
+                    start = max(threshold, stage.model_start_score) if starts_tracks else math.inf
                     dots = ball.ModelDots(by_frame, start, threshold, DRAW_SIZE_PX)
                 tracks = ball.link(ball.candidates(window, stage, dots), stage, dets.fps)
                 chosen = ball.chain(tracks, stage)
+                within = dots is not None and not stage.model_fill_between_tracks
                 rows = {
-                    r["frame"]: r for r in ball.ball_rows(chosen.tracks, frames, dets.fps, stage)
+                    r["frame"]: r
+                    for r in ball.ball_rows(chosen.tracks, frames, dets.fps, stage, within)
                 }
                 out[clip.id] = [rows.get(frame_of(p)) for p in clip.images]
         finally:
@@ -273,8 +277,12 @@ def summarize(
 SPLITS = ("test", "validation")
 
 
-def starts_label(starts: bool) -> str:
-    return "its dots also start tracks" if starts else "its dots only continue tracks"
+def starts_label(starts: bool, start_score: float) -> str:
+    if not starts:
+        return "its dots only continue tracks"
+    if start_score > 0:
+        return f"its dots of at least {start_score:.2f} also start tracks"
+    return "its dots also start tracks"
 
 
 def held_out_clips(
@@ -386,7 +394,7 @@ def evaluate(
         if on == "validation":  # the other setting too: chosen here, never on the held-out clips
             other = not stage.model_starts_tracks
             preds = paths_around_clips(clips, pad_s, (net, threshold), starts=other)
-            results[f"path + {name}, {starts_label(other)}"] = {
+            results[f"path + {name}, {starts_label(other, stage.model_start_score)}"] = {
                 **summarize(clips, preds, 0.0, match_px),
                 "weights": name,
             }
@@ -415,7 +423,12 @@ def evaluate(
     report = {
         "split": on,
         **(
-            {"model": names[0], "model_starts_tracks": stage.model_starts_tracks}
+            {
+                "model": names[0],
+                "model_starts_tracks": stage.model_starts_tracks,
+                "model_start_score": stage.model_start_score,
+                "model_fill_between_tracks": stage.model_fill_between_tracks,
+            }
             if on == "validation"
             else {}
         ),

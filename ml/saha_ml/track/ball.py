@@ -10,17 +10,20 @@ when given, a trained ball model's dots (`saha ball train`).
    yet. A candidate at least `start_score` confident that continues no track starts one;
    weaker ones (down to `keep_score`) only continue a track, which keeps the ball through a
    crowd, where the detector is less sure. A track not seen for `lost_s` ends. A ball
-   model's dots are candidates too, judged by the model's own `start_score` and `keep_score`
-   (`ModelDots`; `model_starts_tracks` says whether they may start tracks at all); a dot on a
-   ball the detector found as well counts once, at the detector's position.
+   model's dots are candidates too, from the model's own threshold (`ModelDots`); only dots
+   of at least `model_start_score` may start a track, and none if `model_starts_tracks` is
+   off. A dot on a ball the detector found as well counts once, at the detector's position.
 2. Chain: tracks seen in fewer than `min_frames` frames are dropped (stray detections: a
    shoe, a head, a glove). The rest are joined into one path through the match, the one with
    the most evidence (sum of scores): tracks in a path don't overlap in time, and between one
    track's last sighting and the next one's first the ball needn't move faster than
    `max_speed_px` a frame. Long balls are the fastest, so this limit is generous.
 3. Fill: a gap of up to `max_gap_s` between two sightings is filled in a straight line
-   (`interpolated`) if the ball needn't move faster than `max_speed_px` to cross it. Other
-   frames without a sighting are `in_gap`: position unknown (brief 7.3).
+   (`interpolated`) if the ball needn't move faster than `max_speed_px` to cross it. With a
+   ball model's dots, only between two sightings of one track (unless
+   `model_fill_between_tracks`): its tracks are long, so a gap between two of them is a kick
+   or another object, not the ball in a straight line. Other frames without a sighting are
+   `in_gap`: position unknown (brief 7.3).
 
 Positions are the candidates' centres, not smoothed: a kick shows as a sharp change of
 direction, which touch detection needs. They are in pixels of the source video; pitch
@@ -234,18 +237,25 @@ def chain(tracks: list[BallTrack], stage: BallStage) -> Chosen:
 
 
 def ball_rows(
-    chosen: list[BallTrack], frames: list[int], fps: float, stage: BallStage
+    chosen: list[BallTrack],
+    frames: list[int],
+    fps: float,
+    stage: BallStage,
+    within_tracks: bool = False,
 ) -> list[dict[str, Any]]:
-    """One row per processed frame, in the shape of `schemas.internal.BallRow`."""
+    """One row per processed frame, in the shape of `schemas.internal.BallRow`. With
+    `within_tracks`, gaps are filled only between two sightings of one track."""
     seen: dict[int, Candidate] = {}
-    for t in chosen:
+    owner: dict[int, int] = {}
+    for i, t in enumerate(chosen):
         seen.update(zip(t.frames, t.points, strict=True))
+        owner.update(dict.fromkeys(t.frames, i))
     order = sorted(seen)
     filled: dict[int, tuple[float, float]] = {}
     max_gap = round(stage.max_gap_s * fps)
     for a, b in pairwise(order):
         span = b - a
-        if span <= 1 or span > max_gap:
+        if span <= 1 or span > max_gap or (within_tracks and owner[a] != owner[b]):
             continue
         pa, pb = seen[a], seen[b]
         if np.hypot(pb.x - pa.x, pb.y - pa.y) > stage.max_speed_px * span:
