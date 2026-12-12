@@ -27,6 +27,7 @@ class Provenance(StrEnum):
     """Where a dimension comes from. Only `measured` values make a pitch `measured: true`."""
 
     MEASURED = "measured"
+    REPORTED = "reported"  # a figure from the venue, passed on by the captain
     PHOTO_ESTIMATE = "photo_estimate"
     PLACEHOLDER = "placeholder"
 

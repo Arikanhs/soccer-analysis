@@ -9,8 +9,8 @@
     "name": "Demo Opponents FC"
   },
   "score": {
-    "us": 3,
-    "opponent": 1,
+    "us": 4,
+    "opponent": 5,
     "verified": true
   },
   "periods": [
@@ -36,14 +36,14 @@
     "height": 1080
   },
   "pitch": {
-    "config_id": "home_arena_v1",
+    "config_id": "home_arena_v2",
     "measured": false,
-    "length_m": 50.0,
-    "width_m": 29.0,
+    "length_m": 39.6,
+    "width_m": 18.3,
     "goal_width_m": 4.45,
     "goal_height_m": 2.3,
     "center_circle_radius_m": 5.5,
-    "corner_radius_m": 0.0,
+    "corner_radius_m": 3.0,
     "penalty_area": {
       "depth_m": 6.0,
       "width_m": 12.0
@@ -70,26 +70,28 @@
     {"ref": "opp:u1", "team": "opponent", "player_id": null, "shirt_number": null, "role": "outfield"}
   ],
   "coverage": {
-    "coverage_pct": 83.4,
+    "coverage_pct": 91.2,
     "segments": [
-      {"period": 1, "t_start": 0.0, "t_end": 216.9, "status": "good", "confidence": 0.95},
-      {"period": 1, "t_start": 216.9, "t_end": 265.4, "status": "ball_lost", "confidence": 0.83},
-      {"period": 1, "t_start": 265.4, "t_end": 303.1, "status": "good", "confidence": 0.97},
-      {"period": 1, "t_start": 303.1, "t_end": 392.0, "status": "replay_or_cut", "confidence": 0.64},
-      {"period": 1, "t_start": 392.0, "t_end": 495.5, "status": "good", "confidence": 0.98},
-      {"period": 1, "t_start": 495.5, "t_end": 538.0, "status": "ball_lost", "confidence": 0.68},
-      {"period": 1, "t_start": 538.0, "t_end": 925.1, "status": "good", "confidence": 0.93},
-      {"period": 1, "t_start": 925.1, "t_end": 1004.1, "status": "off_pitch", "confidence": 0.83},
-      {"period": 1, "t_start": 1004.1, "t_end": 1320.0, "status": "good", "confidence": 0.92},
-      {"period": 2, "t_start": 0.0, "t_end": 265.7, "status": "good", "confidence": 0.94},
-      {"period": 2, "t_start": 265.7, "t_end": 314.4, "status": "blurry", "confidence": 0.92},
-      {"period": 2, "t_start": 314.4, "t_end": 384.7, "status": "good", "confidence": 0.97},
-      {"period": 2, "t_start": 384.7, "t_end": 421.1, "status": "ball_lost", "confidence": 0.81},
-      {"period": 2, "t_start": 421.1, "t_end": 527.3, "status": "good", "confidence": 0.92},
-      {"period": 2, "t_start": 527.3, "t_end": 572.8, "status": "ball_lost", "confidence": 0.94},
-      {"period": 2, "t_start": 572.8, "t_end": 636.0, "status": "good", "confidence": 0.98},
-      {"period": 2, "t_start": 636.0, "t_end": 683.7, "status": "ball_lost", "confidence": 0.77},
-      {"period": 2, "t_start": 683.7, "t_end": 1320.0, "status": "good", "confidence": 0.97}
+      {"period": 1, "t_start": 0.0, "t_end": 491.2, "status": "good", "confidence": 0.96},
+      {"period": 1, "t_start": 491.2, "t_end": 505.7, "status": "ball_lost", "confidence": 0.87},
+      {"period": 1, "t_start": 505.7, "t_end": 561.4, "status": "good", "confidence": 0.98},
+      {"period": 1, "t_start": 561.4, "t_end": 585.5, "status": "ball_lost", "confidence": 0.78},
+      {"period": 1, "t_start": 585.5, "t_end": 1011.7, "status": "good", "confidence": 0.96},
+      {"period": 1, "t_start": 1011.7, "t_end": 1057.2, "status": "ball_lost", "confidence": 0.88},
+      {"period": 1, "t_start": 1057.2, "t_end": 1225.5, "status": "good", "confidence": 0.91},
+      {"period": 1, "t_start": 1225.5, "t_end": 1243.3, "status": "ball_lost", "confidence": 0.91},
+      {"period": 1, "t_start": 1243.3, "t_end": 1320.0, "status": "good", "confidence": 0.92},
+      {"period": 2, "t_start": 0.0, "t_end": 186.6, "status": "good", "confidence": 0.98},
+      {"period": 2, "t_start": 186.6, "t_end": 215.6, "status": "ball_lost", "confidence": 0.88},
+      {"period": 2, "t_start": 215.6, "t_end": 250.6, "status": "good", "confidence": 0.95},
+      {"period": 2, "t_start": 250.6, "t_end": 270.8, "status": "off_pitch", "confidence": 0.67},
+      {"period": 2, "t_start": 270.8, "t_end": 585.2, "status": "good", "confidence": 0.99},
+      {"period": 2, "t_start": 585.2, "t_end": 610.4, "status": "blurry", "confidence": 0.9},
+      {"period": 2, "t_start": 610.4, "t_end": 729.1, "status": "good", "confidence": 0.94},
+      {"period": 2, "t_start": 729.1, "t_end": 745.3, "status": "ball_lost", "confidence": 0.88},
+      {"period": 2, "t_start": 745.3, "t_end": 1090.1, "status": "good", "confidence": 0.96},
+      {"period": 2, "t_start": 1090.1, "t_end": 1131.0, "status": "off_pitch", "confidence": 0.91},
+      {"period": 2, "t_start": 1131.0, "t_end": 1320.0, "status": "good", "confidence": 0.93}
     ]
   },
   "pipeline": {

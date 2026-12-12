@@ -21,7 +21,7 @@ The facts the build relies on: the brief's Section 3 answers, plus what has been
 | Video quality | YouTube's best is H.264 1080p at 30 fps, about 3 Mbps. Its HLS and DASH copies are bit-identical, and ingest copies it without re-encoding | yt-dlp formats and a frame comparison, 2026-12-03 |
 | Original camera files | Not accessible for now, so we ingest from YouTube | Captain, 2026-12-03 |
 | Ingested so far | `2026-12-02` (45:29), `2026-11-26` (43:22; folder named after the upload date, as the title has no date) and `2026-11-11` (51:04) for training; `2026-10-21` (47:47) as the golden match. All public and embeddable | `saha ingest`, 2026-12-03 |
-| Pitches | Same building, two pitches, and we play on both. `2026-12-02` and `2026-11-26` are on the one with the flags (flags, blue-trimmed boards). `2026-11-11` is on the other (red-trimmed boards, no flags), and at halftime (about 25 minutes in) the phone was taken off the mount and put back. `2026-10-21` is on the other one too. M3 needs a pitch config for each | Footage; captain, 2026-12-03 |
+| Pitches | Same building, two pitches, and we play on both. `2026-12-02` and `2026-11-26` are on the one with the flags (flags, blue-trimmed boards). `2026-11-11` is on the other (red-trimmed boards, no flags), and at halftime (about 25 minutes in) the phone was taken off the mount and put back. `2026-10-21` is on the other one too. Both are the same size, so one pitch config covers both unless their markings differ | Footage; captain, 2026-12-03 and 2026-12-11 |
 | Second camera, GPS | None. Distance comes from the ball-following camera only | Brief §3 |
 | Compute | MacBook Pro (Apple Silicon) for development; Google Colab subscription for GPU work | Brief §3 |
 | Detection speed | The fine-tuned RF-DETR Large at 1280 px on every frame: 203–208 ms a frame on the Mac's GPU (MPS), so the 45½-minute `2026-12-02` took 4.4 hours; 272–275 ms a frame in a 2-minute Colab test (GPU model not recorded). Tracking then takes minutes, the full review video 6 minutes. `2026-11-11` (51 minutes): 213–217 ms a frame, 5.3 hours with tracking, and 7.5 minutes for the video. `2026-11-26` (43 minutes): 202–241 ms a frame (slower while other work shared the Mac), 4.6 hours in all, 6 minutes for the video. `2026-10-21` (48 minutes): 202–211 ms a frame, 4.9 hours with tracking | `saha run-match`, `saha render tracks`, 2026-12-06 to 2026-12-08 |
@@ -36,21 +36,26 @@ The facts the build relies on: the brief's Section 3 answers, plus what has been
 | UI languages | English (default) and Turkish, under `/tr`. This changes the brief, which had Turkish as the default | Captain, 2026-12-03 |
 | Team name | Given by the captain. Kept out of the public repo: the site reads it from `TEAM_NAME` in `.env` (ADR 0006). The fixtures say "Demo FC" | Captain, 2026-12-03 |
 
-## Pitch dimensions: estimates, not measured
+## Pitch dimensions: not measured yet
 
-From venue photos, using a crossbar of about 2.2–2.4 m as the scale. Stored in `ml/configs/pitch/home_arena.yaml` with `measured: false`:
+Both pitches in the building are the same size (captain, 2026-12-11). Stored in `ml/configs/pitch/home_arena.yaml` (`home_arena_v2`) with `measured: false`:
 
-| Dimension | Estimate | Plausible range |
+| Dimension | Value | Source |
 |---|---|---|
-| Length (inside the boards) | 50 m | 46–57 m |
-| Width | 29 m | 26–33 m |
-| Goal width | 4.45 m | 4.3–4.6 m |
-| Crossbar height | 2.3 m | 2.2–2.4 m |
-| Centre circle radius | 5.5 m | 5–6 m |
+| Length (between the straight boards) | 39.6 m (about 130 ft) | The venue's figure, from the captain, 2026-12-11 |
+| Width | 18.3 m (about 60 ft) | The venue's figure, from the captain, 2026-12-11 |
+| Corners | Rounded, radius unknown | Captain, 2026-12-11. To fit from the video in M3; drawn with a placeholder radius until then |
+| Goal width | 4.45 m (4.3–4.6 m) | Photo estimate |
+| Crossbar height | 2.3 m (2.2–2.4 m) | Photo estimate |
+| Centre circle radius | 5.5 m (5–6 m) | Photo estimate |
 
-The penalty area, full-width lines, yellow line and corner shape are **placeholders**, not estimates. They only exist so the pitch can be drawn.
+Feet, not meters: US indoor fields are quoted in feet, and board systems for indoor soccer mostly run from 120 × 60 ft to 180 × 80 ft. The pro size is 200 × 85 ft, like a hockey rink, whose corners have a 28 ft radius; on a pitch 60 ft wide that radius is unlikely.
 
-**Measure before Phase M6** (when running distance goes live): length and width inside the boards, centre circle radius, distance from each goal line to the full-width line in that half, penalty area shape and size, goal width and height, the yellow line's distance from the boards, and corner shape. Every distance and speed scales with these: a pitch 10% bigger than configured reads 10% short. Counts (passes, shots, dribbles, tackles) don't depend on them.
+The photo estimates used a crossbar of about 2.2–2.4 m as the scale. The same method had put the pitch at 50 × 29 m (46–57 by 26–33 m), 26% too long and 58% too wide, so the goal and circle estimates are doubtful too.
+
+The penalty area, full-width lines and yellow line are **placeholders**, not estimates. They only exist so the pitch can be drawn.
+
+**Measure before Phase M6** (when running distance goes live), for both pitches unless they turn out identical: length and width inside the boards (checks the venue's figures), centre circle radius, distance from each goal line to the full-width line in that half, penalty area shape and size, goal width and height, the yellow line's distance from the boards, and corner shape. Every distance and speed scales with these: a pitch 10% bigger than configured reads 10% short. Counts (passes, shots, dribbles, tackles) don't depend on them.
 
 ## Open questions
 
@@ -63,7 +68,6 @@ Each is asked before the phase it blocks. Until then, the default applies and no
 | Do the original camera files still exist? They are sharper than YouTube's copy | Nothing now (not accessible for now) | Ingest from YouTube |
 | Are all match videos public or unlisted (embeddable)? | W2 (YouTube moments) | `saha ingest` checks each one; the four so far are public and embeddable |
 | Kickoff time of each half in each video. The videos run 43–51 minutes and include halftime, so kickoffs can't be inferred from the length. The burned-in clock can help | M2 onward (match time to YouTube time); not needed for M1 | The fixture uses made-up offsets |
-| Measurements of the second pitch (we play on both) | M3 (its pitch config), M6 (distances) | One pitch config so far (`home_arena.yaml`, estimated) |
 | Roster: names, shirt numbers, usual positions. Do numbers ever change? | M4 (identity), W3 (real data) | The fixture uses invented names |
 | Rolling substitutions? | M4 (who is on the pitch) | The fixture assumes rolling subs |
 | Knockout games: extra time? Penalty shootouts? | M6 (periods, stats) | The contract allows up to 5 periods; shootouts aren't modelled |

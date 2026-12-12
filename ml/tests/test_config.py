@@ -14,8 +14,9 @@ def _pitch_data() -> dict:
 def test_home_pitch_loads_as_estimates() -> None:
     pitch = load_pitch()
     assert pitch.measured is False
-    assert 46 <= pitch.length_m <= 57
-    assert 26 <= pitch.width_m <= 33
+    # about 130 x 60 ft, the venue's figures
+    assert (pitch.length_m, pitch.width_m) == pytest.approx((130 * 0.3048, 60 * 0.3048), abs=0.05)
+    assert pitch.dimensions.length_m.source == "reported"
     coords = pitch.keypoint_coords()
     assert coords["center_spot"] == (pitch.length_m / 2, pitch.width_m / 2)
     goal = pitch.dimensions.goal_width_m.value
@@ -38,7 +39,7 @@ def test_measured_flag_must_match_every_dimension() -> None:
 
 def test_estimate_outside_its_range_is_rejected() -> None:
     data = _pitch_data()
-    data["dimensions"]["length_m"]["value"] = 70.0
+    data["dimensions"]["goal_width_m"]["value"] = 9.0
     with pytest.raises(ValidationError, match="plausible range"):
         PitchConfig.model_validate(data)
 

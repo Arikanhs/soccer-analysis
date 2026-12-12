@@ -1,4 +1,18 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 import { expect, test, type Page } from "@playwright/test";
+
+import { repoRoot } from "../src/lib/load-env";
+
+/** The first demo match's score, from its fixture: `make fixtures` can change it. */
+const demoScore = (() => {
+  const file = path.join(repoRoot(), "packages/contract/fixtures/fixture-demo-001/match.json");
+  const { score } = JSON.parse(readFileSync(file, "utf8")) as {
+    score: { us: number; opponent: number };
+  };
+  return `${score.us}–${score.opponent}`;
+})();
 
 const shots = (page: Page, name: string) =>
   page.screenshot({
@@ -51,7 +65,7 @@ test("click through matches and players in English", async ({ page }) => {
   await rows.first().getByRole("link").click();
   await expect(page).toHaveURL(/\/matches\/fixture-demo-001$/);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Demo Opponents FC");
-  await expect(page.getByText("3–1")).toBeVisible();
+  await expect(page.getByText(demoScore)).toBeVisible();
   await expect(page.getByRole("heading", { name: "Team stats" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Lineup" })).toBeVisible();
   await noSidewaysScroll(page);
