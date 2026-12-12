@@ -234,6 +234,14 @@ def from_training(path: Path) -> list[Entry]:
         notes.append(f"stopped after {t['epochs']} of {planned} epochs")
     if t.get("limit"):
         notes.append(f"a quick check, limited to {t['limit']}")
+    if rf := t.get("resumed_from"):
+        notes.append(
+            f"went on at epoch {rf['first_epoch']} from {rf['weights']} (epoch {rf['epoch']}), "
+            "with a fresh optimizer"
+        )
+    if t.get("resumed_at"):
+        at = ", ".join(str(e) for e in t["resumed_at"])
+        notes.append(f"cut off, and continued from its last epoch at epoch {at}")
     common: dict[str, Any] = {
         "kind": "validation",
         "benchmark": f"own validation slice of {' + '.join(datasets)}",

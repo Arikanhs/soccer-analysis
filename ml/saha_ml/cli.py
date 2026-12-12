@@ -623,6 +623,22 @@ def ball_train(
         list[str] | None,
         typer.Option("--dataset", help="Train on this dataset instead of the config's; repeatable"),
     ] = None,
+    resume: Annotated[
+        str | None,
+        typer.Option(
+            "--resume",
+            help="Continue a stopped run, <run>/<folder>: with last.pt it goes on in that folder "
+            "after its last epoch; with only best.pt, in a new --tag folder from those weights",
+        ),
+    ] = None,
+    from_epoch: Annotated[
+        int | None,
+        typer.Option(
+            "--from-epoch",
+            help="With --resume of a run that has only best.pt: the epoch to go on at "
+            "(default: the one after best.pt's)",
+        ),
+    ] = None,
 ) -> None:
     """Train the multi-frame ball model on the labeled clips in configs/ball.yaml (`train`);
     the weights go to models/<run>/<date>_<tag>/. Runs in Colab (train_ball.ipynb)."""
@@ -636,6 +652,8 @@ def ball_train(
             limit=limit,
             device=device,
             datasets=dataset,
+            resume=resume,
+            from_epoch=from_epoch,
             log=typer.echo,
         )
     except (RuntimeError, ValueError, FileNotFoundError) as exc:

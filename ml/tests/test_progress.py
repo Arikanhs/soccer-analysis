@@ -134,9 +134,36 @@ def test_training_and_tracking_runs_are_read(disk: Path, tmp_path: Path) -> None
             }
         )
     )
-    new = {e["area"]: e for e in progress.sync(log=lambda _: None)}
+    went_on = tmp_path / "models" / "wasb-1024" / "2026-12-11_v1c"
+    went_on.mkdir(parents=True)
+    (went_on / "train.json").write_text(
+        json.dumps(
+            {
+                "run": {"name": "wasb-1024", "epochs": 30},
+                "epochs": 30,
+                "limit": None,
+                "datasets": {"clips": "x.zip"},
+                "threshold": 0.3,
+                "valid": {**valid, "error_px": 2.0},
+                "resumed_from": {
+                    "weights": "wasb-1024/2026-12-11_v1b/best.pt",
+                    "epoch": 16,
+                    "first_epoch": 20,
+                },
+                "resumed_at": [25],
+                "created_at": "2026-12-11T00:00:00+00:00",
+            }
+        )
+    )
+    entries = progress.sync(log=lambda _: None)
+    new = {e["area"]: e for e in entries if e["weights"] != "wasb-1024/2026-12-11_v1c"}
     assert new["ball"]["kind"] == "validation" and new["ball"]["notes"] == [
         "stopped after 2 of 30 epochs"
+    ]
+    assert next(e for e in entries if e["weights"] == "wasb-1024/2026-12-11_v1c")["notes"] == [
+        "went on at epoch 20 from wasb-1024/2026-12-11_v1b/best.pt (epoch 16), with a fresh "
+        "optimizer",
+        "cut off, and continued from its last epoch at epoch 25",
     ]
     assert new["tracking"]["metrics"]["ball_placed_share"] == 0.6
     text = progress.files()[1].read_text()

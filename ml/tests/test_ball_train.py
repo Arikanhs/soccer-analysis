@@ -172,3 +172,129 @@ def test_predictions_come_back_in_video_coordinates(tmp_path: Path) -> None:
             assert pred is None
         else:
             assert pred is not None and math.hypot(pred[0] - label[0], pred[1] - label[1]) < 3
+
+
+# Resuming a stopped run: a tiny stand-in network on synthetic clips, on the CPU.
+
+
+@pytest.fixture
+def tiny(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    torch = pytest.importorskip("torch")
+    models = tmp_path / "models"
+    monkeypatch.setenv("SAHA_MODELS_DIR", str(models))
+    monkeypatch.setenv("SAHA_DATA_DIR", str(tmp_path / "data"))
+    run = bt.TrainRun(
+        name="tiny", init="scratch", input=128, crop=(64, 40), epochs=4, batch=2, lr=0.01,
+        lr_steps=[2, 3],
+    )  # fmt: skip
+    cfg = load_ball_config()
+    small = cfg.model_copy(
+        update={
+            "train": TC.model_copy(
+                update={"runs": [run], "workers": 0, "val_share": 0.5, "device": "cpu"}
+            )
+        }
+    )
+    clips = []
+    for c in range(2):
+        folder = tmp_path / f"clip{c}"
+        folder.mkdir()
+        images, balls = [], []
+        for i in range(6):
+            ball = (400.0 + 90 * i + 200 * c, 300.0 + 40 * i)
+            frame = np.zeros((1080, 1920, 3), np.uint8)
+            cv2.circle(frame, (round(ball[0]), round(ball[1])), 10, (255, 255, 255), -1)
+            images.append(folder / f"m_f{100 * c + i:06d}.png")
+            cv2.imwrite(str(images[-1]), frame)
+            balls.append(ball)
+        clips.append(bt.LabeledClip("d", f"m_c{c:06d}", "m", "open", tuple(images), tuple(balls)))
+
+    class Tiny(torch.nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.conv = torch.nn.Conv2d(9, 3, 3, padding=1)
+
+        def forward(self, x: torch.Tensor) -> dict[int, torch.Tensor]:
+            return {0: self.conv(x)}
+
+    def network(cfg: object, weights: Path | None) -> torch.nn.Module:
+        net = Tiny()
+        if weights is not None:
+            net.load_state_dict(torch.load(weights, weights_only=True)["model_state_dict"])
+        return net
+
+    monkeypatch.setattr(bt, "load_ball_config", lambda: small)
+    monkeypatch.setattr(bt, "check_trainable", lambda dataset: {})
+    monkeypatch.setattr(bt, "load_labeled_clips", lambda dataset, forbidden_matches=(): clips)
+    monkeypatch.setattr(bt, "latest_clips_export", lambda dataset: Path("export.zip"))
+    monkeypatch.setattr(bt, "build_network", network)
+    return models / "tiny"
+
+
+def _cut_off_at(monkeypatch: pytest.MonkeyPatch, epoch: int) -> None:
+    """The run is cut off while scoring `epoch`, as when Colab disconnects."""
+    real, calls = bt.validate, []
+
+    def validate(*args: object) -> dict[str, object]:
+        calls.append(1)
+        if len(calls) == epoch:
+            raise KeyboardInterrupt
+        return real(*args)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(bt, "validate", validate)
+
+
+def _scores(out: Path) -> list[tuple[object, ...]]:
+    info = json.loads((out / bt.TRAIN_INFO).read_text())
+    return [(r["epoch"], r.get("loss"), r.get("valid")) for r in info["history"]]
+
+
+def test_a_stopped_run_goes_on_from_its_last_epoch_as_if_never_stopped(
+    tiny: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    whole = bt.train("tiny", tag="whole", log=lambda _: None)
+    with monkeypatch.context() as m:
+        _cut_off_at(m, 3)
+        with pytest.raises(KeyboardInterrupt):
+            bt.train("tiny", tag="cut", log=lambda _: None)
+    cut = next(tiny.glob("*_cut"))
+    assert not (cut / bt.TRAIN_INFO).exists() and (cut / bt.CHECKPOINT).exists()
+
+    assert bt.train("tiny", resume=f"tiny/{cut.name}", log=lambda _: None) == cut
+    assert _scores(cut) == _scores(whole)  # the same optimizer, schedule and samples
+    info = json.loads((cut / bt.TRAIN_INFO).read_text())
+    assert info["resumed_at"] == [3] and "resumed_from" not in info
+    with pytest.raises(RuntimeError, match="finished"):
+        bt.train("tiny", resume=f"tiny/{cut.name}", log=lambda _: None)
+
+
+def test_a_run_with_only_best_pt_goes_on_from_it_in_a_new_folder(
+    tiny: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with monkeypatch.context() as m:
+        _cut_off_at(m, 4)
+        with pytest.raises(KeyboardInterrupt):
+            bt.train("tiny", tag="old", log=lambda _: None)
+    old = next(tiny.glob("*_old"))
+    (old / bt.CHECKPOINT).unlink()  # as runs saved before last.pt existed
+    import torch
+
+    kept = torch.load(old / bt.WEIGHTS, weights_only=True)["epoch"]
+    with pytest.raises(RuntimeError, match="go on after it"):
+        bt.train("tiny", tag="new", resume=f"tiny/{old.name}", from_epoch=kept, log=print)
+
+    new = bt.train("tiny", tag="new", resume=f"tiny/{old.name}", from_epoch=4, log=print)
+    info = json.loads((new / bt.TRAIN_INFO).read_text())
+    assert info["resumed_from"]["epoch"] == kept and info["resumed_from"]["first_epoch"] == 4
+    assert info["resumed_from"]["optimizer"] == "fresh"
+    assert [r["epoch"] for r in info["history"]] == [kept, 4]
+    assert info["history"][0]["loaded"] == f"tiny/{old.name}/{bt.WEIGHTS}"
+    assert info["best_epoch"] in (kept, 4) and (new / bt.WEIGHTS).exists()
+    assert (old / bt.WEIGHTS).exists() and not (old / bt.TRAIN_INFO).exists()  # left as it was
+
+
+def test_resuming_refuses_what_it_cannot_continue(tiny: Path) -> None:
+    with pytest.raises(RuntimeError, match="goes with --resume"):
+        bt.train("tiny", from_epoch=3, log=lambda _: None)
+    with pytest.raises(FileNotFoundError):
+        bt.train("tiny", resume="tiny/2026-01-01_nothing", log=lambda _: None)

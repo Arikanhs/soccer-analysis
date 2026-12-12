@@ -13,7 +13,8 @@ model finds the ball in every frame of those, and the epoch with the best F1 is 
 Held-out and golden datasets are refused: they test the model, so it must never see them.
 
 The result goes to models/<run>/<YYYY-MM-DD>_<tag>/: best.pt (WASB's checkpoint layout, so
-WASBBallDetector loads it) and train.json.
+WASBBallDetector loads it), last.pt (everything needed to go on after the latest epoch, should
+the run be cut off: `--resume`) and, at the end, train.json.
 """
 
 from __future__ import annotations
@@ -46,6 +47,7 @@ from saha_ml.paths import data_dir, git_commit, models_dir
 
 TRAIN_INFO = "train.json"
 WEIGHTS = "best.pt"
+CHECKPOINT = "last.pt"  # the latest epoch's full state, to continue a stopped run
 VIDEO_WH = (1920, 1080)  # every ingested video so far; checked on each frame read
 MIN_PEAK = 0.05  # heatmap peaks below this are not candidates at all
 
@@ -314,6 +316,37 @@ def validate(
     return {"threshold": threshold, **s.as_dict()}
 
 
+def find_run_folder(ref: str) -> Path:
+    """A training output folder: "<run>/<folder>" under models/, or a path."""
+    folder = Path(ref) if Path(ref).is_absolute() else models_dir() / ref
+    if not folder.is_dir():
+        raise FileNotFoundError(f"{folder}: no such training folder")
+    return folder
+
+
+def _save(obj: Any, path: Path) -> None:
+    """torch.save through a temporary file, so a run cut off mid-write keeps the old file."""
+    import torch
+
+    tmp = path.with_name(path.name + ".tmp")
+    torch.save(obj, tmp)
+    try:
+        tmp.replace(path)
+    except OSError:  # a mounted drive that can't rename over a file: save it in place
+        torch.save(obj, path)
+        tmp.unlink(missing_ok=True)
+
+
+def _skip_epochs(scheduler: Any, done: int) -> None:
+    """Move a fresh learning-rate schedule past `done` epochs (it depends only on the count)."""
+    import warnings
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")  # "lr_scheduler.step() before optimizer.step()"
+        for _ in range(done):
+            scheduler.step()
+
+
 def train(
     run_name: str,
     *,
@@ -322,11 +355,19 @@ def train(
     limit: int | None = None,
     device: str | None = None,
     datasets: Sequence[str] | None = None,
+    resume: str | None = None,
+    from_epoch: int | None = None,
     log: Callable[[str], None] = print,
 ) -> Path:
     """Train one configured run. `epochs` and `limit` (clips) override the config for quick
     checks and are recorded in train.json; `device` overrides `train.device`, and `datasets`
-    `train.datasets` (to compare with less data, say; train.json lists the ones used)."""
+    `train.datasets` (to compare with less data, say; train.json lists the ones used).
+
+    `resume` continues a stopped run ("<run>/<folder>"). One with last.pt (saved after every
+    epoch) goes on in its own folder after its last epoch, with the same clips, optimizer and
+    schedule, so it ends as if it had never stopped. One with only best.pt (runs from before
+    last.pt) starts a new `tag` folder from those weights at `from_epoch` (default: the next),
+    with a fresh optimizer; train.json records where it came from."""
     import torch
     from torch.utils.data import DataLoader
 
@@ -340,9 +381,31 @@ def train(
     run = next((r for r in tc.runs if r.name == run_name), None)
     if run is None:
         raise RuntimeError(f"unknown run {run_name!r}; configured: {[r.name for r in tc.runs]}")
-    out = models_dir() / run.name / f"{date.today().isoformat()}_{tag}"
-    if out.exists() and any(out.iterdir()):
-        raise RuntimeError(f"{out} already exists: pick another --tag")
+    state: dict[str, Any] | None = None  # the stopped run's last.pt, to go on in its folder
+    start: dict[str, Any] | None = None  # its best.pt, to go on from in a new folder
+    if resume:
+        src = find_run_folder(resume)
+        if src.parent.name != run.name:
+            raise RuntimeError(f"{src} is not a {run.name} run")
+        if (src / TRAIN_INFO).exists():
+            raise RuntimeError(f"{src} finished: nothing to continue")
+        if (src / CHECKPOINT).exists():
+            if from_epoch is not None:
+                raise RuntimeError(f"{src} has {CHECKPOINT}: it goes on after its last epoch")
+            state = torch.load(src / CHECKPOINT, map_location="cpu", weights_only=True)
+        elif (src / WEIGHTS).exists():
+            start = torch.load(src / WEIGHTS, map_location="cpu", weights_only=True)
+        else:
+            raise RuntimeError(f"{src} has neither {CHECKPOINT} nor {WEIGHTS}")
+    elif from_epoch is not None:
+        raise RuntimeError("--from-epoch goes with --resume")
+    if state is not None:
+        out = src
+        limit = state["limit"] if limit is None else limit
+    else:
+        out = models_dir() / run.name / f"{date.today().isoformat()}_{tag}"
+        if out.exists() and any(out.iterdir()):
+            raise RuntimeError(f"{out} already exists: pick another --tag")
 
     clips: list[LabeledClip] = []
     sources = {}
@@ -355,8 +418,20 @@ def train(
     if limit:
         clips = clips[:limit]
     train_c, valid_c = split_clips(clips, tc.val_share, tc.seed)
+    clip_ids = {"train_clips": [c.id for c in train_c], "valid_clips": [c.id for c in valid_c]}
+    if state is not None and any(state[k] != v for k, v in clip_ids.items()):
+        raise RuntimeError(f"{src} was trained on other clips: the datasets or the split changed")
     device = pick_device(device or tc.device)
-    n_epochs = epochs or run.epochs
+    n_epochs = epochs or (state["planned_epochs"] if state else run.epochs)
+    first = 1
+    if state is not None:
+        first = int(state["epoch"]) + 1
+    elif start is not None:
+        first = from_epoch or int(start["epoch"]) + 1
+        if first <= int(start["epoch"]):
+            raise RuntimeError(f"{src / WEIGHTS} is from epoch {start['epoch']}: go on after it")
+    if first > n_epochs:
+        raise RuntimeError(f"nothing to do: epoch {first} is past the run's {n_epochs}")
 
     wasb_cfg: WASBConfig = load_detect_config().wasb
     init = None
@@ -364,25 +439,57 @@ def train(
         fetch_wasb(wasb_cfg, log=log)
         init = wasb_cfg.weights
     torch.manual_seed(tc.seed)
-    model = build_network(wasb_cfg, init).to(device)
+    model = build_network(wasb_cfg, src / WEIGHTS if start is not None else init)
+    if state is not None:
+        model.load_state_dict(state["model_state_dict"])
+    model = model.to(device)
     data = ClipWindows(train_c, run, tc, tc.seed)
     loader_args: dict[str, Any] = {"batch_size": run.batch, "shuffle": True, "drop_last": True}
     if tc.workers:
         loader_args |= {"num_workers": tc.workers, "persistent_workers": False}
     optimizer = torch.optim.Adam(model.parameters(), lr=run.lr)
     scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, run.lr_steps, gamma=0.1)
+    _skip_epochs(scheduler, first - 1)
+    if state is not None:
+        optimizer.load_state_dict(state["optimizer_state_dict"])
     log(
         f"{run.name}: {len(train_c)} clips ({len(data)} windows) to learn from, "
         f"{len(valid_c)} to watch; {n_epochs} epochs at {run.input} px "
         f"(crops {run.crop[0]}x{run.crop[1]}) on {device}, from {run.init}"
     )
 
+    history: list[dict[str, Any]] = list(state["history"]) if state else []
+    best = next((r for r in history if r["epoch"] == state["best_epoch"]), None) if state else None
+    resumed_from: dict[str, Any] | None = state["resumed_from"] if state else None
+    resumed_at: list[int] = [*state["resumed_at"], first] if state else []
+    minutes_before = float(state["minutes"]) if state else 0.0
+    if state is not None:
+        log(f"going on in {out} at epoch {first} (best so far: epoch {best and best['epoch']})")
+    if start is not None:
+        resumed_from = {
+            "weights": (
+                (src / WEIGHTS).relative_to(models_dir()).as_posix()
+                if (src / WEIGHTS).is_relative_to(models_dir())
+                else str(src / WEIGHTS)
+            ),
+            "sha256": _sha256(src / WEIGHTS),
+            "epoch": int(start["epoch"]),
+            "optimizer": "fresh",
+            "first_epoch": first,
+        }
+        # The weights it starts from are the best so far, until an epoch beats them.
+        best = {"epoch": int(start["epoch"]), "loaded": resumed_from["weights"]}
+        if valid_c:
+            best["valid"] = validate(model, valid_c, run, tc, device)
+        history.append(best)
+        log(f"from {resumed_from['weights']} (epoch {start['epoch']}), going on at epoch {first}")
+
     out.mkdir(parents=True, exist_ok=True)
     started = time.time()
-    history: list[dict[str, Any]] = []
-    best: dict[str, Any] | None = None
     try:
-        for epoch in range(1, n_epochs + 1):
+        if start is not None:
+            _save({"model_state_dict": model.state_dict(), "epoch": start["epoch"]}, out / WEIGHTS)
+        for epoch in range(first, n_epochs + 1):
             t0 = time.time()
             data.epoch = epoch
             g = torch.Generator().manual_seed(tc.seed * 1000 + epoch)
@@ -416,12 +523,29 @@ def train(
             )
             if best is None or not valid_c or v["f1"] > best["valid"]["f1"]:  # type: ignore[index]
                 best = row
-                torch.save({"model_state_dict": model.state_dict(), "epoch": epoch}, out / WEIGHTS)
+                _save({"model_state_dict": model.state_dict(), "epoch": epoch}, out / WEIGHTS)
+            # Everything needed to go on after this epoch if the run is cut off.
+            _save(
+                {
+                    "model_state_dict": model.state_dict(),
+                    "optimizer_state_dict": optimizer.state_dict(),
+                    "epoch": epoch,
+                    "planned_epochs": n_epochs,
+                    "limit": limit,
+                    **clip_ids,
+                    "history": history,
+                    "best_epoch": best["epoch"],
+                    "minutes": minutes_before + (time.time() - started) / 60,
+                    "resumed_from": resumed_from,
+                    "resumed_at": resumed_at,
+                },
+                out / CHECKPOINT,
+            )
     except BaseException:
         if not any(out.iterdir()):  # failed before writing anything: free the tag
             out.rmdir()
         raise
-    minutes = (time.time() - started) / 60
+    minutes = minutes_before + (time.time() - started) / 60
     assert best is not None
     info = {
         "run": run.model_dump(mode="json"),
@@ -434,8 +558,7 @@ def train(
             else None
         ),
         "settings": tc.model_dump(mode="json", exclude={"runs", "datasets"}),
-        "train_clips": [c.id for c in train_c],
-        "valid_clips": [c.id for c in valid_c],
+        **clip_ids,
         "best_epoch": best["epoch"],
         "threshold": best.get("valid", {}).get("threshold"),
         "valid": best.get("valid"),
@@ -447,6 +570,10 @@ def train(
         "git_commit": git_commit(),
         "versions": _versions(),
     }
+    if resumed_from:  # started from another run's best.pt, with a fresh optimizer
+        info["resumed_from"] = resumed_from
+    if resumed_at:  # stopped, and continued from last.pt at these epochs
+        info["resumed_at"] = resumed_at
     (out / TRAIN_INFO).write_text(json.dumps(info, indent=1) + "\n")
     log(f"done in {minutes:.1f} min: best epoch {best['epoch']}, {out / WEIGHTS}")
     return out
