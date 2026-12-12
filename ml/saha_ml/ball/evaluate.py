@@ -18,6 +18,11 @@ captain's labels (saha_ml/ball/metrics.py), overall and per clip kind:
   the model runs on those frames of the video.
 
 Writes data/reports/ball/eval_<time>.json and prints a table.
+
+`--on validation` scores one model on its own validation clips instead (train.json; set aside
+from its training datasets, never trained on), with the path + model both ways, its dots
+starting ball tracks or only continuing them: settings of the ball step are chosen there, never
+on the held-out clips. Writes data/reports/ball/valid_<time>.json.
 """
 
 from __future__ import annotations
@@ -167,20 +172,27 @@ def read_frames(capture: cv2.VideoCapture, first: int, last: int) -> list[np.nda
 
 
 def paths_around_clips(
-    clips: Sequence[LabeledClip], pad_s: float, model: tuple[Any, float] | None = None
+    clips: Sequence[LabeledClip],
+    pad_s: float,
+    model: tuple[Any, float] | None = None,
+    starts: bool | None = None,
 ) -> Predictions:
     """The ball step (track/ball.py) run again on `pad_s` before to `pad_s` after each clip,
-    from the detector's balls and, with `model` (a loaded model and its threshold), its dots."""
+    from the detector's balls and, with `model` (a loaded model and its threshold), its dots.
+    `starts` overrides `ball.model_starts_tracks`."""
     return {
         clip_id: [
             None if r is None or r["img_x"] is None else (r["img_x"], r["img_y"], 1.0) for r in rows
         ]
-        for clip_id, rows in ball_rows_around_clips(clips, pad_s, model).items()
+        for clip_id, rows in ball_rows_around_clips(clips, pad_s, model, starts).items()
     }
 
 
 def ball_rows_around_clips(
-    clips: Sequence[LabeledClip], pad_s: float, model: tuple[Any, float] | None = None
+    clips: Sequence[LabeledClip],
+    pad_s: float,
+    model: tuple[Any, float] | None = None,
+    starts: bool | None = None,
 ) -> dict[str, list[dict[str, Any] | None]]:
     """`paths_around_clips`, as the ball step's row (track/ball.parquet's columns) for each
     frame of each clip, or None."""
@@ -190,6 +202,7 @@ def ball_rows_around_clips(
     from saha_ml.track.detections import MatchDetections, load_detections
 
     stage = load_track_config().ball
+    starts_tracks = stage.model_starts_tracks if starts is None else starts
     out: dict[str, list[dict[str, Any] | None]] = {}
     for match in sorted({c.match_id for c in clips}):
         dets = load_detections(match)
@@ -220,7 +233,7 @@ def ball_rows_around_clips(
                         found = net.predict_clip(images[s : s + FRAMES_IN])
                         for k, ds in enumerate(found):
                             by_frame[first + s + k] = [(d.box.cx, d.box.cy, d.score) for d in ds]
-                    start = threshold if stage.model_starts_tracks else math.inf
+                    start = threshold if starts_tracks else math.inf
                     dots = ball.ModelDots(by_frame, start, threshold, DRAW_SIZE_PX)
                 tracks = ball.link(ball.candidates(window, stage, dots), stage, dets.fps)
                 chosen = ball.chain(tracks, stage)
@@ -257,21 +270,24 @@ def summarize(
     return out
 
 
-def evaluate(
-    models: Sequence[str] = (),
-    *,
-    device: str | None = None,
-    log: Callable[[str], None] = print,
-) -> Path:
-    from saha_ml.detect.backends import pick_device
-    from saha_ml.ingest.sampler import golden_matches
-    from saha_ml.track.config import load_track_config
+SPLITS = ("test", "validation")
 
-    cfg = load_ball_config()
+
+def starts_label(starts: bool) -> str:
+    return "its dots also start tracks" if starts else "its dots only continue tracks"
+
+
+def held_out_clips(
+    log: Callable[[str], None],
+) -> tuple[list[LabeledClip], dict[str, str], list[str]]:
+    """The held-out clips (`eval.datasets`), their datasets' label exports, and the datasets
+    labeled from a pre-fill."""
+    from saha_ml.ingest.sampler import golden_matches
+
     clips: list[LabeledClip] = []
     sources = {}
     prefilled = []
-    for name in cfg.eval.datasets:
+    for name in load_ball_config().eval.datasets:
         dataset = data_dir() / "datasets" / name
         if not load_clips_info(dataset).get("holdout_of"):
             raise RuntimeError(f"{name} is not a held-out dataset: models may have seen it")
@@ -283,17 +299,74 @@ def evaluate(
                 f"note: {name} was pre-filled before it was labeled (captain's choice), so the "
                 "path and the detector may score a little high on it"
             )
+    return clips, sources, prefilled
+
+
+def validation_clips(
+    ref: str, log: Callable[[str], None]
+) -> tuple[list[LabeledClip], dict[str, str], list[str]]:
+    """A trained model's own validation clips (train.json), as `held_out_clips`; the datasets
+    are all those it trained on, so the benchmark matches its training record's."""
+    from saha_ml.ingest.sampler import golden_matches
+
+    folder, info = find_model(ref)
+    want = set(info.get("valid_clips") or [])
+    if not want:
+        raise RuntimeError(f"{folder}: trained without validation clips")
+    used = info["datasets"]
+    used = used if isinstance(used, dict) else dict.fromkeys(used)
+    clips: list[LabeledClip] = []
+    sources = {}
+    prefilled = []
+    for name, export in sorted(used.items()):
+        dataset = data_dir() / "datasets" / name
+        found = load_labeled_clips(dataset, forbidden_matches=golden_matches())
+        clips += [c for c in found if c.id in want]
+        sources[name] = latest_clips_export(dataset).name
+        if export and sources[name] != export:
+            log(f"note: {name} was relabeled after training ({export}, now {sources[name]})")
+        if (dataset / PREFILL_FILE).exists():
+            prefilled.append(name)
+    missing = sorted(want - {c.id for c in clips})
+    if missing:
+        raise RuntimeError(f"{len(missing)} validation clips not found, e.g. {missing[:3]}")
+    if prefilled:
+        log(
+            "note: these clips were labeled from a pre-fill, so the path and the detector may "
+            "score a little high on them"
+        )
+    return clips, sources, prefilled
+
+
+def evaluate(
+    models: Sequence[str] = (),
+    *,
+    on: str = "test",
+    device: str | None = None,
+    log: Callable[[str], None] = print,
+) -> Path:
+    from saha_ml.detect.backends import pick_device
+    from saha_ml.track.config import load_track_config
+
+    if on not in SPLITS:
+        raise ValueError(f"--on {on!r}: test (the held-out clips) or validation")
+    cfg = load_ball_config()
+    if on == "validation":
+        if len(models) != 1:
+            raise ValueError("--on validation scores one --model, on its own validation clips")
+        clips, sources, prefilled = validation_clips(models[0], log)
+        what = f"validation clips of {models[0]}"
+    else:
+        clips, sources, prefilled = held_out_clips(log)
+        what = "held-out clips"
     match_px = cfg.train.match_px
+    stage = load_track_config().ball
     labeled = sum(b is not None for c in clips for b in c.balls)
-    log(
-        f"{len(clips)} held-out clips, {sum(len(c.images) for c in clips)} frames, ball in {labeled}"
-    )
+    log(f"{len(clips)} {what}, {sum(len(c.images) for c in clips)} frames, ball in {labeled}")
 
     results: dict[str, Any] = {
         "path": summarize(clips, path_balls(clips), 0.0, match_px),
-        "detector": summarize(
-            clips, detector_balls(clips), load_track_config().ball.start_score, match_px
-        ),
+        "detector": summarize(clips, detector_balls(clips), stage.start_score, match_px),
     }
     pad_s = cfg.eval.path_pad_s
     if models:
@@ -302,16 +375,26 @@ def evaluate(
             "weights": None,
         }
     dev = pick_device(device or cfg.train.device)
+    names = []
     for ref in models:
         preds, threshold, name = model_balls(clips, ref, dev)
+        names.append(name)
         results[name] = {**summarize(clips, preds, threshold, match_px), "weights": name}
         net, threshold, name = load_model(ref, dev)
         preds = paths_around_clips(clips, pad_s, (net, threshold))
         results[f"path + {name}"] = {**summarize(clips, preds, 0.0, match_px), "weights": name}
+        if on == "validation":  # the other setting too: chosen here, never on the held-out clips
+            other = not stage.model_starts_tracks
+            preds = paths_around_clips(clips, pad_s, (net, threshold), starts=other)
+            results[f"path + {name}, {starts_label(other)}"] = {
+                **summarize(clips, preds, 0.0, match_px),
+                "weights": name,
+            }
 
     kinds = sorted({c.kind for c in clips})
+    width = max(32, *(len(n) for n in results))
     log(
-        f"\n{'method':32s} {'F1':>6s} {'prec':>6s} {'recall':>6s} {'err px':>7s}  "
+        f"\n{'method':{width}s} {'F1':>6s} {'prec':>6s} {'recall':>6s} {'err px':>7s}  "
         + "  ".join(f"{k} recall" for k in kinds)
     )
     for name, r in results.items():
@@ -321,16 +404,23 @@ def evaluate(
             return "-" if v is None else format(v, spec)
 
         log(
-            f"{name:32s} {f(a['f1']):>6s} {f(a['precision']):>6s} {f(a['recall']):>6s} "
+            f"{name:{width}s} {f(a['f1']):>6s} {f(a['precision']):>6s} {f(a['recall']):>6s} "
             f"{f(a['error_px'], '.1f'):>7s}  "
             + "  ".join(f"{f(r['per_kind'][k]['recall']):>{len(k) + 7}s}" for k in kinds)
         )
     stamp = datetime.now(UTC).strftime("%Y-%m-%dT%H%M%SZ")
-    out = data_dir() / "reports" / "ball" / f"eval_{stamp}.json"
+    prefix = "eval" if on == "test" else "valid"
+    out = data_dir() / "reports" / "ball" / f"{prefix}_{stamp}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     report = {
+        "split": on,
+        **(
+            {"model": names[0], "model_starts_tracks": stage.model_starts_tracks}
+            if on == "validation"
+            else {}
+        ),
         "datasets": sources,
-        "prefilled": prefilled,  # held-out datasets labeled from a pre-fill, not from scratch
+        "prefilled": prefilled,  # datasets labeled from a pre-fill, not from scratch
         "clips": {c.id: c.kind for c in clips},
         "match_px": match_px,
         "path_pad_s": pad_s,

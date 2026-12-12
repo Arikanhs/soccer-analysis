@@ -14,6 +14,8 @@ Training runs (in Colab) are picked up from models/ the next time it runs on the
   and, when there are several, all together with the roles;
 - data/reports/ball/eval_*.json (`test`): the ball methods on the held-out clips, all together
   and per dataset;
+- data/reports/ball/valid_*.json (`validation`): `saha ball eval --on validation`, the ball
+  methods on one model's own validation clips, where the ball step's settings are chosen;
 - models/*/*/train.json (`validation`): each training run's score on its own validation slice,
   part of its training labels: a guide while training, not a test;
 - data/matches/*/track/track.json (`run`): tracking runs. No labels: counts, not accuracy.
@@ -164,11 +166,19 @@ def _ball_scores(s: dict[str, Any], threshold: float | None) -> dict[str, Any]:
     }
 
 
+def own_validation(datasets: Iterable[str]) -> str:
+    """The benchmark of a ball model's own validation clips: they are drawn from its training
+    datasets, the same clips for any run on the same datasets."""
+    return f"own validation slice of {' + '.join(sorted(datasets))}"
+
+
 def from_ball_eval(path: Path) -> list[Entry]:
-    """A `saha ball eval` report: each method on all the held-out clips, and per dataset."""
+    """A `saha ball eval` report: each method on all the held-out clips, and per dataset; or
+    with `--on validation`, on one model's own validation clips."""
     r = json.loads(path.read_text())
     datasets = sorted(r["datasets"])
     prefilled = set(r.get("prefilled") or [])
+    validation = r.get("split") == "validation"
 
     def notes(names: Sequence[str]) -> list[str]:
         return [
@@ -179,13 +189,16 @@ def from_ball_eval(path: Path) -> list[Entry]:
 
     out = []
     for method, res in r["results"].items():
-        parts = {" + ".join(datasets): (res, datasets)}
-        parts |= {d: (s, [d]) for d, s in (res.get("per_dataset") or {}).items()}
+        if validation:
+            parts = {own_validation(datasets): (res, datasets)}
+        else:
+            parts = {" + ".join(datasets): (res, datasets)}
+            parts |= {d: (s, [d]) for d, s in (res.get("per_dataset") or {}).items()}
         for bench, (s, names) in parts.items():
             out.append(
                 entry(
                     area="ball",
-                    kind="test",
+                    kind="validation" if validation else "test",
                     benchmark=bench,
                     subject=method,
                     weights=res.get("weights", None if method in ("path", "detector") else method),
@@ -244,7 +257,7 @@ def from_training(path: Path) -> list[Entry]:
         notes.append(f"cut off, and continued from its last epoch at epoch {at}")
     common: dict[str, Any] = {
         "kind": "validation",
-        "benchmark": f"own validation slice of {' + '.join(datasets)}",
+        "benchmark": own_validation(datasets),
         "subject": run.get("name", folder.parent.name),
         "weights": folder.relative_to(models_dir()).as_posix(),
         "date": t["created_at"],
@@ -309,6 +322,7 @@ def collect(log: Callable[[str], None] = print) -> list[Entry]:
     readers: list[tuple[Path, Callable[[Path], list[Entry]]]] = [
         *((p, from_bakeoff) for p in sorted((reports / "detect").glob("*/results.json"))),
         *((p, from_ball_eval) for p in sorted((reports / "ball").glob("eval_*.json"))),
+        *((p, from_ball_eval) for p in sorted((reports / "ball").glob("valid_*.json"))),
         *((p, from_training) for p in sorted(models_dir().glob("*/*/train.json"))),
         *(
             (p, lambda q: from_track(q, golden))
@@ -453,7 +467,9 @@ SECTIONS = [
         "validation",
         "Ball model training: its own validation",
         "Each training run's score on clips set aside from its own training labels, at the "
-        "threshold it chose there: a guide, not a test.",
+        "threshold it chose there, and (`saha ball eval --on validation`) the ball path with and "
+        "without the model's dots on the same clips, where the ball step's settings are chosen: "
+        "a guide, not a test.",
     ),
     (
         "tracking",

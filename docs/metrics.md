@@ -128,7 +128,7 @@ Labeled: 30 frames.
 
 ## Ball model training: its own validation
 
-Each training run's score on clips set aside from its own training labels, at the threshold it chose there: a guide, not a test.
+Each training run's score on clips set aside from its own training labels, at the threshold it chose there, and (`saha ball eval --on validation`) the ball path with and without the model's dots on the same clips, where the ball step's settings are chosen: a guide, not a test.
 
 ### own validation slice of 2026-12-07_ball-trial
 
@@ -175,6 +175,12 @@ Labeled: ball in 823 of 900 frames.
 | Date | Model | Recall % | Precision % | F1 % | Error px | Threshold | Notes |
 |---|---|--:|--:|--:|--:|--:|---|
 | 2026-12-12 | wasb-1024 (`wasb-1024/2026-12-12_v2`) | 79.0 | 91.5 | 84.8 | 1.6 | 0.35 | cut off, and continued from its last epoch at epoch 17 |
+| 2026-12-12 | ball path | 79.2 | 94.1 | 86.0 | 0.6 | 0.00 | 2026-12-07_ball-trial was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-08_ball-v1 was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-09_ball-near was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-11_ball-fast was labeled from a pre-fill: the path and the detector may score a little high |
+| 2026-12-12 | detector alone | 67.8 | **98.8** | 80.4 | **0.1** | 0.35 | 2026-12-07_ball-trial was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-08_ball-v1 was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-09_ball-near was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-11_ball-fast was labeled from a pre-fill: the path and the detector may score a little high |
+| 2026-12-12 | path, rebuilt around each clip | 83.2 | 94.7 | 88.6 | 0.5 | 0.00 | 2026-12-07_ball-trial was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-08_ball-v1 was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-09_ball-near was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-11_ball-fast was labeled from a pre-fill: the path and the detector may score a little high |
+| 2026-12-12 | wasb-1024/2026-12-12_v2 | 78.7 | 91.3 | 84.5 | 1.9 | 0.35 | 2026-12-07_ball-trial was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-08_ball-v1 was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-09_ball-near was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-11_ball-fast was labeled from a pre-fill: the path and the detector may score a little high |
+| 2026-12-12 | path + wasb-1024/2026-12-12_v2 (`wasb-1024/2026-12-12_v2`) | 88.8 | 94.4 | **91.5** | 0.6 | 0.00 | 2026-12-07_ball-trial was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-08_ball-v1 was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-09_ball-near was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-11_ball-fast was labeled from a pre-fill: the path and the detector may score a little high |
+| 2026-12-12 | path + wasb-1024/2026-12-12_v2, its dots also start tracks (`wasb-1024/2026-12-12_v2`) | **89.8** | 88.6 | 89.2 | 0.7 | 0.00 | 2026-12-07_ball-trial was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-08_ball-v1 was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-09_ball-near was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-11_ball-fast was labeled from a pre-fill: the path and the detector may score a little high |
 
 ## Tracking runs
 

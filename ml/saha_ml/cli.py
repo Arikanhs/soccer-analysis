@@ -681,13 +681,21 @@ def ball_eval(
     device: Annotated[
         str | None, typer.Option("--device", help="cuda, mps or cpu (default: the config's)")
     ] = None,
+    on: Annotated[
+        str,
+        typer.Option(
+            "--on",
+            help="test: the held-out clips; validation: one --model's own validation clips, "
+            "with its dots starting ball tracks and not (to choose the ball step's settings)",
+        ),
+    ] = "test",
 ) -> None:
     """Score the ball path, the detector's ball and trained ball models on the held-out clips
     (`eval.datasets` in configs/ball.yaml); report in data/reports/ball/."""
     from saha_ml.ball.evaluate import evaluate
 
     try:
-        evaluate(model or [], device=device, log=typer.echo)
+        evaluate(model or [], on=on, device=device, log=typer.echo)
     except (RuntimeError, ValueError, FileNotFoundError) as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from exc

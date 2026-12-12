@@ -58,6 +58,9 @@ ball:
   # threshold (train.json) up. May they start ball tracks, or only continue them? On wasb-512
   # v2's 8 validation clips (never trained on), starting brought in strays: F1 82.1 against
   # 84.1 for the detector alone; only continuing gave 87.2 (recall 82.2, precision 92.7).
+  # Re-checked on wasb-1024 v2's 10 validation clips (2026-12-12, `saha ball eval --on
+  # validation`): only continuing 91.5 (precision 94.4), starting 89.2 (precision 88.6), the
+  # detector alone 88.6.
   model_starts_tracks: false
 
 render:

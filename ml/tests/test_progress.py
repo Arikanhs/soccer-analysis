@@ -101,6 +101,22 @@ def test_ball_results_per_dataset_keep_the_prefill_note(disk: Path) -> None:
     assert new["a + b"]["labeled"] == {"balls": 60, "frames": 90}
 
 
+def test_a_validation_eval_joins_its_training_runs_table(disk: Path) -> None:
+    path = _ball_eval(disk).with_name("valid_2026-12-09T000000Z.json")
+    report = json.loads(path.with_name("eval_2026-12-09T000000Z.json").read_text())
+    report["split"] = "validation"
+    report["model"] = "wasb-1024/2026-12-12_v2"
+    path.write_text(json.dumps(report))
+    new = progress.sync(log=lambda _: None)
+    valid = [e for e in new if e["kind"] == "validation"]
+    # one result per method, all clips together (no per-dataset split), in the same table as the
+    # training run's own validation score on these datasets
+    assert [e["benchmark"] for e in valid] == [progress.own_validation(["a", "b"])]
+    assert valid[0]["benchmark"] == "own validation slice of a + b"
+    assert "pre-fill" in valid[0]["notes"][0]
+    assert {e["kind"] for e in new} == {"test", "validation"}
+
+
 def test_training_and_tracking_runs_are_read(disk: Path, tmp_path: Path) -> None:
     folder = tmp_path / "models" / "wasb-512" / "2026-12-10_v1"
     folder.mkdir(parents=True)
