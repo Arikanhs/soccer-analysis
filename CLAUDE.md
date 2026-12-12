@@ -57,7 +57,7 @@ Update this section when a phase starts and when it ends.
 - `ml/saha_ml/<stage>/`: one package per pipeline stage. Most stay empty until their phase.
 - `packages/contract/`: generated JSON Schema, zod validators and TS types, plus the synthetic fixture matches.
 - `apps/web/`: the website and REST API (Next.js, Drizzle, Postgres). Reads go through `src/lib/queries.ts`; see [its README](apps/web/README.md).
-- `docs/`: the brief, [project facts](docs/project-facts.md), [data contract](docs/data-contract.md), [storage](docs/storage.md), [licenses](docs/licenses.md) and [ADRs](docs/adr/).
+- `docs/`: the brief, [project facts](docs/project-facts.md), [data contract](docs/data-contract.md), [storage](docs/storage.md), [licenses](docs/licenses.md), [ADRs](docs/adr/), and the [ball review](docs/ball-review.md) (results by clip type against published work, and what to improve).
 
 ## Rules
 
