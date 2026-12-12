@@ -33,8 +33,10 @@ clips:
 # consecutive frames and outputs a heatmap of the ball for each; we train it on the labeled
 # clips. Targets, loss (weighted BCE) and the starting learning rate follow WASB's own setup.
 train:
-  # Labeled ball-clips datasets to learn from. Held-out and golden ones are refused.
-  datasets: [2026-12-07_ball-trial, 2026-12-08_ball-v1, 2026-12-09_ball-near]
+  # Labeled ball-clips datasets to learn from. Held-out and golden ones are refused. Adding one
+  # redraws the validation clips (val_share per match), so validation scores of runs on
+  # different datasets don't compare; the held-out clips (eval.datasets) do.
+  datasets: [2026-12-07_ball-trial, 2026-12-08_ball-v1, 2026-12-09_ball-near, 2026-12-11_ball-fast]
   # Whole clips per match set aside to watch training and keep the best epoch (not the test,
   # which is the held-out clips).
   val_share: 0.15
