@@ -550,6 +550,13 @@ def ball_sample_clips(
     near: Annotated[
         int, typer.Option("--near", help="Clips with the ball close to the camera")
     ] = 0,
+    foot: Annotated[
+        int,
+        typer.Option(
+            "--foot",
+            help="Clips where a ball model's dot was on a player's feet (`saha ball find-feet`)",
+        ),
+    ] = 0,
     holdout: Annotated[
         int,
         typer.Option(
@@ -572,12 +579,47 @@ def ball_sample_clips(
     try:
         sample_clips(
             name,
-            {"fast": fast, "crowded": crowded, "open": open_, "near": near},
+            {"fast": fast, "crowded": crowded, "open": open_, "near": near, "foot": foot},
             holdout=holdout,
             matches=match,
             purpose=purpose,
             log=typer.echo,
         )
+    except (IngestError, RuntimeError, ValueError, FileNotFoundError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
+@ball_app.command("find-feet")
+def ball_find_feet(
+    model: Annotated[str, typer.Argument(help="Trained ball model: <run> or <run>/<folder>")],
+    match: Annotated[
+        list[str] | None,
+        typer.Option("--match", help="Only these matches (default: every tracked match)"),
+    ] = None,
+    device: Annotated[
+        str | None, typer.Option("--device", help="cuda, mps or cpu (default: the config's)")
+    ] = None,
+) -> None:
+    """Find where a ball model puts its dot on a player's feet while the detector saw the
+    ball elsewhere (configs/ball.yaml, `foot_*`), for `saha ball sample-clips --foot N`.
+    Golden and test matches are skipped."""
+    from saha_ml.ball.feet import find_feet
+    from saha_ml.ingest.pipeline import IngestError
+    from saha_ml.ingest.sampler import golden_matches, test_matches
+    from saha_ml.paths import data_dir
+
+    if match is None:
+        root = data_dir() / "matches"
+        skip = set(golden_matches()) | set(test_matches())
+        match = sorted(
+            p.name
+            for p in root.glob("*")
+            if (p / "track" / "ball.parquet").exists() and p.name not in skip
+        )
+    try:
+        for m in match:
+            find_feet(m, model, device=device, log=typer.echo)
     except (IngestError, RuntimeError, ValueError, FileNotFoundError) as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from exc

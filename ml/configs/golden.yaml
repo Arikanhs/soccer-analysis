@@ -9,8 +9,10 @@ matches:
 # Test matches: only held-out labels come from them (`saha ball sample-clips --match <id>`
 # puts every clip in a held-out dataset), and no model trains on them, so a held-out set can
 # test a match no model has seen. Not labeled end to end, unlike the golden match.
-test_matches:
-  - 2026-12-09  # added 2026-12-12; the captain says the camera lost the ball for long stretches
+# 2026-12-09 was the first (2026-12-12), until the captain chose the same day to train on it
+# too: it has the yellow ball, which is common but missing from the three training matches.
+# Its 12 test clips stay held out (their dataset.json says so).
+test_matches: []
 
 # M2 boxes (docs/evaluation.md): every frame on this grid whose coverage status is sampled
 # (status_share in sampler.yaml), not a "varied" pick, so the score is that of the match as a whole.

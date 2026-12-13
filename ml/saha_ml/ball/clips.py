@@ -16,7 +16,7 @@ data/datasets/<YYYY-MM-DD>_<name>/
                    The path's own sightings are kept either way.
 
 Clips come from tracked matches (`saha run-match <id> --stage detect --stage track`), since
-the ball path shows where the hard moments are. Four kinds:
+the ball path shows where the hard moments are. Five kinds:
 - fast: the ball path lost the ball for `fast_gap_s` and found it again at least
   `fast_jump_px` away: most likely a long ball or a shot the detector lost in flight, which
   is what the multi-frame model is for;
@@ -24,7 +24,9 @@ the ball path shows where the hard moments are. Four kinds:
 - open: anywhere in good footage where the ball path saw the ball at least once, so the model
   also learns ordinary play (a stretch where the camera lost the ball gives none);
 - near: the ball seen at least `near_min_y` down the picture, close to the camera (often
-  behind the near glass), which the first ball model missed.
+  behind the near glass), which the first ball model missed;
+- foot: a trained ball model's dot on a player's feet while the detector saw the ball
+  confidently elsewhere (`saha ball find-feet`, ball/feet.py): its commonest mistake.
 The matches take turns, so every match gives clips. Clips never come within `min_gap_s` of
 each other or of frames already in a dataset. With `holdout`, that many clips (the kinds
 taking turns) go to <name>-holdout: labeled from scratch, never pre-filled or trained on, to
@@ -48,6 +50,7 @@ import numpy as np
 import pyarrow.parquet as pq
 
 from saha_ml.ball.config import ClipsConfig, load_ball_config
+from saha_ml.ball.feet import foot_moments
 from saha_ml.detect.base import Detection
 from saha_ml.ingest.pipeline import load_ingested, video_dir
 from saha_ml.ingest.sampler import (
@@ -62,7 +65,7 @@ from saha_ml.paths import data_dir, git_commit
 from saha_ml.quality.run import load_segments
 from saha_ml.track.tracking import track_dir
 
-KINDS = ("fast", "crowded", "open", "near")
+KINDS = ("fast", "crowded", "open", "near", "foot")
 DATASET_KIND = "ball-clips"
 VISUAL_FILE = "visual.json"
 
@@ -169,6 +172,7 @@ def moments(match_id: str, cfg: ClipsConfig) -> dict[str, list[int]]:
             f for a, b_ in good_ranges(match_id, fps) for f in range(a, b_, step) if ball_seen(f)
         ],
         "near": near_moments(seen, cfg),
+        "foot": foot_moments(match_id),
     }
 
 

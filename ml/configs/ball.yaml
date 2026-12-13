@@ -28,6 +28,18 @@ clips:
   # path has none or only a straight-line fill, if it scores at least this. On the labeled trial
   # clips, 19 of the 24 such dots at 0.5 were on the ball (within 12 px); at 0.25, 21 of 33.
   prefill_detector_score: 0.5
+  # "foot" (`saha ball find-feet <model>` first): a ball model's best dot on a player's feet
+  # while the detector saw the ball confidently elsewhere: the model's commonest mistake
+  # (2026-12-12: 45 of wasb-1024 v2's 56 wrong dots on the held-out clips), to train on.
+  # The model reads 3 frames this often (seconds) over the match's good footage...
+  foot_every_s: 1.0
+  # ... feet are the bottom foot_band of a person's box, widened by foot_margin_px (pixels of
+  # the 1080p video) to the sides and below...
+  foot_band: 0.25
+  foot_margin_px: 10
+  # ... and the detector's ball in that frame is at least this confident and this far away.
+  foot_detector_score: 0.5
+  foot_away_px: 100
 
 # `saha ball train <run>`: the multi-frame ball model (ADR 0007). WASB's network reads three
 # consecutive frames and outputs a heatmap of the ball for each; we train it on the labeled

@@ -19,6 +19,11 @@ class ClipsConfig(ConfigModel):
     near_min_y: float = Field(gt=0)
     jpeg_quality: int = Field(ge=50, le=100)
     prefill_detector_score: float = Field(gt=0, le=1)
+    foot_every_s: float = Field(gt=0)
+    foot_band: float = Field(gt=0, le=1)
+    foot_margin_px: float = Field(ge=0)
+    foot_detector_score: float = Field(gt=0, le=1)
+    foot_away_px: float = Field(gt=0)
 
 
 class ColorJitter(ConfigModel):

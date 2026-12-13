@@ -42,7 +42,7 @@ The frame interval and counts above are a starting plan, not measurements. The C
 A test match gives held-out labels only: no model trains on it, so a held-out set can measure a match no model has seen. Unlike a golden match, it isn't labeled end to end. Test matches are listed under `test_matches` in `ml/configs/golden.yaml`.
 
 - `saha ball sample-clips --match <id>` puts every clip from a test match in one held-out dataset (`"test_matches"` in its `dataset.json`). It's labeled from scratch, unless the captain chooses a pre-fill from the detector's ball path (`saha ball prefill --allow-holdout`, recorded in its `prefill.json`; never from a ball model's dots, which would favour that model). Ball and detector training refuse it, and `saha sample-frames` skips the match.
-- **`2026-12-09`** (added 2026-12-12) is the first test match. The captain says the camera lost the ball for long stretches. The coverage pass can't see that yet, so open clips need the ball path to see the ball somewhere in the clip.
+- **`2026-12-09`** was the first test match (2026-12-12). The camera lost the ball for long stretches, so open clips need the ball path to see the ball somewhere in the clip. Its 12 clips (`2026-12-12_ball-test`) stay held out. It's played with a yellow ball, like the golden match, while the three training matches use a white one. The yellow ball is common, so the same day the captain chose to train on the rest of the match too: it left `test_matches`, and clips at least `min_gap_s` from the test clips are sampled for training. A model trained before that (up to wasb-1024 v2) meets a new match and a new ball colour in those clips; a later one has seen the match, like the other held-out sets. Its clips are scored as their own held-out set.
 
 ## Rules
 
