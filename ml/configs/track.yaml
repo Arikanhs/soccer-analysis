@@ -55,13 +55,21 @@ ball:
   # how far a detected centre can be from the true one, in pixels.
   kalman: { accel_px: 10, measure_px: 3 }
   # A trained ball model's dots (`saha ball train`) are candidates too, from the model's own
-  # threshold (train.json) up. May they start ball tracks, or only continue them? On wasb-512
-  # v2's 8 validation clips (never trained on), starting brought in strays: F1 82.1 against
-  # 84.1 for the detector alone; only continuing gave 87.2 (recall 82.2, precision 92.7).
-  # Re-checked on wasb-1024 v2's 10 validation clips (2026-12-12, `saha ball eval --on
-  # validation`): only continuing 91.5 (precision 94.4), starting 89.2 (precision 88.6), the
-  # detector alone 88.6.
-  model_starts_tracks: false
+  # threshold (train.json) up. May they start ball tracks, or only continue them? Every dot
+  # starting one brings in strays: on wasb-512 v2's 8 validation clips (never trained on)
+  # F1 82.1 against 87.2 for only continuing; on wasb-1024 v2's 10, 89.2 against 91.5
+  # (2026-12-12, `saha ball eval --on validation`; the detector alone 88.6). Only confident
+  # dots starting tracks, with gaps filled inside a track (below), beat both on wasb-1024 v2's
+  # validation clips: F1 93.5 from 0.5 up (0.35: 91.8, 0.6: 93.5, 0.7: 93.0). Without it, one
+  # held-out fast clip lost 46 right dots in a row that came after the detector's track ended.
+  model_starts_tracks: true
+  model_start_score: 0.5
+  # With a model's dots, fill a gap between two ball tracks too, or only inside one? Its
+  # tracks are long, so a gap between two is mostly a kick or a stray. Filling every gap, 30 of
+  # the 68 filled frames were wrong (wasb-1024 v2's validation clips, its dots only
+  # continuing); only inside a track, F1 91.9 against 91.5. The detector alone keeps filling
+  # between tracks (88.6 against 87.5 inside only): its tracks are short.
+  model_fill_between_tracks: false
 
 render:
   width: 1280 # review video width in pixels (the height keeps the aspect ratio)
