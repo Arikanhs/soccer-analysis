@@ -12,6 +12,8 @@ The facts the build relies on: the brief's Section 3 answers, plus what has been
 | Boards and net | The ball is in play off the boards (`ball_off_wall_in_play: true`), so a pass off the boards is a pass (`via_wall`). The ball touching the net, above the boards or behind a goal, is out: the other team restarts with a kick from where it touched the net | Captain, 2026-12-13 |
 | Corners and goal kicks | The ball into the net behind a goal line, between the goal and the corner point (where the rounded corner starts): a corner if the goalkeeper or a defender touched it last; the goalkeeper's ball (`goal_kick`) if an attacker did. Past the corner point it's a kick-in from where it went out. Corners matter little for stats. The fixtures don't model corners | Captain, 2026-12-13 |
 | Offside | None | Captain, 2026-12-03 |
+| Substitutions | Rolling | Captain, 2026-12-14 |
+| Penalties | Knockout games have no penalty shootouts. Penalties aren't tracked for now | Captain, 2026-12-14 |
 | Venue | Almost always the same venue and camera spot. US-style indoor arena: artificial turf, dasher boards (plexiglass on one side), netting above | Brief §3 |
 | Shirts | Numbered. A few players wear a different T-shirt of the same colour | Brief §3 |
 | Roster | Fixed, about 10–20 people. Opponents change every game; for them "Opponent #7 in this match" is enough | Brief §2 |
@@ -71,6 +73,5 @@ Each is asked before the phase it blocks. Until then, the default applies and no
 | Are all match videos public or unlisted (embeddable)? | W2 (YouTube moments) | `saha ingest` checks each one; the four so far are public and embeddable |
 | Kickoff time of each half in each video. The videos run 43–51 minutes and include halftime, so kickoffs can't be inferred from the length. The burned-in clock can help | M2 onward (match time to YouTube time); not needed for M1 | The fixture uses made-up offsets |
 | Roster: names, shirt numbers, usual positions. Do numbers ever change? | M4 (identity), W3 (real data) | The fixture uses invented names |
-| Rolling substitutions? | M4 (who is on the pitch) | The fixture assumes rolling subs |
-| Knockout games: extra time? Penalty shootouts? | M6 (periods, stats) | The contract allows up to 5 periods; shootouts aren't modelled |
+| Knockout games: extra time? | M6 (periods, stats) | The contract allows up to 5 periods |
 | Camera model: is it an XbotGo Falcon? | Nothing (nice to know) | |
