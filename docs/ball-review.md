@@ -25,6 +25,25 @@ v2's recipe, trained on 20 more clips: 15 `foot` clips (moments where v2 put its
 
 **Validation clips disagree with the held-out ones.** On v3's 14 validation clips (redrawn when the clips were added), the detector alone scored best (F1 82.1; v3 alone 80.9, the path with v3's dots 79.0, with its dots only continuing 79.7), the opposite of v2's validation clips (the path with v2's dots 93.5, v2 alone 84.5, the detector 80.4). Sets this small (14 clips, 2 to 7 of a kind) can't choose the path's settings reliably, so they stay as chosen on v2's.
 
+### The yellow-ball test clips (`2026-12-12_ball-test`)
+
+12 clips from `2026-12-09` (3 crowded, 6 fast, 3 open; 1,080 frames, the ball in 720), the first match with a yellow ball. v2 never saw a yellow ball; v3 trained on 12 other clips from that match, at least 6 s away. Report: `eval_2026-12-14T041150Z.json`. Recall % / precision % (F1 %):
+
+| Method                        | Crowded            | Fast               | Open                | All                |
+| ----------------------------- | ------------------ | ------------------ | ------------------- | ------------------ |
+| Ball path (the pipeline today) | 87.2 / 99.6 (93.0) | 79.1 / 66.4 (72.2) | 98.3 / 100.0 (99.2) | 88.5 / 88.0 (88.2) |
+| Detector alone                | 81.6 / 100.0 (89.9) | 76.7 / 82.1 (79.3) | 88.3 / 98.1 (93.0) | 82.4 / 93.7 (87.7) |
+| wasb-1024 v2 alone            | 65.4 / 85.3 (74.0) | 46.1 / 54.4 (49.9) | 80.8 / 91.5 (85.8)  | 64.7 / 78.1 (70.8) |
+| Ball path + v2's dots         | 87.6 / 95.1 (91.2) | 63.3 / 52.1 (57.1) | 97.9 / 95.5 (96.7)  | 83.8 / 80.3 (82.0) |
+| **wasb-1024 v3 alone**        | 72.9 / 96.0 (82.9) | 71.2 / 81.8 (76.1) | 90.4 / 95.2 (92.7)  | 78.2 / 91.4 (84.3) |
+| **Ball path + v3's dots**     | 85.0 / 97.4 (90.8) | 84.7 / 66.2 (74.3) | 99.2 / 98.3 (98.8)  | 89.6 / 86.2 (87.9) |
+
+- **Training on the yellow ball worked:** the model alone went from 70.8 to 84.3.
+- **The path and the detector score high here:** the clips were labeled from the detector's path (the captain's choice), and two of them needed no change. So the path's 88.2 against v3's 84.3 doesn't show the path is better on these clips; the models get no such help.
+- **Fast clips are where the path places wrong dots:** 86 of its 87 wrong dots, and 93 of the path + v3's 103. Most are filled frames the captain removed.
+
+**All 26 held-out clips together** (the 14 above and these 12; 1,718 balls): the path with v3's dots 85.9 (recall 81.8, precision 90.3), v3 alone 84.1 (76.7, 93.0), the path alone 82.3, the detector alone 80.1, v2 alone 77.4, the path with v2's dots 81.9.
+
 ### wasb-1024 v2 (`wasb-1024/2026-12-12_v2`)
 
 | Clip type | Clips | Balls labeled | Found | Missed | Dots placed | Wrong dots | Recall % | Precision % | F1 % |
