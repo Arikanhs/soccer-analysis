@@ -37,6 +37,18 @@ How detections are matched to labels (IoU for people, centre distance for the ba
 
 The frame interval and counts above are a starting plan, not measurements. The CVAT trial measured about 40–50 s a frame for boxes, so the M2 boxes for one golden match are roughly 3–4 hours of labeling, which can be spread over several sessions.
 
+### Scoring the M2 boxes: `saha eval <match>`
+
+When the review is done, mark the CVAT job **completed** (the job's menu, "Finish the job", or its state), then `saha cvat pull 2026-12-06_golden-boxes` and `saha eval 2026-10-21`. The pull records each job's state beside the export, and `saha eval` refuses labels pulled before every job was completed, so a half-reviewed pre-fill never reaches the accuracy history.
+
+It scores, on the golden frames (`configs/golden.yaml`, `eval`):
+
+- **Detection:** the pipeline's detector (`track.yaml`, `detect.candidate`) and the pretrained one it was fine-tuned from (`eval.baselines`), run on the frames as the detector comparison runs them: AP, recall and precision for people and the ball, and per role. This is M2's "clear improvement over pretrained".
+- **The people the track stage keeps** at those frames, any role: recall and precision. People it keeps outside the boards count as wrong.
+- **The ball per frame,** against the match ball only (`in_play`; a spare ball isn't the one the path should follow): the track stage's ball path, and, when it used a ball model's dots, the same ball step with the detector alone and the model's dots alone. This is M2's "ball recall is measured".
+
+The report says the labels were pre-filled and by which detector. Identities, positions in meters and events have no labels yet, and the report lists them as not measured. Results go to `data/reports/eval/` and the accuracy history (the golden section of [metrics.md](metrics.md)). Nothing is chosen on these numbers.
+
 ## Test matches
 
 A test match gives held-out labels only: no model trains on it, so a held-out set can measure a match no model has seen. Unlike a golden match, it isn't labeled end to end. Test matches are listed under `test_matches` in `ml/configs/golden.yaml`.

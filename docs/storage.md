@@ -32,12 +32,15 @@ data/
     review/coverage.mp4       colour-coded review video
     review/tracks*.mp4        saha render tracks: boxes, track ids, roles, ball
   datasets/<YYYY-MM-DD>_<name>/   saha sample-frames: images/, manifest.csv, dataset.json
-                              (+ prefill.json from saha detect prefill; labels/ from CVAT)
+                              (+ prefill.json from saha detect prefill; labels/ from CVAT:
+                              each export with a .jobs.json of its CVAT jobs' states)
   datasets/<YYYY-MM-DD>_<name>-holdout/   --holdout: frames labeled from scratch, never trained on
   datasets/<YYYY-MM-DD>_<name>/   saha ball sample-clips: every frame of short clips (kind ball-clips);
                               labels/ holds the CVAT video export and frames.json
   reports/detect/             saha detect bakeoff
   reports/ball/eval_<time>.json   saha ball eval: ball finders scored on the held-out clips
+  reports/eval/<match>_<time>/    saha eval: report.md, results.json and overlays/ of the
+                              pipeline's detector on every golden frame
 models/<model>/<YYYY-MM-DD>_<tag>/   saha detect train, saha ball train: weights and train.json
 ```
 

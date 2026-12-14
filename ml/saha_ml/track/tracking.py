@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from statistics import median
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pyarrow as pa
@@ -37,8 +37,11 @@ from saha_ml.detect.wasb import DRAW_SIZE_PX
 from saha_ml.paths import git_commit
 from saha_ml.quality.run import match_dir
 from saha_ml.track import ball
-from saha_ml.track.config import TrackConfig, TrackStage, load_track_config
+from saha_ml.track.config import BallStage, TrackConfig, TrackStage, load_track_config
 from saha_ml.track.detections import MatchDetections, load_detections
+
+if TYPE_CHECKING:
+    from saha_ml.track.ball_model import SavedDots
 
 BALL_SCHEMA = pa.schema(
     [
@@ -188,6 +191,25 @@ def _box_table(frames: list[int], extra: dict[str, list[Any]], boxes: list[Any])
     )
 
 
+def model_dots(saved: SavedDots, stage: BallStage) -> ball.ModelDots:
+    """A ball model's saved dots as ball candidates, with the ball step's settings."""
+    start = math.inf
+    if stage.model_starts_tracks:
+        start = max(saved.threshold, stage.model_start_score)
+    return ball.ModelDots(saved.by_frame, start, saved.threshold, DRAW_SIZE_PX)
+
+
+def ball_path(
+    dets: MatchDetections, stage: BallStage, dots: ball.ModelDots | None = None
+) -> tuple[list[dict[str, Any]], list[ball.BallTrack], ball.Chosen]:
+    """The ball step over a match: one row per processed frame, the ball tracks and the path
+    chosen through them."""
+    linked = ball.link(ball.candidates(dets, stage, dots), stage, dets.fps)
+    chosen = ball.chain(linked, stage)
+    within = dots is not None and not stage.model_fill_between_tracks
+    return ball.ball_rows(chosen.tracks, dets.frames, dets.fps, stage, within), linked, chosen
+
+
 def run_track(
     match_id: str, *, config: TrackConfig | None = None, log: Callable[[str], None] = print
 ) -> Path:
@@ -198,7 +220,6 @@ def run_track(
     dets = load_detections(match_id)
     rows = track_people(dets, eval_cfg.person_labels, eval_cfg.role_merge_iou, cfg.track)
     tls = tracklets(rows)
-    fps = dets.fps
     dots, model_name, model_frames = None, None, 0
     if cfg.ball_model.run is not None:
         from saha_ml.track.ball_model import load_ball_dots
@@ -215,14 +236,8 @@ def run_track(
                 f"  {model_name}'s dots cover {model_frames} of {len(dets.frames)} frames; "
                 "the rest have the detector's balls only"
             )
-        start = math.inf
-        if cfg.ball.model_starts_tracks:
-            start = max(saved.threshold, cfg.ball.model_start_score)
-        dots = ball.ModelDots(saved.by_frame, start, saved.threshold, DRAW_SIZE_PX)
-    linked = ball.link(ball.candidates(dets, cfg.ball, dots), cfg.ball, fps)
-    chosen = ball.chain(linked, cfg.ball)
-    within = dots is not None and not cfg.ball.model_fill_between_tracks
-    balls = ball.ball_rows(chosen.tracks, dets.frames, fps, cfg.ball, within)
+        dots = model_dots(saved, cfg.ball)
+    balls, linked, chosen = ball_path(dets, cfg.ball, dots)
 
     out = track_dir(match_id)
     out.mkdir(parents=True, exist_ok=True)

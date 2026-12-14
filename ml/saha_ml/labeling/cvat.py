@@ -366,6 +366,11 @@ def export_path(dataset: Path, now: datetime | None = None, *, video: bool = Fal
     return dataset / "labels" / f"cvat-{kind}-1.1_{stamp}.zip"
 
 
+def jobs_path(export: Path) -> Path:
+    """Beside an export: its task's jobs (stage, state) when it was pulled."""
+    return export.with_suffix(".jobs.json")
+
+
 def _task(client: Any, dataset: Path, project_id: int) -> Any:
     tasks = [t for t in client.tasks.list() if t.name == dataset.name]
     tasks = [t for t in tasks if t.project_id == project_id]
@@ -438,7 +443,9 @@ def pull(
     log: Callable[[str], None] = print,
 ) -> Path:
     """Export the labels of the dataset's task (no images) into its labels/ folder. Ball
-    clips are exported in the video format, with frames.json mapping frames to images."""
+    clips are exported in the video format, with frames.json mapping frames to images. Each
+    job's stage and state go beside the export (`jobs_path`), so a reader can tell whether the
+    labels were finished when they were pulled."""
     from cvat_sdk.core.proxies.types import Location
 
     cfg = cfg or load_cvat_config()
@@ -449,12 +456,22 @@ def pull(
     with _client(cfg) as client:
         project_id = ensure_project(client, cfg.projects[project], log)
         task = _task(client, dataset, project_id)
+        jobs = []
         for job in task.get_jobs():
             log(f"job {job.id}: stage {job.stage}, state {job.state}")
+            jobs.append(
+                {
+                    "id": job.id,
+                    "stage": str(getattr(job.stage, "value", job.stage)),
+                    "state": str(getattr(job.state, "value", job.state)),
+                    "updated": str(job.updated_date),
+                }
+            )
         out = export_path(dataset, video=clips)
         out.parent.mkdir(parents=True, exist_ok=True)
         fmt = CLIPS_EXPORT_FORMAT if clips else EXPORT_FORMAT
         task.export_dataset(fmt, out, include_images=False, location=Location.LOCAL)
+        jobs_path(out).write_text(json.dumps({"task": task.id, "jobs": jobs}, indent=1) + "\n")
         if clips:
             names = [Path(f.name).name for f in task.get_frames_info()]
             (out.parent / "frames.json").write_text(json.dumps(names, indent=0) + "\n")

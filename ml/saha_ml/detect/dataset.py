@@ -21,6 +21,9 @@ class LabeledBox:
     label: str
     box: Box
     occluded: bool
+    # Balls: the `in_play` attribute (docs/labeling.md), true for the match ball, false for a
+    # spare one; None when the box doesn't carry it.
+    in_play: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -43,10 +46,18 @@ def parse_cvat_images_xml(xml_text: str) -> dict[str, tuple[LabeledBox, ...]]:
                 label=b.get("label", ""),
                 box=Box(*(float(b.get(k, "nan")) for k in ("xtl", "ytl", "xbr", "ybr"))),
                 occluded=b.get("occluded") == "1",
+                in_play=_flag(b, "in_play"),
             )
             for b in image.iter("box")
         )
     return out
+
+
+def _flag(box: ET.Element, name: str) -> bool | None:
+    for a in box.iter("attribute"):
+        if a.get("name") == name:
+            return (a.text or "").strip().lower() == "true"
+    return None
 
 
 def latest_export(dataset: Path) -> Path:

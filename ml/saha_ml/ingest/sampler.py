@@ -60,12 +60,27 @@ class SamplerConfig(ConfigModel):
         return self
 
 
+class GoldenEval(ConfigModel):
+    """`saha eval` (saha_ml/evaluation/golden.py)."""
+
+    boxes: dict[str, str]  # golden match -> its dataset of labeled boxes (data/datasets/)
+    baselines: list[str]  # detect.yaml candidates scored beside the pipeline's own detector
+
+    @field_validator("boxes", mode="before")
+    @classmethod
+    def _date_keys(cls, value: Any) -> Any:
+        if isinstance(value, dict):
+            return {k.isoformat() if isinstance(k, date) else k: v for k, v in value.items()}
+        return value
+
+
 class GoldenConfig(ConfigModel):
     matches: list[str]
     label_every_s: float = Field(gt=0)  # M2 boxes: one frame every this many seconds
     # Matches that only give held-out labels: never trained on, so a held-out set can test a
     # match no model has seen. Unlike golden matches, they aren't labeled end to end.
     test_matches: list[str] = Field(default_factory=list)
+    eval: GoldenEval | None = None
 
     @field_validator("matches", "test_matches", mode="before")
     @classmethod

@@ -18,7 +18,9 @@ Training runs (in Colab) are picked up from models/ the next time it runs on the
   methods on one model's own validation clips, where the ball step's settings are chosen;
 - models/*/*/train.json (`validation`): each training run's score on its own validation slice,
   part of its training labels: a guide while training, not a test;
-- data/matches/*/track/track.json (`run`): tracking runs. No labels: counts, not accuracy.
+- data/matches/*/track/track.json (`run`): tracking runs. No labels: counts, not accuracy;
+- data/reports/eval/*/results.json (area `golden`, `test`): `saha eval` on a golden match,
+  the detectors and what the track stage keeps (people, the ball per frame).
 
 A few early results came from one-off checks, entered once by hand with their source (`check`).
 """
@@ -318,6 +320,71 @@ def from_track(path: Path, golden: Iterable[str] = ()) -> list[Entry]:
     ]
 
 
+def from_golden(path: Path) -> list[Entry]:
+    """A `saha eval` results.json: the detectors and the people the track stage keeps, then the
+    ball per frame (two tables: they count different things)."""
+    r = json.loads(path.read_text())
+    lab = r["labeled"]
+    detection = f"{r['match_id']} ({r['dataset']}): detection"
+    ball = f"{r['match_id']} ({r['dataset']}): the match ball per frame"
+    common: dict[str, Any] = {
+        "area": "golden",
+        "kind": "test",
+        "date": r["created_at"],
+        "source": _source(path),
+        "git_commit": r.get("git_commit"),
+    }
+    counts = {"frames": r["frames"], "people": lab["people"], "balls": lab["balls"]}
+    prefilled = r.get("prefill")
+    out = []
+    for d in r["detectors"]:
+        roles = {f"{s['kind']}_ap": s.get("ap") for s in d.get("roles") or []}
+        notes = []
+        if d["name"] == r["pipeline"]["detector"]:
+            notes.append("the pipeline's detector")
+        if d["name"] == prefilled:
+            notes.append("the labels started from its boxes: may score a little high")
+        out.append(
+            entry(
+                benchmark=detection,
+                subject=d["name"],
+                weights=(r.get("trained") or {}).get(d["name"]),
+                metrics={
+                    **_class_scores("person", d.get("person")),
+                    **_class_scores("ball", d["ball"]),
+                    **roles,
+                },
+                labeled=counts,
+                notes=notes,
+                **common,
+            )
+        )
+    p = r["people"]
+    out.append(
+        entry(
+            benchmark=detection,
+            subject="people kept by the track stage",
+            metrics={"person_recall": p["recall"], "person_precision": p["precision"]},
+            labeled=counts,
+            notes=["any role; people outside the boards count as wrong"],
+            **common,
+        )
+    )
+    for b in r["ball"]:
+        out.append(
+            entry(
+                benchmark=ball,
+                subject=b["name"],
+                weights=b.get("weights"),
+                metrics={k: b[k] for k in ("recall", "precision", "f1", "error_px")},
+                labeled={"balls": lab["match_ball_frames"], "frames": r["frames"]},
+                notes=[b["about"]],
+                **common,
+            )
+        )
+    return out
+
+
 def collect(log: Callable[[str], None] = print) -> list[Entry]:
     """Every result in the reports and training records on disk now."""
     from saha_ml.ingest.sampler import golden_matches
@@ -329,6 +396,7 @@ def collect(log: Callable[[str], None] = print) -> list[Entry]:
         *((p, from_ball_eval) for p in sorted((reports / "ball").glob("eval_*.json"))),
         *((p, from_ball_eval) for p in sorted((reports / "ball").glob("valid_*.json"))),
         *((p, from_training) for p in sorted(models_dir().glob("*/*/train.json"))),
+        *((p, from_golden) for p in sorted((reports / "eval").glob("*/results.json"))),
         *(
             (p, lambda q: from_track(q, golden))
             for p in sorted((data_dir() / "matches").glob("*/track/track.json"))
@@ -401,6 +469,19 @@ BALL_TEST = [
 ]
 
 COLUMNS: dict[tuple[str, str], list[Col]] = {
+    # Two tables per golden match (`from_golden`): each shows only the columns it has.
+    ("golden", "test"): [
+        _pct("person_ap", "Person AP %"),
+        _pct("person_recall", "Person recall %"),
+        _pct("person_precision", "Person precision %"),
+        _pct("player_ap", "Player AP %"),
+        _pct("goalkeeper_ap", "Goalkeeper AP %"),
+        _pct("referee_ap", "Referee AP %"),
+        _pct("ball_ap", "Ball AP %"),
+        _pct("ball_recall", "Ball recall %"),
+        _pct("ball_precision", "Ball precision %"),
+        *BALL_TEST[:4],
+    ],
     ("detector", "test"): [
         _pct("ball_ap", "Ball AP %"),
         _pct("ball_recall", "Ball recall %"),

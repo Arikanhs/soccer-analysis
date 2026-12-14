@@ -181,6 +181,7 @@ def test_parse_cvat_xml_skips_unusable_frames() -> None:
     player, ball = labels["m_f1.jpg"]
     assert player == LabeledBox("player", Box(10, 20, 30, 80), True)
     assert ball.label == "ball" and ball.box.x1 == 100.5 and not ball.occluded
+    assert ball.in_play is True and player.in_play is None
 
 
 def _dataset(root: Path, match_id: str) -> None:

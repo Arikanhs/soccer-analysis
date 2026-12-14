@@ -467,8 +467,15 @@ def train(model: Annotated[str, typer.Argument(help="Which model, e.g. detector"
 
 @app.command("eval")
 def eval_(match: Annotated[str, typer.Argument(help="Golden match id")]) -> None:
-    """Write the evaluation report for a hand-labeled match (Phase M2+)."""
-    _not_yet("eval", "M2")
+    """Score the pipeline on a golden match's labels: detection, and the people and ball the
+    track stage keeps (data/reports/eval/<match>_<time>/; configs/golden.yaml, `eval`)."""
+    from saha_ml.evaluation.golden import run_eval
+
+    try:
+        run_eval(match, log=typer.echo)
+    except (RuntimeError, ValueError, FileNotFoundError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
 
 
 @detect_app.command("bakeoff")
