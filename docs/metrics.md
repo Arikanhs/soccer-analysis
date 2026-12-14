@@ -271,6 +271,7 @@ Processed: 85996 frames.
 | Date | Model | Tracklets | Median tracklet s | People per frame (median) | Ball seen % | Ball placed % | Notes |
 |---|---|--:|--:|--:|--:|--:|---|
 | 2026-12-09 | rfdetr-l-1280-ft | 2349 | 6.2 | 9 | 58.6 | 66.1 | golden match: looked at, never tuned on |
+| 2026-12-14 | rfdetr-l-1280-ft | 2349 | 6.2 | 9 | 59.8 | 64.0 | golden match: looked at, never tuned on; ball with wasb-1024/2026-12-13_v3's dots |
 
 ### 2026-12-09
 
