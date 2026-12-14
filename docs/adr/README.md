@@ -11,6 +11,7 @@ One file per decision, named `NNNN-short-title.md`. To change a decision, write 
 | [0005](0005-annotation-tool.md) | Annotation tool | Accepted: CVAT, self-hosted |
 | [0006](0006-web-data-access.md) | Web data access, demo data and the auth stub | Accepted |
 | [0007](0007-detector-choice.md) | Detector choice by measurement, and a separate ball model | Accepted; round 2 (fine-tuned) picks the people detector |
+| [0008](0008-tracker-camera-motion.md) | People tracker: BoT-SORT with camera-motion compensation | Accepted |
 
 ## Template
 

@@ -308,6 +308,8 @@ def from_track(path: Path, golden: Iterable[str] = ()) -> list[Entry]:
     if track.get("tracker") == "botsort":
         compensated = "with" if track.get("camera_motion") else "without"
         notes.append(f"BoT-SORT {compensated} camera-motion compensation")
+    elif track.get("tracker") == "bytetrack":
+        notes.append("ByteTrack, no camera-motion compensation")
     if ball.get("model"):
         covered = ball.get("model_frames")
         part = f" on {covered} of {n} frames" if covered is not None and covered < n else ""
