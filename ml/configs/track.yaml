@@ -14,6 +14,15 @@ detect:
   # and a short excerpt checked on the Mac is reused by the full run.
   chunk_s: 60
 
+ball_model:
+  # A trained ball model (`saha ball train`) over every frame of the video, its dots saved in
+  # the detect stage's chunks (`saha run-match <id> --stage ball-model`). The ball step (below)
+  # uses them as candidates too; null: the detector alone. wasb-1024 v3: on the 26 held-out
+  # clips, the ball path with its dots F1 85.9, the detector alone 82.3 (2026-12-14, `saha ball
+  # eval`, the path rebuilt around each clip).
+  run: wasb-1024/2026-12-13_v3
+  device: auto # cuda, mps or cpu
+
 track:
   # ByteTrack (the `trackers` package). People only; the ball has its own step.
   # A new track starts from a detection at least this confident...

@@ -48,12 +48,18 @@ class BallStage(ConfigModel):
         return self
 
 
+class BallModelStage(ConfigModel):
+    run: str | None  # a trained ball model, <run>/<folder>; None: the detector alone
+    device: str  # auto, cuda, mps or cpu
+
+
 class RenderStage(ConfigModel):
     width: int = Field(ge=320)
 
 
 class TrackConfig(ConfigModel):
     detect: DetectStage
+    ball_model: BallModelStage
     track: TrackStage
     ball: BallStage
     render: RenderStage

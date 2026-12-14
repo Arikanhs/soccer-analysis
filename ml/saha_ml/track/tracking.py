@@ -6,7 +6,9 @@ data/matches/<match_id>/track/
     tracklets.parquet   one row per tracklet: first and last frame, frames seen, its role (the
                         score-weighted vote of its frames) and the share of that vote
     ball.parquet        one row per processed frame: the ball's position, seen or filled in,
-                        or in_gap (schemas.internal.BallRow; track/ball.py)
+                        or in_gap (schemas.internal.BallRow; track/ball.py), from the
+                        detector's balls and, with `ball_model.run`, that model's dots
+                        (the ball-model stage, track/ball_model.py)
     track.json          settings, counts and tracklet lengths
 
 Tracklets break when the camera pans or a player leaves the view; putting them back together
@@ -17,6 +19,7 @@ tracker starts over, so no track bridges it.
 from __future__ import annotations
 
 import json
+import math
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -30,6 +33,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from saha_ml.detect.metrics import merge_roles
+from saha_ml.detect.wasb import DRAW_SIZE_PX
 from saha_ml.paths import git_commit
 from saha_ml.quality.run import match_dir
 from saha_ml.track import ball
@@ -195,9 +199,30 @@ def run_track(
     rows = track_people(dets, eval_cfg.person_labels, eval_cfg.role_merge_iou, cfg.track)
     tls = tracklets(rows)
     fps = dets.fps
-    linked = ball.link(ball.candidates(dets, cfg.ball), cfg.ball, fps)
+    dots, model_name, model_frames = None, None, 0
+    if cfg.ball_model.run is not None:
+        from saha_ml.track.ball_model import load_ball_dots
+
+        saved = load_ball_dots(match_id, cfg.ball_model.run)
+        if saved is None:
+            raise RuntimeError(
+                f"{match_id}: no ball-model dots yet: run `saha run-match {match_id} --stage "
+                "ball-model`, or set ball_model.run to null for the detector alone"
+            )
+        model_name, model_frames = saved.model, saved.covered(dets.frames)
+        if model_frames < len(dets.frames):
+            log(
+                f"  {model_name}'s dots cover {model_frames} of {len(dets.frames)} frames; "
+                "the rest have the detector's balls only"
+            )
+        start = math.inf
+        if cfg.ball.model_starts_tracks:
+            start = max(saved.threshold, cfg.ball.model_start_score)
+        dots = ball.ModelDots(saved.by_frame, start, saved.threshold, DRAW_SIZE_PX)
+    linked = ball.link(ball.candidates(dets, cfg.ball, dots), cfg.ball, fps)
     chosen = ball.chain(linked, cfg.ball)
-    balls = ball.ball_rows(chosen.tracks, dets.frames, fps, cfg.ball)
+    within = dots is not None and not cfg.ball.model_fill_between_tracks
+    balls = ball.ball_rows(chosen.tracks, dets.frames, fps, cfg.ball, within)
 
     out = track_dir(match_id)
     out.mkdir(parents=True, exist_ok=True)
@@ -248,6 +273,8 @@ def run_track(
         if dets.frames
         else None,
         "ball": {
+            "model": model_name,  # whose dots were candidates too; None: the detector alone
+            "model_frames": model_frames,  # processed frames the model's dots cover
             "frames_seen": n_seen,
             "frames_filled": n_filled,
             "frames_in_gap": len(balls) - n_seen - n_filled,

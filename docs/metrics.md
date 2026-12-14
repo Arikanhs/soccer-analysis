@@ -254,6 +254,7 @@ Processed: 91928 frames.
 | Date | Model | Tracklets | Median tracklet s | People per frame (median) | Ball seen % | Ball placed % | Notes |
 |---|---|--:|--:|--:|--:|--:|---|
 | 2026-12-08 | rfdetr-l-1280-ft | 3157 | 4 | 8 | 54.4 | 62.7 |  |
+| 2026-12-14 | rfdetr-l-1280-ft | 3157 | 4 | 8 | 55.4 | 60.0 | ball with wasb-1024/2026-12-13_v3's dots on 21600 of 91928 frames |
 
 ### 2026-11-26
 

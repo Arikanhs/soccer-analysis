@@ -345,7 +345,7 @@ def cvat_pull(
         raise typer.Exit(1) from exc
 
 
-STAGES = ("quality", "detect", "track")
+STAGES = ("quality", "detect", "ball-model", "track")
 """Pipeline stages in order. Pitch, identity and events join in M3-M6."""
 
 
@@ -359,15 +359,19 @@ def run_match(
     force: Annotated[bool, typer.Option("--force", help="Recompute even if up to date.")] = False,
     start: Annotated[
         float | None,
-        typer.Option("--start", help="detect: start at this second (an excerpt; default 0)"),
+        typer.Option(
+            "--start", help="detect, ball-model: start at this second (an excerpt; default 0)"
+        ),
     ] = None,
     duration: Annotated[
         float | None,
-        typer.Option("--duration", help="detect: only this many seconds (default: to the end)"),
+        typer.Option(
+            "--duration", help="detect, ball-model: only this many seconds (default: to the end)"
+        ),
     ] = None,
 ) -> None:
     """Run the pipeline stages on an ingested match. Each stage reuses cached inputs; detect
-    saves its work per minute, so a stopped run picks up where it was."""
+    and ball-model save their work per minute, so a stopped run picks up where it was."""
     from saha_ml.ingest.pipeline import IngestError
 
     chosen = stage or list(STAGES)
@@ -389,6 +393,16 @@ def run_match(
                 from saha_ml.track.detections import run_detect
 
                 run_detect(match, start_s=start, duration_s=duration, force=force, log=typer.echo)
+            elif name == "ball-model":
+                from saha_ml.track.ball_model import run_ball_model
+                from saha_ml.track.config import load_track_config
+
+                if load_track_config().ball_model.run is None:
+                    typer.echo("ball_model.run is null in track.yaml: the detector alone")
+                    continue
+                run_ball_model(
+                    match, start_s=start, duration_s=duration, force=force, log=typer.echo
+                )
             elif name == "track":
                 from saha_ml.track.tracking import run_track
 

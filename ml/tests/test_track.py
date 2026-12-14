@@ -1,5 +1,6 @@
-"""Detect and track stages: chunk planning, a resumable detect run with a fake detector on a
-tiny synthetic match, ByteTrack on synthetic moving people, and the review video."""
+"""Detect, ball-model and track stages: chunk planning, resumable detect and ball-model runs
+with fake models on a tiny synthetic match, ByteTrack on synthetic moving people, the ball step
+with a model's dots, and the review video."""
 
 from __future__ import annotations
 
@@ -73,6 +74,17 @@ def test_a_detection_gap_starts_new_tracks() -> None:
     assert len(before) == 2 and len(after) == 2 and not before & after
 
 
+class _BallModel:
+    """Fake ball model: a confident dot at (200, 150) in every frame, away from the fake
+    detector's ball."""
+
+    calls = 0
+
+    def predict_clip(self, frames_bgr: list[np.ndarray]) -> list[list[Detection]]:
+        type(self).calls += 1
+        return [[Detection(Box(193, 143, 207, 157), "ball", 0.9)] for _ in frames_bgr]
+
+
 class _OnePerson:
     """Fake detector: one person whose box follows the frame's mean brightness."""
 
@@ -99,7 +111,10 @@ def test_detect_runs_by_chunk_resumes_and_tracks(
     ingest("https://youtu.be/yTW5cxUMdMc", "m-one", downloader=downloader, log=lambda _: None)
     cfg = load_track_config()
     small = cfg.model_copy(
-        update={"detect": cfg.detect.model_copy(update={"chunk_s": 1.0, "every_n_frames": 2})}
+        update={
+            "detect": cfg.detect.model_copy(update={"chunk_s": 1.0, "every_n_frames": 2}),
+            "ball_model": cfg.ball_model.model_copy(update={"run": None}),
+        }
     )
     monkeypatch.setattr(detections, "load_track_config", lambda: small)
 
@@ -129,5 +144,36 @@ def test_detect_runs_by_chunk_resumes_and_tracks(
     summary = json.loads((folder / "track.json").read_text())
     assert summary["tracklets"] == 1 and summary["runs"] == 1
     assert summary["ball"]["frames_seen"] == 60 and summary["ball"]["frames_in_gap"] == 0
+    assert summary["ball"]["model"] is None
     video = render_tracks("m-one", log=lambda _: None)
     assert video.exists() and video.stat().st_size > 0
+
+    # The ball-model stage, by the same chunks: an excerpt, then the rest.
+    from saha_ml.track import ball_model
+
+    with_model = small.model_copy(
+        update={"ball_model": small.ball_model.model_copy(update={"run": "fake"})}
+    )
+    monkeypatch.setattr(ball_model, "load_track_config", lambda: with_model)
+    fake = (_BallModel(), 0.4, "fake")
+    out = ball_model.run_ball_model(
+        "m-one", start_s=1.0, duration_s=1.0, model=fake, log=lambda _: None
+    )
+    info = json.loads((out / "ball_model.json").read_text())
+    assert sorted(info["chunks"], key=int) == ["30"] and _BallModel.calls == 10  # 30 frames
+    ball_model.run_ball_model("m-one", model=fake, log=lambda _: None)
+    info = json.loads((out / "ball_model.json").read_text())
+    assert sorted(info["chunks"], key=int) == ["0", "30", "60", "90"]
+    assert _BallModel.calls == 40 and sum(c["dots"] for c in info["chunks"].values()) == 120
+    with pytest.raises(RuntimeError, match="another model"):
+        ball_model.run_ball_model("m-one", model=(_BallModel(), 0.5, "other"), log=lambda _: None)
+
+    # The track stage takes the model's dots as candidates: its confident track wins the path.
+    monkeypatch.setattr(
+        ball_model, "_resolve", lambda run: (run, 0.4, {"run": run, "threshold": 0.4})
+    )
+    folder = tracking.run_track("m-one", config=with_model, log=lambda _: None)
+    summary = json.loads((folder / "track.json").read_text())
+    assert summary["ball"]["model"] == "fake" and summary["ball"]["model_frames"] == 60
+    balls = pq.read_table(folder / "ball.parquet").to_pydict()
+    assert set(zip(balls["img_x"], balls["img_y"], strict=True)) == {(200.0, 150.0)}

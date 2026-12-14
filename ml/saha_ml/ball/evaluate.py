@@ -4,8 +4,9 @@ The held-out clips (`eval.datasets` in configs/ball.yaml) were labeled from scra
 never trained on. Each method gives at most one ball per frame, scored per frame against the
 captain's labels (saha_ml/ball/metrics.py), overall and per clip kind:
 
-- path: the track stage's ball path (track/ball.parquet), what the pipeline uses today: a
-  point where the ball was seen or filled in, none in its gaps;
+- path: the track stage's ball path (track/ball.parquet), what the pipeline gives: a point
+  where the ball was seen or filled in, none in its gaps. "path with <model>'s dots" when the
+  matches were tracked with a ball model's dots (`ball_model.run`, track.json);
 - detector: the detector's most confident ball box per frame (its centre), at the ball
   step's `start_score`;
 - <run> or <run>/<folder>: a trained ball model (`saha ball train`), at the threshold chosen
@@ -74,6 +75,28 @@ def path_balls(clips: Sequence[LabeledClip]) -> Predictions:
         known = by_match[clip.match_id]
         out[clip.id] = [known.get(frame_of(p)) for p in clip.images]
     return out
+
+
+def pipeline_models(clips: Sequence[LabeledClip]) -> dict[str, str | None]:
+    """The ball model whose dots each clip's match was tracked with (track.json), or None:
+    the detector alone."""
+    out: dict[str, str | None] = {}
+    for match in sorted({c.match_id for c in clips}):
+        path = track_dir(match) / "track.json"
+        info = json.loads(path.read_text()) if path.exists() else {}
+        out[match] = (info.get("ball") or {}).get("model")
+    return out
+
+
+def path_name(models: dict[str, str | None]) -> str:
+    """ "path" for the detector alone; else it names the model, or each match's when they
+    differ."""
+    used = set(models.values())
+    if used == {None}:
+        return "path"
+    if len(used) == 1:
+        return f"path with {used.pop()}'s dots"
+    return "path (" + ", ".join(f"{m}: {v or 'detector alone'}" for m, v in models.items()) + ")"
 
 
 def detector_balls(clips: Sequence[LabeledClip]) -> Predictions:
@@ -372,8 +395,13 @@ def evaluate(
     labeled = sum(b is not None for c in clips for b in c.balls)
     log(f"{len(clips)} {what}, {sum(len(c.images) for c in clips)} frames, ball in {labeled}")
 
+    tracked_with = pipeline_models(clips)
+    used = {m for m in tracked_with.values() if m is not None}
     results: dict[str, Any] = {
-        "path": summarize(clips, path_balls(clips), 0.0, match_px),
+        path_name(tracked_with): {
+            **summarize(clips, path_balls(clips), 0.0, match_px),
+            "weights": used.pop() if len(used) == 1 else None,
+        },
         "detector": summarize(clips, detector_balls(clips), stage.start_score, match_px),
     }
     pad_s = cfg.eval.path_pad_s
@@ -437,6 +465,7 @@ def evaluate(
         "clips": {c.id: c.kind for c in clips},
         "match_px": match_px,
         "path_pad_s": pad_s,
+        "path_tracked_with": tracked_with,  # each match's track run: its ball model, or None
         "results": results,
         "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "git_commit": git_commit(),

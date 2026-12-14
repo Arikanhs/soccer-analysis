@@ -297,6 +297,11 @@ def from_track(path: Path, golden: Iterable[str] = ()) -> list[Entry]:
         "ball_placed_share": (seen + filled) / n if n and None not in (seen, filled) else None,
     }
     detect = (t.get("settings") or {}).get("detect") or {}
+    notes = ["golden match: looked at, never tuned on"] if t["match_id"] in golden else []
+    if ball.get("model"):
+        covered = ball.get("model_frames")
+        part = f" on {covered} of {n} frames" if covered is not None and covered < n else ""
+        notes.append(f"ball with {ball['model']}'s dots{part}")
     return [
         entry(
             area="tracking",
@@ -308,7 +313,7 @@ def from_track(path: Path, golden: Iterable[str] = ()) -> list[Entry]:
             git_commit=t.get("git_commit"),
             metrics=scores,
             labeled={"frames": n},
-            notes=["golden match: looked at, never tuned on"] if t["match_id"] in golden else [],
+            notes=notes,
         )
     ]
 
