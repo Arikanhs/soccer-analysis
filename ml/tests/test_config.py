@@ -66,4 +66,5 @@ def test_rules() -> None:
     assert rules.rate_basis_min == 44
     assert rules.offside is False
     assert rules.restarts.kick_in and not rules.restarts.throw_in
-    assert rules.ball_off_wall_in_play is None  # unknown until confirmed
+    assert rules.ball_off_wall_in_play is True  # confirmed 2026-12-13
+    assert rules.restarts.corner is True

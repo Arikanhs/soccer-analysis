@@ -8,12 +8,18 @@ periods: 2
 period_length_min: 22 # rate stats are per periods x period_length_min = 44 min
 
 restarts:
-  kick_in: true # replaces throw-ins; a kick-in pass counts as a pass
+  # Replaces throw-ins; a kick-in pass counts as a pass. The ball touching the net (above the
+  # boards or behind a goal) is out, and the other team kicks it in from where it touched the
+  # net (captain, 2026-12-13).
+  kick_in: true
   throw_in: false
-  corner: null # unknown: ask before M5
+  # Into the net behind a goal line, between the goal and the corner point (where the rounded
+  # corner starts): a corner. Past that point: a kick-in from where it went out. Corners matter
+  # little for stats (captain, 2026-12-13).
+  corner: true
 
 offside: false # confirmed 2026-12-03
-ball_off_wall_in_play: null # unknown: ask before M5
+ball_off_wall_in_play: true # off the boards it stays in play; the net is out (captain, 2026-12-13)
 rolling_substitutions: null # unknown: ask before M4
 knockout_extra_time: null # unknown: ask before M6
 penalty_shootout: null # unknown: ask before M6

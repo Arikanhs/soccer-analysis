@@ -49,7 +49,7 @@ What the ML pipeline publishes and what the website (and later the mobile app) r
 | `foul` | – | – | `opponent` is the player who was fouled |
 | `card` | `yellow`, `red` | – | From the match sheet |
 
-A restart isn't a separate event. It is the subtype of the pass or shot that restarts play. `via_wall` marks a ball played off the boards; it stays unused until the wall rule is confirmed. `related_event_ids` link events together, for example a pass to its touch or a save to its shot.
+A restart isn't a separate event. It is the subtype of the pass or shot that restarts play. `via_wall` marks a ball played off the boards, where it stays in play (the net above them is out; captain, 2026-12-13). The fixtures don't set it. `related_event_ids` link events together, for example a pass to its touch or a save to its shot.
 
 ### Duels: a dribble and a tackle are the same event
 

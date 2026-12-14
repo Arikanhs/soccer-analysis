@@ -9,6 +9,8 @@ The facts the build relies on: the brief's Section 3 answers, plus what has been
 | Format | 6v6: 5 outfield players + 1 goalkeeper. Never more than 6 per team on the pitch | Brief §3 |
 | Match length | 2 × 22-minute halves. Rate stats are per 44 minutes | Brief §3 |
 | Restarts | Kick-ins, no throw-ins. A kick-in pass counts as a pass | Brief §3 |
+| Boards and net | The ball is in play off the boards (`ball_off_wall_in_play: true`), so a pass off the boards is a pass (`via_wall`). The ball touching the net, above the boards or behind a goal, is out: the other team restarts with a kick from where it touched the net | Captain, 2026-12-13 |
+| Corners | Yes: the ball into the net behind a goal line, between the goal and the corner point (where the rounded corner starts). Past that point it's a kick-in from where it went out. Corners matter little for stats | Captain, 2026-12-13 |
 | Offside | None | Captain, 2026-12-03 |
 | Venue | Almost always the same venue and camera spot. US-style indoor arena: artificial turf, dasher boards (plexiglass on one side), netting above | Brief §3 |
 | Shirts | Numbered. A few players wear a different T-shirt of the same colour | Brief §3 |
@@ -55,7 +57,9 @@ The photo estimates used a crossbar of about 2.2–2.4 m as the scale. The same 
 
 The penalty area, full-width lines and yellow line are **placeholders**, not estimates. They only exist so the pitch can be drawn.
 
-**Measure before Phase M6** (when running distance goes live), for both pitches unless they turn out identical: length and width inside the boards (checks the venue's figures), centre circle radius, distance from each goal line to the full-width line in that half, penalty area shape and size, goal width and height, the yellow line's distance from the boards, and corner shape. Every distance and speed scales with these: a pitch 10% bigger than configured reads 10% short. Counts (passes, shots, dribbles, tackles) don't depend on them.
+The captain confirms about 130 × 60 ft and will measure with a tape at the next match (2026-12-13).
+
+**Measure before Phase M6** (when running distance goes live), for both pitches unless they turn out identical: length and width inside the boards (checks the venue's figures), centre circle radius, distance from each goal line to the full-width line in that half, penalty area shape and size, goal width and height, the yellow line's distance from the boards, and corner shape (where each rounded corner starts along the end and side boards: the corner points that separate corners from kick-ins). Every distance and speed scales with these: a pitch 10% bigger than configured reads 10% short. Counts (passes, shots, dribbles, tackles) don't depend on them.
 
 ## Open questions
 
@@ -63,8 +67,7 @@ Each is asked before the phase it blocks. Until then, the default applies and no
 
 | Question | Blocks | Until answered |
 |---|---|---|
-| Is the ball still in play when it bounces off the boards or the net? | M5 (pass logic, wall passes) | `via_wall` is never set; `ball_off_wall_in_play: null` |
-| Are there corners? | M5 (restart detection) | `corner: null`; the fixture uses kick-ins instead |
+| When the ball goes into the net behind a goal line, does it matter which team touched it last (a corner, or the goalkeeper's restart)? Low priority: corners matter little for stats | M5 (restart subtypes) | A restart is named by where it's taken: from a corner point, a corner; elsewhere by the boards, a kick-in. The fixture uses kick-ins and goal kicks |
 | Do the original camera files still exist? They are sharper than YouTube's copy | Nothing now (not accessible for now) | Ingest from YouTube |
 | Are all match videos public or unlisted (embeddable)? | W2 (YouTube moments) | `saha ingest` checks each one; the four so far are public and embeddable |
 | Kickoff time of each half in each video. The videos run 43–51 minutes and include halftime, so kickoffs can't be inferred from the length. The burned-in clock can help | M2 onward (match time to YouTube time); not needed for M1 | The fixture uses made-up offsets |
