@@ -24,17 +24,38 @@ ball_model:
   device: auto # cuda, mps or cpu
 
 track:
-  # ByteTrack (the `trackers` package). People only; the ball has its own step.
+  # People only; the ball has its own step. Both trackers come from the `trackers` package.
+  # botsort: ByteTrack's two-pass matching plus camera-motion compensation (`camera`): each
+  # track's predicted box moves with the camera before matching, so a pan doesn't end it.
+  # On 2026-12-09 minutes 0-14 (a training match; 2026-12-14), with the settings below:
+  # ByteTrack 806 tracks (new ones 0.63 a second with the camera still, 2.45 in fast pans),
+  # BoT-SORT without compensation 774 (0.59, 3.10), with it 603 (0.57, 1.38). Swaps can't be
+  # measured until identities are labeled (M4). bytetrack: the M2 baseline, no compensation.
+  tracker: botsort
+  camera_motion: true
   # A new track starts from a detection at least this confident...
   activation_score: 0.5
   # ... seen in this many consecutive processed frames.
   min_consecutive_frames: 3
   # Detections at least this confident are matched first; weaker ones only extend tracks.
   high_score: 0.5
-  # Boxes must overlap at least this much (IoU) to be matched to a track.
+  # Boxes must overlap at least this much (IoU) to be matched to a track; BoT-SORT uses it for
+  # all three of its matching steps, the first weighted by the detection's score. Its own
+  # defaults (0.2, 0.5, 0.3) gave 996 tracks on the excerpt above.
   min_iou: 0.1
   # A track that loses its person is kept this long, then ended.
   lost_buffer_s: 1.0
+
+camera:
+  # How the camera moves between frames, measured once per match on the proxy and saved in
+  # data/matches/<id>/camera/ (saha_ml/track/camera.py): about 5 ms a frame on the Mac.
+  # sparseOptFlow: corners followed from frame to frame, with a robust fit that ignores what
+  # moves on its own (the package's default, as in BoT-SORT).
+  method: sparseOptFlow
+  downscale: 1 # the proxy is already 640x360
+  # For track.json only: new tracks a second by how fast the picture moves (each second's
+  # mean, video pixels a frame): still below 2, slow below 6, pan below 15, then fast.
+  report_bins_px: [2, 6, 15]
 
 ball:
   # One ball position per frame from the ball candidates (ml/saha_ml/track/ball.py).

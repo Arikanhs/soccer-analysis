@@ -291,15 +291,23 @@ def from_track(path: Path, golden: Iterable[str] = ()) -> list[Entry]:
     n = t.get("processed_frames") or 0
     ball = t.get("ball") or {}
     seen, filled = ball.get("frames_seen"), ball.get("frames_filled")
+    by_camera = t.get("new_tracks_by_camera") or []  # first bin: camera still; last: fast pan
     scores = {
         "tracklets": t.get("tracklets"),
         "tracklet_median_s": (t.get("tracklet_seconds") or {}).get("median"),
         "people_per_frame_median": t.get("people_per_frame_median"),
         "ball_seen_share": seen / n if n and seen is not None else None,
         "ball_placed_share": (seen + filled) / n if n and None not in (seen, filled) else None,
+        "new_tracks_still": by_camera[0]["new_per_s"] if by_camera else None,
+        "new_tracks_fast_pan": by_camera[-1]["new_per_s"] if by_camera else None,
     }
-    detect = (t.get("settings") or {}).get("detect") or {}
+    settings = t.get("settings") or {}
+    detect = settings.get("detect") or {}
+    track = settings.get("track") or {}
     notes = ["golden match: looked at, never tuned on"] if t["match_id"] in golden else []
+    if track.get("tracker") == "botsort":
+        compensated = "with" if track.get("camera_motion") else "without"
+        notes.append(f"BoT-SORT {compensated} camera-motion compensation")
     if ball.get("model"):
         covered = ball.get("model_frames")
         part = f" on {covered} of {n} frames" if covered is not None and covered < n else ""
@@ -510,6 +518,8 @@ COLUMNS: dict[tuple[str, str], list[Col]] = {
         Col("people_per_frame_median", "People per frame (median)", "num", None),
         _pct("ball_seen_share", "Ball seen %", None),
         _pct("ball_placed_share", "Ball placed %", None),
+        Col("new_tracks_still", "New tracks a second, camera still", "num2", None),
+        Col("new_tracks_fast_pan", "New tracks a second, fast pan", "num2", None),
     ],
     ("labeling", "check"): [
         Col("dots", "Dots", "int", None),

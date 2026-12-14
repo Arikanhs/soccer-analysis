@@ -25,6 +25,8 @@ data/
     detect/detect.json        model, settings, and which minutes are done (a stopped run resumes)
     ball_model/part-<frame>.parquet   saha run-match --stage ball-model: a ball model's dots, one file per minute
     ball_model/ball_model.json        the model, its threshold, and which minutes are done
+    camera/camera.parquet     how the camera moved between frames (measured on the proxy by the
+                              track stage, once; camera.json: settings), for the people tracker
     track/tracks.parquet      saha run-match --stage track: people per frame with their track id
     track/tracklets.parquet   one row per tracklet: span and role
     track/ball.parquet        the ball per frame: seen, filled in across a short gap, or in_gap (from the detector and the ball model's dots)

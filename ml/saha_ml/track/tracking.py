@@ -1,4 +1,5 @@
-"""Track stage: people linked frame to frame into tracklets (ByteTrack), and the ball.
+"""Track stage: people linked frame to frame into tracklets (BoT-SORT with camera-motion
+compensation, or ByteTrack: `track.tracker`), and the ball.
 
 data/matches/<match_id>/track/
     tracks.parquet      one row per person per processed frame: frame, track_id, role (this
@@ -11,8 +12,9 @@ data/matches/<match_id>/track/
                         (the ball-model stage, track/ball_model.py)
     track.json          settings, counts and tracklet lengths
 
-Tracklets break when the camera pans or a player leaves the view; putting them back together
-is identity's job (brief 7.4, Phase M4). Where detection has a gap (a chunk not done yet), the
+Camera-motion compensation (track/camera.py) keeps most tracks through a pan. Tracklets still
+break when a player leaves the view or is hidden for over `lost_buffer_s`; putting them back
+together is identity's job (brief 7.4, Phase M4). Where detection has a gap (a chunk not done yet), the
 tracker starts over, so no track bridges it.
 """
 
@@ -24,6 +26,7 @@ from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from itertools import pairwise
 from pathlib import Path
 from statistics import median
 from typing import TYPE_CHECKING, Any
@@ -37,11 +40,13 @@ from saha_ml.detect.wasb import DRAW_SIZE_PX
 from saha_ml.paths import git_commit
 from saha_ml.quality.run import match_dir
 from saha_ml.track import ball
+from saha_ml.track.camera import camera_motion
 from saha_ml.track.config import BallStage, TrackConfig, TrackStage, load_track_config
 from saha_ml.track.detections import MatchDetections, load_detections
 
 if TYPE_CHECKING:
     from saha_ml.track.ball_model import SavedDots
+    from saha_ml.track.camera import CameraMotion
 
 BALL_SCHEMA = pa.schema(
     [
@@ -72,15 +77,24 @@ class TrackRow:
 
 
 def _tracker(stage: TrackStage, fps: float) -> Any:
-    from trackers import ByteTrackTracker
+    from trackers import BoTSORTTracker, ByteTrackTracker
 
-    return ByteTrackTracker(
-        lost_track_buffer=max(1, round(stage.lost_buffer_s * fps)),
-        frame_rate=fps,
-        track_activation_threshold=stage.activation_score,
-        minimum_consecutive_frames=stage.min_consecutive_frames,
-        minimum_iou_threshold=stage.min_iou,
-        high_conf_det_threshold=stage.high_score,
+    common = {
+        "lost_track_buffer": max(1, round(stage.lost_buffer_s * fps)),
+        "frame_rate": fps,
+        "track_activation_threshold": stage.activation_score,
+        "minimum_consecutive_frames": stage.min_consecutive_frames,
+        "high_conf_det_threshold": stage.high_score,
+    }
+    if stage.tracker == "bytetrack":
+        return ByteTrackTracker(minimum_iou_threshold=stage.min_iou, **common)
+    return BoTSORTTracker(
+        minimum_iou_threshold_first_assoc=stage.min_iou,
+        minimum_iou_threshold_second_assoc=stage.min_iou,
+        minimum_iou_threshold_unconfirmed_assoc=stage.min_iou,
+        enable_cmc=False,  # the camera's movement comes measured (`camera`), not from frames
+        instant_first_frame_activation=False,  # a first frame's people wait like any others
+        **common,
     )
 
 
@@ -96,10 +110,15 @@ def runs(frames: list[int], every_n: int) -> list[list[int]]:
 
 
 def track_people(
-    dets: MatchDetections, roles: list[str], merge_iou: float, stage: TrackStage
+    dets: MatchDetections,
+    roles: list[str],
+    merge_iou: float,
+    stage: TrackStage,
+    camera: CameraMotion | None = None,
 ) -> list[TrackRow]:
-    """ByteTrack over each gap-free run of processed frames. Track ids are unique over the
-    whole match."""
+    """The tracker over each gap-free run of processed frames, told how the camera moved since
+    the last one when `camera` is given (BoT-SORT only). Track ids are unique over the whole
+    match."""
     import supervision as sv
 
     fps = dets.fps / dets.every_n
@@ -108,6 +127,7 @@ def track_people(
     for run in runs(dets.frames, dets.every_n):
         tracker = _tracker(stage, fps)
         ids: dict[int, int] = {}  # this run's tracker id -> match-wide id
+        previous = None
         for frame in run:
             people = [
                 d
@@ -122,7 +142,15 @@ def track_people(
                 )
             else:
                 found = sv.Detections.empty()
-            tracked = tracker.update(found)
+            moved = None
+            if camera is not None and previous is not None:
+                moved = camera.between(previous, frame)
+            previous = frame
+            tracked = (
+                tracker.update(found, cmc_transform=moved)
+                if stage.tracker == "botsort"
+                else tracker.update(found)
+            )
             if tracked.tracker_id is None:
                 continue
             for xyxy, score, cls, tid in zip(
@@ -218,8 +246,16 @@ def run_track(
     cfg = config or load_track_config()
     eval_cfg = load_detect_config().eval
     dets = load_detections(match_id)
-    rows = track_people(dets, eval_cfg.person_labels, eval_cfg.role_merge_iou, cfg.track)
+    camera = camera_motion(match_id, cfg.camera, log=log)  # reported for either tracker
+    rows = track_people(
+        dets,
+        eval_cfg.person_labels,
+        eval_cfg.role_merge_iou,
+        cfg.track,
+        camera if cfg.track.camera_motion else None,
+    )
     tls = tracklets(rows)
+    by_camera = new_tracks_by_camera(tls, dets, camera, cfg.camera.report_bins_px)
     dots, model_name, model_frames = None, None, 0
     if cfg.ball_model.run is not None:
         from saha_ml.track.ball_model import load_ball_dots
@@ -287,6 +323,7 @@ def run_track(
         "people_per_frame_median": median([len(v) for v in _per_frame(rows, dets.frames).values()])
         if dets.frames
         else None,
+        "new_tracks_by_camera": by_camera,
         "ball": {
             "model": model_name,  # whose dots were candidates too; None: the detector alone
             "model_frames": model_frames,  # processed frames the model's dots cover
@@ -307,7 +344,39 @@ def run_track(
         f"(median {summary['tracklet_seconds']['median']} s); ball seen in {n_seen} frames, "
         f"filled in {n_filled}: {out}"
     )
+    rates = ", ".join(f"{b['px_per_frame']}: {b['new_per_s']}" for b in by_camera)
+    log(f"  new tracks a second, by camera speed (video px a frame): {rates}")
     return out
+
+
+def new_tracks_by_camera(
+    tls: list[Tracklet], dets: MatchDetections, camera: CameraMotion, bins_px: list[float]
+) -> list[dict[str, Any]]:
+    """New tracks a second, by how fast the picture moved in that second (its frames' mean).
+    Seconds where a run of processed frames starts are left out: every track starts there."""
+    per_s = max(1, round(dets.fps))
+    speed = camera.speed_px()
+    starts_at = {r[0] // per_s for r in runs(dets.frames, dets.every_n)}
+    seconds = {f // per_s for f in dets.frames} - starts_at
+    new: dict[int, int] = defaultdict(int)
+    for t in tls:
+        new[t.first_frame // per_s] += 1
+    edges = sorted(bins_px)
+    labels = [f"below {edges[0]:g}"]
+    labels += [f"{a:g}-{b:g}" for a, b in pairwise(edges)]
+    labels.append(f"{edges[-1]:g} and over")
+    counts = [[0, 0] for _ in labels]  # seconds, new tracks
+    for s in seconds:
+        part = speed[s * per_s : (s + 1) * per_s]
+        if not len(part):
+            continue
+        i = int(np.searchsorted(edges, float(part.mean()), side="right"))
+        counts[i][0] += 1
+        counts[i][1] += new.get(s, 0)
+    return [
+        {"px_per_frame": label, "seconds": n, "new_per_s": round(k / n, 2) if n else None}
+        for label, (n, k) in zip(labels, counts, strict=True)
+    ]
 
 
 def _per_frame(rows: list[TrackRow], frames: list[int]) -> dict[int, list[TrackRow]]:

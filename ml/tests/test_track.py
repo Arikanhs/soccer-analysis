@@ -1,5 +1,5 @@
 """Detect, ball-model and track stages: chunk planning, resumable detect and ball-model runs
-with fake models on a tiny synthetic match, ByteTrack on synthetic moving people, the ball step
+with fake models on a tiny synthetic match, the tracker on synthetic moving people, the ball step
 with a model's dots, and the review video."""
 
 from __future__ import annotations
@@ -145,6 +145,9 @@ def test_detect_runs_by_chunk_resumes_and_tracks(
     assert summary["tracklets"] == 1 and summary["runs"] == 1
     assert summary["ball"]["frames_seen"] == 60 and summary["ball"]["frames_in_gap"] == 0
     assert summary["ball"]["model"] is None
+    assert summary["settings"]["track"]["tracker"] == "botsort"  # every 2nd frame: steps composed
+    assert (folder.parent / "camera" / "camera.json").exists()  # measured once, on the proxy
+    assert len(summary["new_tracks_by_camera"]) == len(small.camera.report_bins_px) + 1
     video = render_tracks("m-one", log=lambda _: None)
     assert video.exists() and video.stat().st_size > 0
 

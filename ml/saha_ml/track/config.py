@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import Field, model_validator
 
 from saha_ml.config import ConfigModel, load_config
@@ -16,11 +18,27 @@ class DetectStage(ConfigModel):
 
 
 class TrackStage(ConfigModel):
+    tracker: Literal["bytetrack", "botsort"]
+    camera_motion: bool  # botsort only: move predictions with the camera (`camera`)
     activation_score: float = Field(gt=0, le=1)
     min_consecutive_frames: int = Field(ge=1)
     high_score: float = Field(gt=0, le=1)
     min_iou: float = Field(gt=0, le=1)
     lost_buffer_s: float = Field(gt=0)
+
+    @model_validator(mode="after")
+    def _camera(self) -> TrackStage:
+        if self.camera_motion and self.tracker != "botsort":
+            raise ValueError("track: camera_motion needs tracker: botsort")
+        return self
+
+
+class CameraStage(ConfigModel):
+    method: Literal["sparseOptFlow", "orb", "sift", "ecc"]  # the `trackers` package's CMC
+    downscale: int = Field(ge=1)  # of the proxy, before measuring
+    # Reported only: new tracks a second while the picture moves at most this many video
+    # pixels a frame (each second's mean), then faster; the last bin is open-ended.
+    report_bins_px: list[float] = Field(min_length=1)
 
 
 class Kalman(ConfigModel):
@@ -61,6 +79,7 @@ class TrackConfig(ConfigModel):
     detect: DetectStage
     ball_model: BallModelStage
     track: TrackStage
+    camera: CameraStage
     ball: BallStage
     render: RenderStage
 
