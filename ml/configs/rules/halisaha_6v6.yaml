@@ -2,7 +2,10 @@
 # phase that needs it (docs/project-facts.md), never guess in code.
 
 config_id: halisaha_6v6
-players_per_team: 6 # 5 outfield + 1 goalkeeper; hard cap in identity assignment
+players_per_team: 6 # 5 outfield + 1 goalkeeper: the usual number, not a hard cap
+# The number on the pitch changes during a match (captain, 2026-12-14): a team 2 or 3 goals
+# behind brings on an extra player, and a blue card sends a player off for 2 minutes. So
+# tracking and identity take everyone on the turf inside the boards, never a fixed 6.
 goalkeepers_per_team: 1
 periods: 2
 period_length_min: 22 # rate stats are per periods x period_length_min = 44 min
