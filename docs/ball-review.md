@@ -1,14 +1,29 @@
-# Finding the ball: where it stands (2026-12-12)
+# Finding the ball: where it stands (2026-12-13)
 
 A snapshot, to keep the per-clip-type numbers and the comparison with published work in one place. The running record of every result is [metrics.md](metrics.md), written by `saha progress`.
 
-**What was measured:** the 14 held-out ball clips (5 crowded, 5 fast, 4 open; 1,260 frames, the ball labeled in 998), never trained on. Report: `data/reports/ball/eval_2026-12-12T204525Z.json`. The held-out set has no near-camera clips, so near balls have no row of their own.
+**What was measured:** the 14 held-out ball clips (5 crowded, 5 fast, 4 open; 1,260 frames, the ball labeled in 998), never trained on. Reports: `data/reports/ball/eval_2026-12-12T204525Z.json` (v2), `eval_2026-12-14T033824Z.json` (v3). The held-out set has no near-camera clips, so near balls have no row of their own.
 
 - **Recall:** of the balls the captain labeled, the share where the method put its dot within 12 px (of the 1080p video) of the label.
 - **Precision:** of the dots the method placed, the share on the ball. A dot is wrong if it's on something else, in a frame with no visible ball, or more than 12 px from the label.
 - **F1:** both in one number (their harmonic mean).
 
 ## Results by clip type
+
+### wasb-1024 v3 (`wasb-1024/2026-12-13_v3`)
+
+v2's recipe, trained on 20 more clips: 15 `foot` clips (moments where v2 put its dot on a player's feet while the detector saw the ball elsewhere) and 9 from the yellow-ball match `2026-12-09`. 76 training clips from 4 matches; best epoch 25 of 30.
+
+| Clip type | Clips | Balls labeled | Found | Missed | Dots placed | Wrong dots | Recall % | Precision % | F1 % |
+| --------- | ----- | ------------- | ----- | ------ | ----------- | ---------- | -------- | ----------- | ---- |
+| Crowded   | 5     | 415           | 350   | 65     | 366         | 16         | 84.3     | 95.6        | 89.6 |
+| Fast      | 5     | 326           | 187   | 139    | 214         | 27         | 57.4     | 87.4        | 69.3 |
+| Open      | 4     | 257           | 218   | 39     | 221         | 3          | 84.8     | 98.6        | 91.2 |
+| **All**   | 14    | 998           | 755   | 243    | 801         | 46         | 75.6     | 94.3        | 83.9 |
+
+**The foot clips worked.** Sorted by a scratch script (its count of wrong dots differs by one from the report's), v2 alone put 45 of its 56 wrong dots on a player's feet, 29 of them while the ball was visible elsewhere; v3 alone, 33 of 45, and 16 with the ball elsewhere. With the path: 24 on feet of 80 wrong for v2, 12 of 48 for v3. Fast balls didn't improve (recall 57.4 against 60.1; one clip swings it).
+
+**Validation clips disagree with the held-out ones.** On v3's 14 validation clips (redrawn when the clips were added), the detector alone scored best (F1 82.1; v3 alone 80.9, the path with v3's dots 79.0, with its dots only continuing 79.7), the opposite of v2's validation clips (the path with v2's dots 93.5, v2 alone 84.5, the detector 80.4). Sets this small (14 clips, 2 to 7 of a kind) can't choose the path's settings reliably, so they stay as chosen on v2's.
 
 ### wasb-1024 v2 (`wasb-1024/2026-12-12_v2`)
 
@@ -30,6 +45,8 @@ A snapshot, to keep the per-clip-type numbers and the comparison with published 
 | **wasb-1024 v2 alone**                     | 76.9 / 96.7 (85.6) | 60.1 / 88.7 (71.7) | 86.4 / 92.1 (89.2) | 73.9 / 93.1 (82.3) |
 | Ball path + v2's dots (only continuing)    | 78.3 / 95.3 (86.0) | 44.8 / 72.3 (55.3) | 90.3 / 92.8 (91.5) | 70.4 / 88.6 (78.5) |
 | Ball path + v2's dots (new rules, below)   | 82.4 / 99.1 (90.0) | 50.9 / 72.8 (59.9) | 92.6 / 94.1 (93.3) | 74.8 / 90.3 (81.8) |
+| **wasb-1024 v3 alone**                     | 84.3 / 95.6 (89.6) | 57.4 / 87.4 (69.3) | 84.8 / 98.6 (91.2) | 75.6 / 94.3 (83.9) |
+| **Ball path + v3's dots (new rules)**      | 83.1 / 98.6 (90.2) | 55.8 / 85.0 (67.4) | 91.0 / 95.5 (93.2) | 76.2 / 94.1 (84.2) |
 
 The ball path is the detector's ball sightings linked into tracks (`track/ball.py`); "+ dots" is that step with a ball model's dots as candidates too, which may only continue the detector's tracks (`ball.model_starts_tracks: false`, chosen on v2's validation clips: F1 91.5 against 89.2 when they may start tracks). In one fast clip that rule drops 46 right dots in a row, which is most of the fast-clip gap between v2 alone and the path with its dots.
 
@@ -44,20 +61,21 @@ The ball path is the detector's ball sightings linked into tracks (`track/ball.p
 | WASB (Tarashima et al., BMVC 2023)     | Soccer: one professional match, fixed cameras, 1080p 25 fps; trained on 4 clips of that match | 88.3 (hit within 4 px)        |
 | WASB                                   | Tennis / badminton / volleyball / basketball                                                  | 94.0 / 91.6 / 86.5 / 80.6     |
 | TrackNetV3 (MMAsia 2023)               | Badminton shuttlecock, broadcast                                                              | 98.6 (precision 97.8, recall 99.3) |
-| **Ours, wasb-1024 v2**                 | Amateur indoor 6v6, auto-panning camera, 3 matches, 56 training clips (about 5,000 frames)    | 82.3 (crowded 85.6, open 89.2, fast 71.7; hit within 12 px) |
+| Ours, wasb-1024 v2                     | Amateur indoor 6v6, auto-panning camera, 3 matches, 56 training clips (about 5,000 frames)    | 82.3 (crowded 85.6, open 89.2, fast 71.7; hit within 12 px) |
+| **Ours, wasb-1024 v3**                 | The same, 4 matches (one with a yellow ball), 76 training clips (about 6,800 frames)          | 83.9 (crowded 89.6, open 91.2, fast 69.3; hit within 12 px); with the path 84.2 |
 
-The comparison is rough. Their soccer test is easier: fixed cameras, the same match in training and test, more than twice our training frames. Their hit radius is stricter (4 px against our 12; our found dots average 1.7 px from the label, so most would count at 4 px too, but that hasn't been measured). On crowded and open play we're in the range published systems reach on easier footage. On fast balls (F1 71.7) there is clear room: published numbers for soccer and racket sports run from 88 to 99 overall.
+The comparison is rough. Their soccer test is easier: fixed cameras, the same match in training and test, more than twice our training frames. Their hit radius is stricter (4 px against our 12; our found dots average 1.7 px from the label, so most would count at 4 px too, but that hasn't been measured). On crowded and open play we're in the range published systems reach on easier footage. On fast balls (F1 69 to 72) there is clear room: published numbers for soccer and racket sports run from 88 to 99 overall.
 
-**Against what the stats need: a proxy, not the answer.** Touches and possession need the ball near feet, mostly crowded and open play, where recall is 77 to 90% with 92 to 97% precision. Passes and shots need the kick and the arrival more than every frame in flight: the path fills gaps up to 0.5 s. A wrong dot is worse than a missed one, since it can turn into a touch or a pass that never happened. Whether the ball is good enough is only settled by event accuracy on the golden match: touches from M5, passes and shots from M6.
+**Against what the stats need: a proxy, not the answer.** Touches and possession need the ball near feet, mostly crowded and open play, where v3 and the path with its dots find 83 to 91% of the balls with 95 to 99% precision. Passes and shots need the kick and the arrival more than every frame in flight: the path fills gaps up to 0.5 s. A wrong dot is worse than a missed one, since it can turn into a touch or a pass that never happened. Whether the ball is good enough is only settled by event accuracy on the golden match: touches from M5, passes and shots from M6.
 
-**Verdict:** not yet good enough on fast balls, and the pipeline doesn't use the model yet. The model is ahead of the ball path; the path is now what holds it back.
+**Verdict:** not yet good enough on fast balls, and the pipeline doesn't use the model yet. With v3 the path and the model are level overall (84.2 against 83.9): the path helps in open play and loses on fast balls.
 
 ## What could improve it, in order
 
 1. **A smarter ball path** (no labeling, no GPU). Partly done (2026-12-12): confident model dots start tracks, gaps filled inside a track (above); fast balls still trail v2 alone. Keep several candidates per frame from both the detector and the model, and choose the best path through them over a window, by dynamic programming or a graph, instead of committing frame by frame; let a long, confident run of model dots start a track. Established in the literature: global optimization over ball candidates (Maksai et al., CVPR 2016), path optimization over candidate trajectories (the three-level scheme patent), beam search over a ball's motion modes (Vorobev et al., 2025). TrackNetV3's rectification module is a learned version (a second network that repairs the trajectory). Aim: the combined path beats both v2 alone on fast clips and the path in open play. Choose its settings on validation clips; judge it on the held-out ones.
 2. **A bigger held-out set, labeled from scratch.** Not an improvement in itself, but every choice above needs it: there are 5 fast held-out clips, and one clip swings the result.
 3. **Pseudo-labels from unlabeled video** (semi-supervised training; Vandeghen et al., CVPRW 2022). About 66 labeled clips (3.3 minutes) against 2 h 20 min of video in the three training matches, almost all unlabeled. Run the model and path over the training matches, keep only confident, consistent tracks, and train on them, weighted by confidence. About 2 h a match on the Mac (an estimate), plus a Colab run. The risk is learning its own mistakes; the held-out clips show whether it helped.
-4. **Hard negatives.** Clips where the model's dots are wrong (shoes, spectators, the clock), pre-filled for a quick review. Shoes are also WASB's own failure case in soccer. Raises precision more than recall.
+4. **Hard negatives.** Partly done (2026-12-13): 15 `foot` clips, in v3 (above). Clips where the model's dots are wrong (shoes, spectators, the clock), pre-filled for a quick review. Shoes are also WASB's own failure case in soccer. Raises precision more than recall.
 5. **Score every frame three times** (WASB's "Step=1": each frame is read in all three positions of the 3-frame window and the results pooled). In the paper this raised soccer AP from 83.6 to 86.2, at about 2.4 times the compute. No training; it can be tried in `saha ball eval` first.
 6. **Training tricks for occlusion and blur.** TOTNet (2025) pastes occluders over the ball while training, weights the loss by visibility and reads more frames; on occluded table-tennis balls it reports the position error (RMSE) falling from 37.3 to 7.2 against WASB. BlurBall (2025) labels a blurred ball at the centre of its streak, which is already our rule (labeling.md). More input frames need a change to the network.
 7. **Motion cues** (TrackNetV4: frame differences as attention). Our camera pans, so differences light up the whole picture; it would need the frames aligned first. Lowest priority.
