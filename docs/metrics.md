@@ -6,7 +6,25 @@ Every measured result, oldest first. Numbers only compare within one table: each
 
 The whole pipeline against the captain's labels of a match it never trained on (`saha eval`, configs/golden.yaml).
 
-Nothing measured yet.
+### 2026-10-21 (2026-12-06_golden-boxes): detection
+
+Labeled: 287 frames, 2328 people, 172 balls.
+
+| Date | Model | Person AP % | Person recall % | Person precision % | Player AP % | Goalkeeper AP % | Referee AP % | Ball AP % | Ball recall % | Ball precision % | Notes |
+|---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|---|
+| 2026-12-14 | rfdetr-l-1280 | 85.2 | **99.5** | 59.0 | – | – | – | 94.6 | 89.5 | 88.5 |  |
+| 2026-12-14 | rfdetr-l-1280-ft (`rfdetr-l-1280/2026-12-05_v1`) | **99.6** | 99.2 | **95.3** | 99.3 | 86.4 | 85.7 | **95.3** | **94.2** | **90.5** | the pipeline's detector; the labels started from its boxes: may score a little high |
+| 2026-12-14 | people kept by the track stage | – | 97.9 | 91.0 | – | – | – | – | – | – | any role; people outside the boards count as wrong |
+
+### 2026-10-21 (2026-12-06_golden-boxes): the match ball per frame
+
+Labeled: ball in 172 of 287 frames.
+
+| Date | Model | Recall % | Precision % | F1 % | Error px | Notes |
+|---|---|--:|--:|--:|--:|---|
+| 2026-12-14 | path with wasb-1024/2026-12-13_v3's dots (`wasb-1024/2026-12-13_v3`) | 91.3 | 88.7 | 90.0 | **0.1** | the track stage's ball (ball.parquet), seen or filled in |
+| 2026-12-14 | ball path | **93.0** | 87.4 | **90.1** | 0.1 | the same ball step with the detector alone, rebuilt now |
+| 2026-12-14 | wasb-1024/2026-12-13_v3 | 80.2 | **94.5** | 86.8 | 1.1 | the model's most confident dot per frame, at its threshold 0.4 |
 
 ## Detector
 
