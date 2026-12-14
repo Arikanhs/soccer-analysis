@@ -36,7 +36,7 @@ Four labels. Draw a box around each person or ball **inside the boards**.
 |---|---|---|
 | `player` | Anyone playing, either team | Includes a player taking a kick-in at the boards |
 | `goalkeeper` | The designated keeper of either team | Usually a different shirt or gloves. Stays `goalkeeper` outside the box. If you can't tell, use `player` |
-| `referee` | The match official | Usually in orange; in some matches green or black. Never more than one per frame so far |
+| `referee` | The match official | The kit changes from match to match: orange, purple (2026-10-21), yellow (2026-12-09), green or black. Never more than one per frame so far |
 | `ball` | Every ball inside the boards | Set `in_play` (below) |
 
 **Don't label:**
