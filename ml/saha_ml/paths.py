@@ -25,6 +25,17 @@ def data_dir() -> Path:
     return Path(os.environ.get("SAHA_DATA_DIR", repo_root() / "data"))
 
 
+def dataset_dir(dataset: Path) -> Path:
+    """The dataset folder a command names: a path to it, or its name under data/datasets/.
+    A name that is neither is refused, so labels are never saved into a stray new folder."""
+    if dataset.is_dir():
+        return dataset
+    named = data_dir() / "datasets" / dataset.name
+    if dataset.name == str(dataset) and named.is_dir():
+        return named
+    raise FileNotFoundError(f"no dataset folder {dataset} (nor {named})")
+
+
 def models_dir() -> Path:
     """Model weights. Gitignored; see docs/storage.md."""
     return Path(os.environ.get("SAHA_MODELS_DIR", repo_root() / "models"))

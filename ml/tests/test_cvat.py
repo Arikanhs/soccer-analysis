@@ -126,3 +126,20 @@ def test_match_prefilled_never_touches_changed_boxes() -> None:
     )
     assert sorted(ids) == [1, 5]
     assert found == {"a.jpg": boxes["a.jpg"], "b.jpg": [boxes["b.jpg"][2]]}
+
+
+def test_a_dataset_is_named_or_given_as_a_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from saha_ml.paths import dataset_dir
+
+    monkeypatch.setenv("SAHA_DATA_DIR", str(tmp_path / "data"))
+    folder = tmp_path / "data" / "datasets" / "2026-12-06_golden-boxes"
+    folder.mkdir(parents=True)
+    monkeypatch.chdir(tmp_path)
+    assert dataset_dir(Path("2026-12-06_golden-boxes")) == folder
+    assert dataset_dir(folder) == folder
+    with pytest.raises(FileNotFoundError):  # never a stray new folder where the command runs
+        dataset_dir(Path("2026-12-06_golden-boxez"))
+    with pytest.raises(FileNotFoundError):  # a path that isn't a folder isn't taken as a name
+        dataset_dir(Path("elsewhere") / "2026-12-06_golden-boxes")

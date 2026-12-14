@@ -15,7 +15,7 @@ from typing import Any, Literal
 from pydantic import Field
 
 from saha_ml.config import ConfigModel, load_config
-from saha_ml.paths import repo_root
+from saha_ml.paths import dataset_dir, repo_root
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png"}
 PREFILL_FILE = "prefill.json"  # `saha detect prefill` or `saha ball prefill` writes it
@@ -306,6 +306,7 @@ def push(
     also upload its prefill.json (boxes, or for ball clips the ball as tracks), for the captain
     to correct. Ball clips go to the `ball` project by default, one job per clip."""
     cfg = cfg or load_cvat_config()
+    dataset = dataset_dir(dataset)
     info = dataset_info(dataset)
     clips = info.get("kind") == CLIPS_KIND
     project = project or ("ball" if clips else "detection")
@@ -449,6 +450,7 @@ def pull(
     from cvat_sdk.core.proxies.types import Location
 
     cfg = cfg or load_cvat_config()
+    dataset = dataset_dir(dataset)
     clips = dataset_info(dataset).get("kind") == CLIPS_KIND
     project = project or ("ball" if clips else "detection")
     if project not in cfg.projects:

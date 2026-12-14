@@ -297,7 +297,9 @@ def cvat_setup() -> None:
 
 @cvat_app.command("push")
 def cvat_push(
-    dataset: Annotated[Path, typer.Argument(help="Dataset folder from `saha sample-frames`")],
+    dataset: Annotated[
+        Path, typer.Argument(help="Dataset (its name, or its folder) from `saha sample-frames`")
+    ],
     project: Annotated[
         str | None,
         typer.Option(
@@ -325,7 +327,9 @@ def cvat_push(
 
 @cvat_app.command("pull")
 def cvat_pull(
-    dataset: Annotated[Path, typer.Argument(help="Dataset folder pushed with `saha cvat push`")],
+    dataset: Annotated[
+        Path, typer.Argument(help="Dataset (its name, or its folder) pushed with `saha cvat push`")
+    ],
     project: Annotated[
         str | None,
         typer.Option(
@@ -538,7 +542,9 @@ def detect_drop_outside(
 
 @detect_app.command("prefill")
 def detect_prefill(
-    dataset: Annotated[Path, typer.Argument(help="Dataset folder from `saha sample-frames`")],
+    dataset: Annotated[
+        Path, typer.Argument(help="Dataset (its name, or its folder) from `saha sample-frames`")
+    ],
     allow_golden: Annotated[
         bool,
         typer.Option(
@@ -550,10 +556,11 @@ def detect_prefill(
     """Pre-fill a dataset's boxes with a detector (configs/detect.yaml, `prefill`), to correct
     in CVAT after `saha cvat push --prefill`."""
     from saha_ml.detect.prefill import prefill
+    from saha_ml.paths import dataset_dir
 
     try:
-        prefill(dataset, allow_golden=allow_golden, log=typer.echo)
-    except RuntimeError as exc:
+        prefill(dataset_dir(dataset), allow_golden=allow_golden, log=typer.echo)
+    except (RuntimeError, FileNotFoundError) as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from exc
 
