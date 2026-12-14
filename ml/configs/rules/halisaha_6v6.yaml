@@ -14,8 +14,9 @@ restarts:
   kick_in: true
   throw_in: false
   # Into the net behind a goal line, between the goal and the corner point (where the rounded
-  # corner starts): a corner. Past that point: a kick-in from where it went out. Corners matter
-  # little for stats (captain, 2026-12-13).
+  # corner starts): a corner if the goalkeeper or a defender touched it last, the goalkeeper's
+  # ball (goal_kick) if an attacker did. Past that point: a kick-in from where it went out.
+  # Corners matter little for stats (captain, 2026-12-13).
   corner: true
 
 offside: false # confirmed 2026-12-03
