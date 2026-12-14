@@ -3,9 +3,10 @@
 
 config_id: halisaha_6v6
 players_per_team: 6 # 5 outfield + 1 goalkeeper: the usual number, not a hard cap
-# The number on the pitch changes during a match (captain, 2026-12-14): a team 2 or 3 goals
-# behind brings on an extra player, and a blue card sends a player off for 2 minutes. So
-# tracking and identity take everyone on the turf inside the boards, never a fixed 6.
+# The number on the pitch changes during a match (captain, 2026-12-14), so tracking and
+# identity take everyone on the turf inside the boards, never a fixed 6:
+extra_player_behind_by: 3 # a team this many goals behind brings on one extra player, never two
+blue_card_min: 2 # a blue card sends a player off this long: the team plays a player down
 goalkeepers_per_team: 1
 periods: 2
 period_length_min: 22 # rate stats are per periods x period_length_min = 44 min
@@ -25,5 +26,6 @@ restarts:
 offside: false # confirmed 2026-12-03
 ball_off_wall_in_play: true # off the boards it stays in play; the net is out (captain, 2026-12-13)
 rolling_substitutions: true # captain, 2026-12-14
-knockout_extra_time: null # unknown: ask before M6
-penalty_shootout: false # none in knockout games; penalties aren't tracked for now (captain, 2026-12-14)
+knockout_extra_time: false # a tied playoff game goes to penalties (captain, 2026-12-14)
+# Only in playoff games that end in a tie. Not tracked in the app for now (captain, 2026-12-14).
+penalty_shootout: true

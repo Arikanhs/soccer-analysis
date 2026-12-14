@@ -6,14 +6,14 @@ The facts the build relies on: the brief's Section 3 answers, plus what has been
 
 | Topic | Fact | Source |
 |---|---|---|
-| Format | 6v6: 5 outfield players + 1 goalkeeper. The number changes during a match: a team 2 or 3 goals behind brings on an extra player, and a blue card sends a player off for 2 minutes, leaving the team a player down. So everyone on the turf inside the boards is tracked, and nothing assumes 6 (the brief's cap of 6 per team no longer holds) | Brief §3; captain, 2026-12-14 |
+| Format | 6v6: 5 outfield players + 1 goalkeeper. The number changes during a match: a team 3 goals behind brings on one extra player (never two), and a blue card sends a player off for 2 minutes, leaving the team a player down. So everyone on the turf inside the boards is tracked, and nothing assumes 6: at most 7 per team (the brief's cap of 6 no longer holds) | Brief §3; captain, 2026-12-14 |
 | Match length | 2 × 22-minute halves. Rate stats are per 44 minutes | Brief §3 |
 | Restarts | Kick-ins, no throw-ins. A kick-in pass counts as a pass | Brief §3 |
 | Boards and net | The ball is in play off the boards (`ball_off_wall_in_play: true`), so a pass off the boards is a pass (`via_wall`). The ball touching the net, above the boards or behind a goal, is out: the other team restarts with a kick from where it touched the net | Captain, 2026-12-13 |
 | Corners and goal kicks | The ball into the net behind a goal line, between the goal and the corner point (where the rounded corner starts): a corner if the goalkeeper or a defender touched it last; the goalkeeper's ball (`goal_kick`) if an attacker did. Past the corner point it's a kick-in from where it went out. Corners matter little for stats. The fixtures don't model corners | Captain, 2026-12-13 |
 | Offside | None | Captain, 2026-12-03 |
 | Substitutions | Rolling | Captain, 2026-12-14 |
-| Penalties | Knockout games have no penalty shootouts. Penalties aren't tracked for now | Captain, 2026-12-14 |
+| Penalties | A playoff game that ends in a tie goes to penalties (no extra time). Not tracked in the app for now | Captain, 2026-12-14 |
 | Venue | Almost always the same venue and camera spot. US-style indoor arena: artificial turf, dasher boards (plexiglass on one side), netting above | Brief §3 |
 | Shirts | Numbered. A few players wear a different T-shirt of the same colour | Brief §3 |
 | Roster | Fixed, about 10–20 people. Opponents change every game; for them "Opponent #7 in this match" is enough | Brief §2 |
@@ -73,6 +73,4 @@ Each is asked before the phase it blocks. Until then, the default applies and no
 | Are all match videos public or unlisted (embeddable)? | W2 (YouTube moments) | `saha ingest` checks each one; the four so far are public and embeddable |
 | Kickoff time of each half in each video. The videos run 43–51 minutes and include halftime, so kickoffs can't be inferred from the length. The burned-in clock can help | M2 onward (match time to YouTube time); not needed for M1 | The fixture uses made-up offsets |
 | Roster: names, shirt numbers, usual positions. Do numbers ever change? | M4 (identity), W3 (real data) | The fixture uses invented names |
-| Knockout games: extra time? (No penalty shootouts) | M6 (periods, stats) | The contract allows up to 5 periods |
-| The extra player: at exactly which lead (2 goals, or 3?), and can a team ever have two extra? | M4 (identity), W3 (`check_bundle` still caps positions at `players_per_team`, 6) | Tracking and identity take everyone on the turf |
 | Camera model: is it an XbotGo Falcon? | Nothing (nice to know) | |

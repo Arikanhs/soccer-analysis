@@ -68,4 +68,6 @@ def test_rules() -> None:
     assert rules.restarts.kick_in and not rules.restarts.throw_in
     assert rules.ball_off_wall_in_play is True  # confirmed 2026-12-13
     assert rules.restarts.corner is True
-    assert rules.rolling_substitutions is True and rules.penalty_shootout is False
+    assert rules.rolling_substitutions is True
+    assert rules.max_players_on_pitch == 7  # 6, plus one when 3 goals behind
+    assert rules.penalty_shootout is True and rules.knockout_extra_time is False

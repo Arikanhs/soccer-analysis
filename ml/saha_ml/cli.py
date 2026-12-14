@@ -96,7 +96,7 @@ def contract_validate(
     except BundleError as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from None
-    report = check_bundle(bundle, max_players_per_team=load_rules().players_per_team)
+    report = check_bundle(bundle, max_players_per_team=load_rules().max_players_on_pitch)
     for warning in report.warnings:
         typer.echo(f"warning: {warning}")
     for error in report.errors:
