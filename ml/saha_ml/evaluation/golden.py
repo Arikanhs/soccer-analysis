@@ -334,12 +334,17 @@ def render_report(r: dict[str, Any]) -> str:
     lab = r["labeled"]
     prefill = r.get("prefill")
     pipeline = r["pipeline"]["detector"]
+    reviewed = (
+        "every CVAT job completed when pulled"
+        if r.get("jobs")
+        else "**CVAT job states not checked: these labels may be unreviewed**"
+    )
     lines = [
         f"# Golden match evaluation: {r['match_id']}",
         "",
         f"{n} labeled frames of `{r['match_id']}` (`{r['dataset']}`): {lab['people']} people "
         f"and {lab['balls']} balls; the match ball is labeled in {lab['match_ball_frames']} "
-        f"frames. Labels: `{r['export']}`, every CVAT job completed when pulled. "
+        f"frames. Labels: `{r['export']}`, {reviewed}. "
         + (f"They were pre-filled by `{prefill}` and corrected by the captain. " if prefill else "")
         + f"Commit `{r['git_commit']}`, device `{r['device']}`, {r['created_at']}.",
         "",

@@ -322,8 +322,11 @@ def from_track(path: Path, golden: Iterable[str] = ()) -> list[Entry]:
 
 def from_golden(path: Path) -> list[Entry]:
     """A `saha eval` results.json: the detectors and the people the track stage keeps, then the
-    ball per frame (two tables: they count different things)."""
+    ball per frame (two tables: they count different things). A run whose labels weren't checked
+    as reviewed (a dry run) adds nothing."""
     r = json.loads(path.read_text())
+    if not r.get("jobs"):
+        return []
     lab = r["labeled"]
     detection = f"{r['match_id']} ({r['dataset']}): detection"
     ball = f"{r['match_id']} ({r['dataset']}): the match ball per frame"

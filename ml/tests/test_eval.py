@@ -208,6 +208,26 @@ def test_unfinished_labels_stop_the_run(tmp_path: Path, monkeypatch: pytest.Monk
         golden.run_eval(MATCH, out_root=tmp_path / "reports", record=False)
 
 
+def test_a_run_on_unchecked_labels_says_so_and_stays_out_of_the_history(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SAHA_DATA_DIR", str(tmp_path))
+    _disk(tmp_path)
+    export = next((tmp_path / "datasets" / DATASET / "labels").glob("*.zip"))
+    export.with_suffix(".jobs.json").unlink()
+
+    def detectors(names, dataset, frames, images, log):
+        results = [CandidateResult(n, _score(2, 0.5), _score(1, 0.5, "ball"), 1.0) for n in names]
+        return golden.DetectorRun(results, {n: [[], []] for n in names}, {}, "cpu", {})
+
+    monkeypatch.setattr(golden, "score_detectors", detectors)
+    out = golden.run_eval(
+        MATCH, out_root=tmp_path / "reports", record=False, require_finished=False, log=print
+    )
+    assert "job states not checked" in (out / "report.md").read_text()
+    assert from_golden(out / "results.json") == []
+
+
 def test_only_golden_matches_are_scored() -> None:
     with pytest.raises(RuntimeError, match="not a golden match"):
         golden.run_eval("2026-12-02", record=False)
