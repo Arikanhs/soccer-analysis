@@ -27,6 +27,7 @@ class Provenance(StrEnum):
     """Where a dimension comes from. Only `measured` values make a pitch `measured: true`."""
 
     MEASURED = "measured"
+    REPORTED = "reported"  # a figure from the venue, passed on by the captain
     PHOTO_ESTIMATE = "photo_estimate"
     PLACEHOLDER = "placeholder"
 
@@ -152,6 +153,8 @@ class RulesConfig(ConfigModel):
 
     config_id: str
     players_per_team: int = Field(ge=1)
+    extra_player_behind_by: int | None = Field(ge=1)  # goals behind; None: no extra player
+    blue_card_min: float | None = Field(gt=0)  # None: no blue cards
     goalkeepers_per_team: int = Field(ge=0)
     periods: int = Field(ge=1)
     period_length_min: float = Field(gt=0)
@@ -161,6 +164,11 @@ class RulesConfig(ConfigModel):
     rolling_substitutions: bool | None
     knockout_extra_time: bool | None
     penalty_shootout: bool | None
+
+    @property
+    def max_players_on_pitch(self) -> int:
+        """Per team: the usual number, plus the extra player of a team far enough behind."""
+        return self.players_per_team + (self.extra_player_behind_by is not None)
 
     @property
     def rate_basis_min(self) -> float:

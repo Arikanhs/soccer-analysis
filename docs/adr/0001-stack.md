@@ -17,7 +17,7 @@ The brief (§5) proposes a default stack and asks for an ADR wherever we differ.
 
 **Web (from Phase W1).** As the brief proposes: Next.js (App Router), Tailwind, shadcn/ui, next-intl (Turkish default, English), TanStack Query, custom SVG or D3 for the pitch and radar visuals, the YouTube IFrame Player API, and Playwright. **Drizzle rather than Prisma**: the schema and queries are plain TypeScript, with no separate schema language and no client generation step, and it has drivers for serverless Postgres (ADR 0004). Postgres 17, run locally with docker compose.
 
-**ML (from Phase M1).** As the brief proposes: yt-dlp and FFmpeg, OpenCV, PyTorch, supervision and Ultralytics (licensing in ADR 0002). Track experiments with CSV files and plots, and add MLflow only if those stop being enough.
+**ML (from Phase M1).** As the brief proposes: yt-dlp and FFmpeg, OpenCV, PyTorch, supervision and Ultralytics (licensing in ADR 0002). The detector turned out to be RF-DETR, chosen by measurement (ADR 0007), so Ultralytics isn't used. Track experiments with CSV files and plots, and add MLflow only if those stop being enough.
 
 **Task runner.** `make`. It comes with the Xcode command line tools and is already on Colab; `just` would be one more install.
 

@@ -520,7 +520,7 @@ class MatchSim:
         other = other_team(c.team)
         if r < p_ok:
             arrive = st.t + dist / speed
-            # via_wall stays false: whether the ball is in play off the boards is unconfirmed.
+            # via_wall stays false: the fixtures don't model passes off the boards.
             self.emit(
                 EventType.PASS,
                 st,
@@ -585,7 +585,7 @@ class MatchSim:
             out_x = self.frame(c.team, out)[0]
             if out_x >= self.length - 1e-6:  # over the goal line it was attacking
                 self.restart(st, other, EventSubtype.GOAL_KICK, None, dead=(6, 10))
-            elif out_x <= 1e-6:  # over its own goal line; corners are unconfirmed, so a kick-in
+            elif out_x <= 1e-6:  # over its own goal line; the fixtures don't model corners
                 near_side = 0.4 if out[1] < self.width / 2 else self.width - 0.4
                 spot = self.frame(c.team, (1.0, near_side))
                 self.restart(st, other, EventSubtype.KICK_IN, spot, dead=(5, 9))

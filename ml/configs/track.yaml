@@ -1,0 +1,105 @@
+# Phase M2: detection and tracking over a whole match (`saha run-match <id> --stage detect
+# --stage track`, review video with `saha render tracks <id>`). Starting values: the tracker's
+# settings get tuned once we have labeled tracks (never on a golden match).
+
+detect:
+  # A candidate in detect.yaml (`bakeoff`): the round-2 winner, fine-tuned (ADR 0007).
+  candidate: rfdetr-l-1280-ft
+  # Detections at least this confident are saved. Lower than the pre-fill cut-off (0.35): the
+  # tracker uses weak detections to keep tracks it already has (ByteTrack's second pass).
+  min_score: 0.1
+  every_n_frames: 1 # 1 = every frame (30 fps)
+  batch: 4 # frames per model call
+  # Results are saved per chunk of this many seconds, so a stopped run picks up where it was,
+  # and a short excerpt checked on the Mac is reused by the full run.
+  chunk_s: 60
+
+ball_model:
+  # A trained ball model (`saha ball train`) over every frame of the video, its dots saved in
+  # the detect stage's chunks (`saha run-match <id> --stage ball-model`). The ball step (below)
+  # uses them as candidates too; null: the detector alone. wasb-1024 v3: on the 26 held-out
+  # clips, the ball path with its dots F1 85.9, the detector alone 82.3 (2026-12-14, `saha ball
+  # eval`, the path rebuilt around each clip).
+  run: wasb-1024/2026-12-13_v3
+  device: auto # cuda, mps or cpu
+
+track:
+  # People only; the ball has its own step. Both trackers come from the `trackers` package.
+  # botsort: ByteTrack's two-pass matching plus camera-motion compensation (`camera`): each
+  # track's predicted box moves with the camera before matching, so a pan doesn't end it.
+  # On 2026-12-09 minutes 0-14 (a training match; 2026-12-14), with the settings below:
+  # ByteTrack 806 tracks (new ones 0.63 a second with the camera still, 2.45 in fast pans),
+  # BoT-SORT without compensation 774 (0.59, 3.10), with it 603 (0.57, 1.38). Swaps can't be
+  # measured until identities are labeled (M4). bytetrack: the M2 baseline, no compensation.
+  tracker: botsort
+  camera_motion: true
+  # A new track starts from a detection at least this confident...
+  activation_score: 0.5
+  # ... seen in this many consecutive processed frames.
+  min_consecutive_frames: 3
+  # Detections at least this confident are matched first; weaker ones only extend tracks.
+  high_score: 0.5
+  # Boxes must overlap at least this much (IoU) to be matched to a track; BoT-SORT uses it for
+  # all three of its matching steps, the first weighted by the detection's score. Its own
+  # defaults (0.2, 0.5, 0.3) gave 996 tracks on the excerpt above.
+  min_iou: 0.1
+  # A track that loses its person is kept this long, then ended.
+  lost_buffer_s: 1.0
+
+camera:
+  # How the camera moves between frames, measured once per match on the proxy and saved in
+  # data/matches/<id>/camera/ (saha_ml/track/camera.py): about 5 ms a frame on the Mac.
+  # sparseOptFlow: corners followed from frame to frame, with a robust fit that ignores what
+  # moves on its own (the package's default, as in BoT-SORT).
+  method: sparseOptFlow
+  downscale: 1 # the proxy is already 640x360
+  # For track.json only: new tracks a second by how fast the picture moves (each second's
+  # mean, video pixels a frame): still below 2, slow below 6, pan below 15, then fast.
+  report_bins_px: [2, 6, 15]
+
+ball:
+  # One ball position per frame from the ball candidates (ml/saha_ml/track/ball.py).
+  # A ball track starts from a candidate at least this confident: best F1 on the 64 test
+  # frames (detect.yaml, `prefill`)...
+  start_score: 0.35
+  # ... and weaker candidates, down to this, only continue one (the ball in a crowd).
+  keep_score: 0.15
+  # Linking: a candidate continues a ball track if it is within this many pixels (per frame
+  # since the track last saw the ball) of where the Kalman filter expects it. Tight, so a
+  # track never jumps to a stray; a kick or a long ball starts a new track instead.
+  link_px: 40
+  # A ball track not seen for this long ends.
+  lost_s: 0.2
+  # Ball tracks seen in fewer frames than this are stray detections and are dropped.
+  min_frames: 3
+  # The fastest the ball can move in a frame, in pixels of the 1080p video: the limit for
+  # joining ball tracks into one path, and for filling a gap. In 2026-12-02 the fastest
+  # steady stretch of confident detections (score >= 0.7, 4 frames in a row, steady speed)
+  # was 93 px a frame, 3 of 12,052 stretches over 80; but the detector misses blurred balls,
+  # so hard long balls go faster: kept generous.
+  max_speed_px: 150
+  # Gaps up to this long between two sightings are filled in a straight line; longer ones are
+  # marked in_gap (position unknown). The brief suggests 0.5-1 s.
+  max_gap_s: 0.5
+  # Kalman filter (constant velocity): how much the ball's speed can change in a frame, and
+  # how far a detected centre can be from the true one, in pixels.
+  kalman: { accel_px: 10, measure_px: 3 }
+  # A trained ball model's dots (`saha ball train`) are candidates too, from the model's own
+  # threshold (train.json) up. May they start ball tracks, or only continue them? Every dot
+  # starting one brings in strays: on wasb-512 v2's 8 validation clips (never trained on)
+  # F1 82.1 against 87.2 for only continuing; on wasb-1024 v2's 10, 89.2 against 91.5
+  # (2026-12-12, `saha ball eval --on validation`; the detector alone 88.6). Only confident
+  # dots starting tracks, with gaps filled inside a track (below), beat both on wasb-1024 v2's
+  # validation clips: F1 93.5 from 0.5 up (0.35: 91.8, 0.6: 93.5, 0.7: 93.0). Without it, one
+  # held-out fast clip lost 46 right dots in a row that came after the detector's track ended.
+  model_starts_tracks: true
+  model_start_score: 0.5
+  # With a model's dots, fill a gap between two ball tracks too, or only inside one? Its
+  # tracks are long, so a gap between two is mostly a kick or a stray. Filling every gap, 30 of
+  # the 68 filled frames were wrong (wasb-1024 v2's validation clips, its dots only
+  # continuing); only inside a track, F1 91.9 against 91.5. The detector alone keeps filling
+  # between tracks (88.6 against 87.5 inside only): its tracks are short.
+  model_fill_between_tracks: false
+
+render:
+  width: 1280 # review video width in pixels (the height keeps the aspect ratio)

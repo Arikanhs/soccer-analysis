@@ -1,16 +1,19 @@
-# Pitch config for our usual venue. All values in meters.
+# Pitch config for our usual venue: both of its pitches, which are the same size (captain,
+# 2026-12-11). All values in meters.
 #
-# NOT MEASURED YET (see docs/project-facts.md). Length, width, goal and centre circle are
-# estimates from venue photos (crossbar ~2.2-2.4 m as the scale reference). Values marked
-# `placeholder` are not estimates at all: they only let us draw the pitch and must be
-# measured before meter-based stats go live (Phase M6). Changing any number here only
-# means re-running homography -> events -> stats on cached detections; no retraining.
+# NOT MEASURED YET (see docs/project-facts.md). Length and width are the venue's figures,
+# about 130 x 60 ft (`reported`). Goal and centre circle are estimates from venue photos
+# (crossbar ~2.2-2.4 m as the scale reference); the same method put the pitch at 50 x 29 m,
+# so treat them with caution. Values marked `placeholder` are not estimates at all: they only
+# let us draw the pitch and must be measured before meter-based stats go live (Phase M6).
+# Changing any number here only means re-running homography -> events -> stats on cached
+# detections; no retraining.
 #
 # Coordinates: origin at a corner of the playing surface inside the boards, x along the
 # length (0 .. length_m), y along the width (0 .. width_m). y = 0 is the long side nearest
 # the camera; which goal is x = 0 gets fixed when we label keypoints in Phase M3.
 
-config_id: home_arena_v1 # bump the suffix whenever a value changes
+config_id: home_arena_v2 # bump the suffix whenever a value changes
 venue_id: home_arena
 description: US-style indoor arena, artificial turf, dasher boards (plexiglass on one side), netting above
 measured: false # true only when every dimension below has `source: measured`
@@ -22,12 +25,14 @@ boundary:
   notes: plexiglass on one side (which side not recorded yet)
 
 dimensions:
-  length_m: {value: 50.0, source: photo_estimate, range: [46.0, 57.0]}
-  width_m: {value: 29.0, source: photo_estimate, range: [26.0, 33.0]}
+  # Between the straight boards; the corners are rounded. v1 had photo estimates of 50 m
+  # (46-57) and 29 m (26-33).
+  length_m: {value: 39.6, source: reported, note: "about 130 ft (the venue's figure, from the captain, 2026-12-11)"}
+  width_m: {value: 18.3, source: reported, note: "about 60 ft (the venue's figure, from the captain, 2026-12-11)"}
   goal_width_m: {value: 4.45, source: photo_estimate, range: [4.3, 4.6]}
   goal_height_m: {value: 2.3, source: photo_estimate, range: [2.2, 2.4]}
   center_circle_radius_m: {value: 5.5, source: photo_estimate, range: [5.0, 6.0]}
-  corner_radius_m: {value: 0.0, source: placeholder, note: corner shape unknown (square or rounded boards)}
+  corner_radius_m: {value: 3.0, source: placeholder, note: "the corners are rounded (captain, 2026-12-11) but the radius is unknown; to fit from the video in M3"}
   penalty_area_depth_m: {value: 6.0, source: placeholder, note: shape and size unknown; drawn as a rectangle}
   penalty_area_width_m: {value: 12.0, source: placeholder}
   full_width_line_offset_m: {value: 12.5, source: placeholder, note: distance from each goal line to the full-width line in that half}
@@ -35,13 +40,8 @@ dimensions:
 
 # Keypoint schema for the pitch-keypoint model (Phase M3). Coordinates are arithmetic on
 # the dimension names above, so they follow the dimensions automatically.
-# If the corners turn out rounded, drop the corner_* points (they don't exist on the turf).
+# The corners are rounded, so there are no corner points: they don't exist on the turf.
 keypoints:
-  # Corners of the playing surface
-  - {name: corner_l_near, x: "0", y: "0"}
-  - {name: corner_l_far, x: "0", y: "width_m"}
-  - {name: corner_r_near, x: "length_m", y: "0"}
-  - {name: corner_r_far, x: "length_m", y: "width_m"}
   # Halfway line where it meets the boards, centre spot and circle
   - {name: halfway_near, x: "length_m / 2", y: "0"}
   - {name: halfway_far, x: "length_m / 2", y: "width_m"}

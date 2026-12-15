@@ -1,0 +1,83 @@
+# Phase M2: the multi-frame ball model (ADR 0007). First, clips of consecutive frames for the
+# captain to label the ball on (`saha ball sample-clips`, `saha ball prefill`, then
+# `saha cvat push`); training comes once they are labeled.
+
+clips:
+  clip_s: 3.0 # each clip is this long (90 frames at 30 fps), and is one CVAT job
+  # Clips never come closer than this to each other, or to frames already in a dataset (so a
+  # held-out clip has no near-copy among the detector's training frames).
+  min_gap_s: 6.0
+  seed: 11
+  # "fast": the ball path lost the ball for between these many seconds...
+  fast_gap_s: [0.5, 2.0]
+  # ... and found it again at least this far away (pixels of the 1080p video): most likely a
+  # long ball or a shot, which the detector lost in flight.
+  fast_jump_px: 400
+  # "crowded": the ball seen with at least this many people's feet within crowded_px of it.
+  crowded_people: 3
+  crowded_px: 200
+  # "open" clips are centred anywhere in good footage, one candidate every this many seconds.
+  open_every_s: 1.0
+  # "near": the ball seen at least this low in the picture (pixels of the 1080p video from the
+  # top), so close to the camera, often behind the near glass. Added 2026-12-10: wasb-512 v1
+  # found 28% of such balls in the held-out clips (detector 85%), and only 3% of its training
+  # balls were there (14% of the held-out ones).
+  near_min_y: 750
+  jpeg_quality: 95 # frames are saved as JPEG at this quality, like sample-frames
+  # `saha ball prefill` also puts a dot on the detector's own most confident ball where the ball
+  # path has none or only a straight-line fill, if it scores at least this. On the labeled trial
+  # clips, 19 of the 24 such dots at 0.5 were on the ball (within 12 px); at 0.25, 21 of 33.
+  prefill_detector_score: 0.5
+  # "foot" (`saha ball find-feet <model>` first): a ball model's best dot on a player's feet
+  # while the detector saw the ball confidently elsewhere: the model's commonest mistake
+  # (2026-12-12: 45 of wasb-1024 v2's 56 wrong dots on the held-out clips), to train on.
+  # The model reads 3 frames this often (seconds) over the match's good footage...
+  foot_every_s: 1.0
+  # ... feet are the bottom foot_band of a person's box, widened by foot_margin_px (pixels of
+  # the 1080p video) to the sides and below...
+  foot_band: 0.25
+  foot_margin_px: 10
+  # ... and the detector's ball in that frame is at least this confident and this far away.
+  foot_detector_score: 0.5
+  foot_away_px: 100
+
+# `saha ball train <run>`: the multi-frame ball model (ADR 0007). WASB's network reads three
+# consecutive frames and outputs a heatmap of the ball for each; we train it on the labeled
+# clips. Targets, loss (weighted BCE) and the starting learning rate follow WASB's own setup.
+train:
+  # Labeled ball-clips datasets to learn from. Held-out and golden ones are refused. Adding one
+  # redraws the validation clips (val_share per match), so validation scores of runs on
+  # different datasets don't compare; the held-out clips (eval.datasets) do.
+  datasets: [2026-12-07_ball-trial, 2026-12-08_ball-v1, 2026-12-09_ball-near, 2026-12-11_ball-fast, 2026-12-12_ball-foot, 2026-12-12_ball-yellow]
+  # Whole clips per match set aside to watch training and keep the best epoch (not the test,
+  # which is the held-out clips).
+  val_share: 0.15
+  seed: 7
+  device: auto
+  workers: 4 # processes reading frames
+  # The target is a disc of this radius (pixels at the input size) at the ball, in each frame
+  # where it is visible; empty where it isn't (WASB's "binary_fixed_size", r = 2.5).
+  target_radius: 2.5
+  # Share of training crops placed so that the ball is in them (when the 3 frames have one);
+  # the rest are anywhere, so the model also learns from frames without the ball.
+  ball_crop_share: 0.7
+  max_zoom: 0.125 # crops are zoomed in by up to this much (WASB's max_rescale)
+  hflip: 0.5 # chance of mirroring the 3 frames
+  color_jitter: { p: 0.5, brightness: 0.1, contrast: 0.1, saturation: 0.1 }
+  # A predicted ball within this many pixels (of the 1080p video) of the labeled one is found.
+  match_px: 12
+  # `input`: the frame width the model sees (9:16 height). 512 is WASB's own; 1024 found more
+  # balls in the comparison but is about 9 times slower (ADR 0007). Epochs and batch sizes are starting
+  # values until the first timing run in Colab.
+  runs:
+    - { name: wasb-512, init: wasb-soccer, input: 512, crop: [512, 288], epochs: 30, batch: 8, lr: 0.001, lr_steps: [20, 25] }
+    - { name: wasb-1024, init: wasb-soccer, input: 1024, crop: [512, 288], epochs: 30, batch: 8, lr: 0.001, lr_steps: [20, 25] }
+
+# `saha ball eval`: the held-out clips (labeled from scratch, never trained on) that the ball
+# path, the detector's ball and trained ball models are scored on.
+eval:
+  datasets: [2026-12-07_ball-trial-holdout, 2026-12-08_ball-v1-holdout, 2026-12-12_ball-test]
+  # With a model, the ball step is also run again on this many seconds before and after each
+  # clip, from the detector alone and with the model's dots: enough to link the ball into the
+  # clip, and less than the 6 s every clip keeps from the others (clips.min_gap_s).
+  path_pad_s: 2.0

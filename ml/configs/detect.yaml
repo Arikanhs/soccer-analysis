@@ -1,0 +1,107 @@
+# Phase M2: detection. How detections are scored against labeled frames, and the detector
+# comparison (`saha detect bakeoff`). Labels follow docs/labeling.md.
+
+eval:
+  # These labels are all "person" when scoring a COCO-pretrained model, which has no
+  # goalkeeper or referee class.
+  person_labels: [player, goalkeeper, referee]
+  # A person detection matches a labeled box when their IoU is at least this.
+  person_iou: 0.5
+  # The ball is tiny (12-14 px at mid-pitch), so IoU punishes a few pixels of offset too hard.
+  # A ball detection matches when its centre is within max(ball_center_px,
+  # ball_center_rel x the larger side of the labeled box) of the labeled centre.
+  ball_center_px: 8
+  ball_center_rel: 0.5
+  # Detections below this confidence are dropped before scoring. AP is computed over the rest.
+  min_score: 0.05
+  # Recall and precision are also reported at this confidence (a typical working threshold).
+  operating_score: 0.3
+  # A fine-tuned model can give one person two roles (player 0.6 and goalkeeper 0.3 on the
+  # same box). Like the pipeline, scoring keeps only the most confident role where boxes of
+  # different roles overlap at this IoU or more.
+  role_merge_iou: 0.7
+
+bakeoff:
+  # Labeled frames to score on: folders in data/datasets/ with images/, manifest.csv and a
+  # CVAT for images 1.1 export in labels/. Never a golden match (docs/evaluation.md), and
+  # never trained on. Round 1 used the trial frames alone; round 2 adds the 40 held out from
+  # the M2 batch. Both were labeled from scratch.
+  datasets: [2026-12-03_tool-trial, 2026-12-04_detect-v1-holdout]
+  device: auto # cuda in Colab, mps on the Mac, else cpu
+  warmup_frames: 2 # not timed
+  # Pretrained (COCO) models, before any fine-tuning. `input`: the model's input size in
+  # pixels (null = the model's own default). `tiles`: [columns, rows] to cut each frame into,
+  # each tile run at `input`, overlapping by `tile_overlap`.
+  # The whole frame is always run too. `tile_kinds`: keep only these kinds from the tiles
+  # (default all); people cut by a tile edge become extra partial boxes.
+  tile_overlap: 0.15
+  # Tiles and the whole frame are merged by non-maximum suppression at this IoU.
+  tile_nms_iou: 0.5
+  # Ultralytics YOLO26 (m, l, x; pretrained and fine-tuned) was removed after round 2; its
+  # scores are in ADR 0007.
+  candidates:
+    - { name: rfdetr-m-576, backend: rfdetr, model: medium, input: null }
+    - { name: rfdetr-l-704, backend: rfdetr, model: large, input: null }
+    - { name: rfdetr-l-1280, backend: rfdetr, model: large, input: 1280 }
+    - { name: rfdetr-l-tiled, backend: rfdetr, model: large, input: null, tiles: [3, 2] }
+    - { name: rfdetr-l-1280-balltiles, backend: rfdetr, model: large, input: 1280, tiles: [3, 2], tile_kinds: [ball] }
+    # Ball-only: WASB reads three consecutive frames (`clip`: past = t-2..t, centered =
+    # t-1..t+1). `input`: width the frames are shrunk to (512 is WASB's own setting).
+    - { name: wasb-512-centered, backend: wasb, input: 512, clip: centered }
+    - { name: wasb-512-past, backend: wasb, input: 512, clip: past }
+    - { name: wasb-1024-centered, backend: wasb, input: 1024, clip: centered }
+    - { name: wasb-1536-centered, backend: wasb, input: 1536, clip: centered }
+    # Round 2: fine-tuned on the M2 labels (`saha detect train`, the `train` block below), from
+    # the run's newest full training in models/<run>/. It detects player, goalkeeper and referee
+    # separately, so it is also scored per role. The chosen detector (ADR 0007).
+    - { name: rfdetr-l-1280-ft, backend: rfdetr, trained: rfdetr-l-1280 }
+
+# WASB ball detector (Tarashima et al., BMVC 2023), fetched on first use. Code: MIT, pinned to a
+# commit; weights: the authors' soccer model (license not stated), checked by SHA-256.
+wasb:
+  repo: models/third_party/WASB-SBDT
+  repo_url: https://github.com/nttcom/WASB-SBDT
+  commit: 923462cacdeb3353b84ddebdedb3f4b7a8553b0f
+  weights: models/pretrained/wasb/wasb_soccer_best.pth.tar
+  weights_url: https://drive.google.com/uc?export=download&id=1pg0MpMtKZ6ziYEr4oyfKYPOO3hjLw94l
+  weights_sha256: d0369572807c2baf751880d6cdf3cce9fc6283fa8d153f18af6baf4e64d2646c
+
+# `saha detect prefill <dataset>`: boxes from a pretrained detector for the captain to correct in
+# CVAT (`saha cvat push --prefill`), instead of drawing every box. Held-out and golden datasets
+# are refused: they are labeled from scratch (ADR 0007).
+prefill:
+  # Round 2's winner, fine-tuned on detect-v1 (ADR 0007). Each person gets one box, with its
+  # most confident role (`role_merge_iou`).
+  candidate: rfdetr-l-1280-ft
+  # Best F1 on the 64 test frames (trial + detect-v1-holdout), for people and for the ball.
+  # At 0.35: 459 of 514 people found with 54 wrong boxes; 36 of 46 balls with 1 wrong. At 0.2 the
+  # ball adds 2 real balls and 7 wrong ones. Round 1 (pretrained, people as "player") used 0.5
+  # and 0.3.
+  min_score: { player: 0.35, goalkeeper: 0.35, referee: 0.35, ball: 0.35 }
+  # CVAT label per detector kind.
+  labels: { player: player, goalkeeper: goalkeeper, referee: referee, ball: ball }
+  # Drop boxes clearly outside the boards: the feet (a ball's centre) more than `outside_px`
+  # outside the visible pitch, with less than `max_turf` of turf around them; a ball only if
+  # no pitch lies below it in the picture (else it may be in the air or held above the pitch).
+  # The visible pitch is the turf hull of the coverage pass (configs/quality.yaml), found at
+  # `hull_width` (the proxy's width, which those settings are tuned for).
+  # Chosen on the 64 frames labeled from scratch (the trial and detect-v1-holdout); see
+  # ADR 0007 for the numbers. 25 px dropped more, but near the line are people the captain
+  # labels (a referee at the gate) and balls held above the pitch: only the obvious ones go.
+  drop_outside: { outside_px: 100, max_turf: 0.2, hull_width: 640 }
+
+# `saha detect train <run>`: fine-tune a detector on our labels (round 2, ADR 0007). The weights
+# go to models/<run>/<YYYY-MM-DD>_<tag>/ with train.json (settings, datasets and their label
+# exports, git commit, library versions, time taken).
+train:
+  # Labeled datasets to learn from. Never a held-out, golden or scoring dataset (refused).
+  datasets: [2026-12-04_detect-v1]
+  classes: [player, goalkeeper, referee, ball] # CVAT labels, in class-index order
+  # Frames per match set aside to watch training and keep the best epoch (not the test).
+  val_share: 0.15
+  seed: 7
+  device: auto
+  # `input`: training and inference size in pixels (multiple of 32). Epochs and batch sizes
+  # are starting values until the first timing run in Colab.
+  runs:
+    - { name: rfdetr-l-1280, backend: rfdetr, model: large, input: 1280, epochs: 60, batch: 4, grad_accum: 4 }

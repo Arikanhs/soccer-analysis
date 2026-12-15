@@ -1,0 +1,328 @@
+# Accuracy over time
+
+Every measured result, oldest first. Numbers only compare within one table: each table is one set of labels. Written by `saha progress` from [metrics.jsonl](metrics.jsonl), one line per result (where it came from, and when); never edit either by hand. Bold is the best in its column; percentages are of the labeled ones; dates are UTC.
+
+## Golden match, end to end
+
+The whole pipeline against the captain's labels of a match it never trained on (`saha eval`, configs/golden.yaml).
+
+### 2026-10-21 (2026-12-06_golden-boxes): detection
+
+Labeled: 287 frames, 2328 people, 172 balls.
+
+| Date | Model | Person AP % | Person recall % | Person precision % | Player AP % | Goalkeeper AP % | Referee AP % | Ball AP % | Ball recall % | Ball precision % | Notes |
+|---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|---|
+| 2026-12-14 | rfdetr-l-1280 | 85.2 | **99.5** | 59.0 | – | – | – | 94.6 | 89.5 | 88.5 | the same 2 times |
+| 2026-12-14 | rfdetr-l-1280-ft (`rfdetr-l-1280/2026-12-05_v1`) | **99.6** | 99.2 | **95.3** | 99.3 | 86.4 | 85.7 | **95.3** | **94.2** | **90.5** | the pipeline's detector; the labels started from its boxes: may score a little high; the same 2 times |
+| 2026-12-14 | people kept by the track stage | – | 97.9 | 91.0 | – | – | – | – | – | – | any role; people outside the boards count as wrong |
+| 2026-12-14 | people kept by the track stage | – | 97.3 | 94.8 | – | – | – | – | – | – | any role; people outside the boards count as wrong |
+
+### 2026-10-21 (2026-12-06_golden-boxes): the match ball per frame
+
+Labeled: ball in 172 of 287 frames.
+
+| Date | Model | Recall % | Precision % | F1 % | Error px | Notes |
+|---|---|--:|--:|--:|--:|---|
+| 2026-12-14 | path with wasb-1024/2026-12-13_v3's dots (`wasb-1024/2026-12-13_v3`) | 91.3 | 88.7 | 90.0 | **0.1** | the track stage's ball (ball.parquet), seen or filled in; the same 2 times |
+| 2026-12-14 | ball path | **93.0** | 87.4 | **90.1** | 0.1 | the same ball step with the detector alone, rebuilt now; the same 2 times |
+| 2026-12-14 | wasb-1024/2026-12-13_v3 | 80.2 | **94.5** | 86.8 | 1.1 | the model's most confident dot per frame, at its threshold 0.4; the same 2 times |
+
+## Detector
+
+`saha detect bakeoff` on labeled frames no model trained on (configs/detect.yaml, `bakeoff` and `eval`). Recall and precision are at the operating score.
+
+### 2026-12-03_tool-trial
+
+Labeled: 202 people, 17 balls.
+
+| Date | Model | Ball AP % | Ball recall % | Ball precision % | Person AP % | Person recall % | Person precision % | ms/frame | Notes |
+|---|---|--:|--:|--:|--:|--:|--:|--:|---|
+| 2026-12-04 | rfdetr-m-576 | 62.9 | 58.8 | 58.8 | 65.7 | 78.7 | 58.7 | 52 | the same 2 times |
+| 2026-12-04 | yolo26m-640 | 44.4 | 41.2 | 46.7 | 60.3 | 77.2 | 64.2 | 20 |  |
+| 2026-12-04 | yolo26l-640 | 49.8 | 52.9 | 56.2 | 58.1 | 73.3 | 61.9 | 23 |  |
+| 2026-12-04 | yolo26x-640 | 50.6 | 47.1 | 61.5 | 59.8 | 76.7 | 62.5 | 45 |  |
+| 2026-12-04 | yolo26x-1280 | 72.3 | 58.8 | 76.9 | 64.0 | **81.7** | 63.5 | 167 | the same 3 times |
+| 2026-12-04 | yolo26x-tiled | 75.9 | 70.6 | 63.2 | 47.7 | 77.2 | 41.0 | 415 |  |
+| 2026-12-04 | rfdetr-l-704 | 68.6 | 64.7 | 84.6 | 68.3 | 80.7 | 60.4 | 63 |  |
+| 2026-12-04 | rfdetr-l-1280 | 81.5 | 64.7 | 91.7 | 68.1 | 81.2 | 60.3 | 217 | the same 3 times |
+| 2026-12-04 | rfdetr-l-tiled | 84.1 | **88.2** | 68.2 | 52.1 | 77.2 | 38.1 | 430 |  |
+| 2026-12-04 | yolo26x-1280-balltiles | 80.5 | 64.7 | 68.8 | 64.0 | **81.7** | 63.5 | 1879 |  |
+| 2026-12-04 | rfdetr-l-1280-balltiles | 78.9 | 70.6 | 70.6 | 67.9 | 80.7 | 61.7 | 1553 |  |
+| 2026-12-04 | wasb-512-centered | 1.1 | 0.0 | 0.0 | – | – | – | 68 |  |
+| 2026-12-04 | wasb-512-past | 3.7 | 5.9 | 5.0 | – | – | – | 68 |  |
+| 2026-12-04 | wasb-1024-centered | 6.9 | 23.5 | 2.0 | – | – | – | 590 |  |
+| 2026-12-04 | wasb-1536-centered | 0.9 | 11.8 | 0.6 | – | – | – | 1678 |  |
+| 2026-12-05 | yolo26x-1280-ft (`yolo26x-1280/2026-12-05_v1`) | 82.3 | 76.5 | **100.0** | 72.8 | 78.7 | **76.8** | 258 | the same 2 times |
+| 2026-12-06 | rfdetr-l-1280-ft (`rfdetr-l-1280/2026-12-05_v1`) | **90.2** | 76.5 | **100.0** | **72.9** | 81.2 | 76.6 | 253 |  |
+
+### 2026-12-04_detect-v1-holdout
+
+Labeled: 312 people, 29 balls.
+
+| Date | Model | Ball AP % | Ball recall % | Ball precision % | Person AP % | Person recall % | Person precision % | ms/frame | Notes |
+|---|---|--:|--:|--:|--:|--:|--:|--:|---|
+| 2026-12-05 | yolo26x-1280 | 68.0 | 72.4 | 67.7 | 77.4 | 96.5 | 73.4 | 230 | the same 2 times |
+| 2026-12-05 | rfdetr-l-1280 | 76.2 | 79.3 | 79.3 | 85.6 | **96.8** | 69.4 | 267 | the same 2 times |
+| 2026-12-05 | yolo26x-1280-ft (`yolo26x-1280/2026-12-05_v1`) | 83.2 | **86.2** | **96.2** | 94.6 | 95.2 | **95.8** | 258 | the same 2 times |
+| 2026-12-06 | rfdetr-l-1280-ft (`rfdetr-l-1280/2026-12-05_v1`) | **83.5** | 79.3 | 85.2 | **96.9** | 95.2 | **95.8** | 253 |  |
+
+### 2026-12-03_tool-trial + 2026-12-04_detect-v1-holdout
+
+Labeled: 514 people, 46 balls.
+
+| Date | Model | Ball AP % | Ball recall % | Ball precision % | Person AP % | Person recall % | Person precision % | Player AP % | Goalkeeper AP % | Referee AP % | ms/frame | Notes |
+|---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|---|
+| 2026-12-05 | yolo26x-1280 | 68.8 | 67.4 | 70.5 | 71.0 | **90.7** | 69.5 | – | – | – | 230 | the same 2 times |
+| 2026-12-05 | rfdetr-l-1280 | 77.6 | 73.9 | 82.9 | 78.4 | **90.7** | 65.9 | – | – | – | 267 | the same 2 times |
+| 2026-12-05 | yolo26x-1280-ft (`yolo26x-1280/2026-12-05_v1`) | 82.8 | **82.6** | **97.4** | 85.4 | 88.7 | **88.2** | 85.7 | 58.5 | 79.2 | 258 | the same 2 times |
+| 2026-12-06 | rfdetr-l-1280-ft (`rfdetr-l-1280/2026-12-05_v1`) | **85.5** | 78.3 | 90.0 | **86.7** | 89.7 | 88.0 | **87.2** | **61.3** | **84.5** | 253 |  |
+
+## Ball
+
+`saha ball eval` on the held-out clips, scored per frame (configs/ball.yaml). The path is the track stage's ball; the detector is its most confident ball box per frame. The path rebuilt around each clip is the same ball step run on a few seconds around each clip, and path + <model> that step with the model's dots as well.
+
+### 2026-12-07_ball-trial-holdout
+
+Labeled: ball in 148 of 180 frames.
+
+| Date | Model | Recall % | Precision % | F1 % | Error px | Fast clips recall % | Crowded clips recall % | Threshold | Notes |
+|---|---|--:|--:|--:|--:|--:|--:|--:|---|
+| 2026-12-08 | ball path | **60.8** | 88.2 | 72.0 | 1.8 | 0.0 | **100.0** | 0.00 | the same 10 times |
+| 2026-12-08 | detector alone | 36.5 | **93.1** | 52.4 | 1.5 | 0.0 | 60.0 | 0.35 | the same 10 times |
+| 2026-12-10 | wasb-512/2026-12-09_v1 | 39.9 | 57.8 | 47.2 | 1.4 | 0.0 | 65.6 | 0.25 |  |
+| 2026-12-10 | wasb-512/2026-12-10_v2 | 47.3 | 79.5 | 59.3 | 2.2 | 3.5 | 75.6 | 0.35 | the same 2 times |
+| 2026-12-10 | path, rebuilt around each clip | **60.8** | 88.2 | 72.0 | 1.8 | 0.0 | **100.0** | 0.00 | the same 6 times |
+| 2026-12-10 | path + wasb-512/2026-12-10_v2 (`wasb-512/2026-12-10_v2`) | 59.5 | 74.6 | 66.2 | 2.1 | 0.0 | 97.8 | 0.00 |  |
+| 2026-12-12 | wasb-1024/2026-12-12_v1c | 48.0 | 80.7 | 60.2 | 1.5 | 3.5 | 76.7 | 0.40 | the same 2 times |
+| 2026-12-12 | path + wasb-1024/2026-12-12_v1c (`wasb-1024/2026-12-12_v1c`) | **60.8** | 88.2 | 72.0 | 1.9 | 0.0 | **100.0** | 0.00 | the same 2 times |
+| 2026-12-12 | wasb-1024/2026-12-12_v2 | 51.3 | 78.3 | 62.0 | 1.7 | **5.2** | 81.1 | 0.35 | the same 4 times |
+| 2026-12-12 | path + wasb-1024/2026-12-12_v2 (`wasb-1024/2026-12-12_v2`) | **60.8** | 88.2 | 72.0 | 2.0 | 0.0 | **100.0** | 0.00 |  |
+| 2026-12-13 | path + wasb-1024/2026-12-12_v2 (`wasb-1024/2026-12-12_v2`) | **60.8** | 75.6 | 67.4 | 2.0 | 0.0 | **100.0** | 0.00 | the same 3 times |
+| 2026-12-14 | wasb-1024/2026-12-13_v3 | 51.3 | 85.4 | 64.1 | **1.4** | 0.0 | 84.4 | 0.40 | the same 2 times |
+| 2026-12-14 | path + wasb-1024/2026-12-13_v3 (`wasb-1024/2026-12-13_v3`) | **60.8** | 91.8 | **73.2** | 1.8 | 0.0 | **100.0** | 0.00 | the same 2 times |
+
+### 2026-12-07_ball-trial-holdout + 2026-12-08_ball-v1-holdout
+
+Labeled: ball in 998 of 1260 frames.
+
+| Date | Model | Recall % | Precision % | F1 % | Error px | Fast clips recall % | Crowded clips recall % | Open clips recall % | Threshold | Notes |
+|---|---|--:|--:|--:|--:|--:|--:|--:|--:|---|
+| 2026-12-09 | ball path | 67.5 | 90.7 | 77.4 | 0.8 | 43.9 | 73.5 | 87.9 | 0.00 | 2026-12-08_ball-v1-holdout was labeled from a pre-fill: the path and the detector may score a little high; the same 8 times |
+| 2026-12-09 | detector alone | 59.8 | **96.5** | 73.8 | **0.2** | 47.5 | 49.9 | 91.4 | 0.35 | 2026-12-08_ball-v1-holdout was labeled from a pre-fill: the path and the detector may score a little high; the same 8 times |
+| 2026-12-10 | wasb-512/2026-12-09_v1 | 58.0 | 83.5 | 68.5 | 1.8 | 48.2 | 68.9 | 52.9 | 0.25 | 2026-12-08_ball-v1-holdout was labeled from a pre-fill: the path and the detector may score a little high |
+| 2026-12-10 | wasb-512/2026-12-10_v2 | 63.1 | 90.3 | 74.3 | 2.0 | 50.3 | 64.1 | 77.8 | 0.35 | 2026-12-08_ball-v1-holdout was labeled from a pre-fill: the path and the detector may score a little high; the same 2 times |
+| 2026-12-10 | path, rebuilt around each clip | 67.5 | 90.7 | 77.4 | 0.8 | 43.9 | 73.5 | 87.9 | 0.00 | 2026-12-08_ball-v1-holdout was labeled from a pre-fill: the path and the detector may score a little high; the same 5 times |
+| 2026-12-10 | path + wasb-512/2026-12-10_v2 (`wasb-512/2026-12-10_v2`) | 71.1 | 85.3 | 77.6 | 0.9 | 46.9 | 76.9 | **92.6** | 0.00 | 2026-12-08_ball-v1-holdout was labeled from a pre-fill: the path and the detector may score a little high |
+| 2026-12-12 | wasb-1024/2026-12-12_v1c | 70.6 | 90.1 | 79.2 | 1.7 | 55.2 | 74.0 | 84.8 | 0.40 | 2026-12-08_ball-v1-holdout was labeled from a pre-fill: the path and the detector may score a little high; the same 2 times |
+| 2026-12-12 | path + wasb-1024/2026-12-12_v1c (`wasb-1024/2026-12-12_v1c`) | 74.8 | 87.2 | 80.5 | 0.9 | **60.7** | 77.6 | 87.9 | 0.00 | 2026-12-08_ball-v1-holdout was labeled from a pre-fill: the path and the detector may score a little high; the same 2 times |
+| 2026-12-12 | wasb-1024/2026-12-12_v2 | 73.9 | 93.1 | 82.3 | 1.7 | 60.1 | 76.9 | 86.4 | 0.35 | 2026-12-08_ball-v1-holdout was labeled from a pre-fill: the path and the detector may score a little high; the same 3 times |
+| 2026-12-12 | path + wasb-1024/2026-12-12_v2 (`wasb-1024/2026-12-12_v2`) | 70.4 | 88.6 | 78.5 | 0.9 | 44.8 | 78.3 | 90.3 | 0.00 | 2026-12-08_ball-v1-holdout was labeled from a pre-fill: the path and the detector may score a little high |
+| 2026-12-13 | path + wasb-1024/2026-12-12_v2 (`wasb-1024/2026-12-12_v2`) | 74.8 | 90.3 | 81.8 | 0.8 | 50.9 | 82.4 | **92.6** | 0.00 | 2026-12-08_ball-v1-holdout was labeled from a pre-fill: the path and the detector may score a little high; the same 2 times |
+| 2026-12-14 | wasb-1024/2026-12-13_v3 | 75.6 | 94.3 | 83.9 | 1.7 | 57.4 | **84.3** | 84.8 | 0.40 | 2026-12-08_ball-v1-holdout was labeled from a pre-fill: the path and the detector may score a little high |
+| 2026-12-14 | path + wasb-1024/2026-12-13_v3 (`wasb-1024/2026-12-13_v3`) | **76.2** | 94.1 | **84.2** | 0.7 | 55.8 | 83.1 | 91.0 | 0.00 | 2026-12-08_ball-v1-holdout was labeled from a pre-fill: the path and the detector may score a little high |
+
+### 2026-12-08_ball-v1-holdout
+
+Labeled: ball in 850 of 1080 frames.
+
+| Date | Model | Recall % | Precision % | F1 % | Error px | Fast clips recall % | Crowded clips recall % | Open clips recall % | Threshold | Notes |
+|---|---|--:|--:|--:|--:|--:|--:|--:|--:|---|
+| 2026-12-09 | ball path | 68.7 | 91.1 | 78.3 | 0.6 | 53.4 | 66.1 | 87.9 | 0.00 | 2026-12-08_ball-v1-holdout was labeled from a pre-fill: the path and the detector may score a little high; the same 9 times |
+| 2026-12-09 | detector alone | 63.9 | **96.8** | 77.0 | **0.1** | 57.8 | 47.1 | 91.4 | 0.35 | 2026-12-08_ball-v1-holdout was labeled from a pre-fill: the path and the detector may score a little high; the same 9 times |
+| 2026-12-10 | wasb-512/2026-12-09_v1 | 61.2 | 88.0 | 72.2 | 1.9 | 58.6 | 69.8 | 52.9 | 0.25 | 2026-12-08_ball-v1-holdout was labeled from a pre-fill: the path and the detector may score a little high |
+| 2026-12-10 | wasb-512/2026-12-10_v2 | 65.9 | 91.8 | 76.7 | 2.0 | 60.5 | 60.9 | 77.8 | 0.35 | 2026-12-08_ball-v1-holdout was labeled from a pre-fill: the path and the detector may score a little high; the same 2 times |
+| 2026-12-10 | path, rebuilt around each clip | 68.7 | 91.1 | 78.3 | 0.6 | 53.4 | 66.1 | 87.9 | 0.00 | 2026-12-08_ball-v1-holdout was labeled from a pre-fill: the path and the detector may score a little high; the same 6 times |
+| 2026-12-10 | path + wasb-512/2026-12-10_v2 (`wasb-512/2026-12-10_v2`) | 73.2 | 87.1 | 79.5 | 0.7 | 57.1 | 71.1 | **92.6** | 0.00 | 2026-12-08_ball-v1-holdout was labeled from a pre-fill: the path and the detector may score a little high |
+| 2026-12-12 | wasb-1024/2026-12-12_v1c | 74.6 | 91.3 | 82.1 | 1.7 | 66.4 | 73.2 | 84.8 | 0.40 | 2026-12-08_ball-v1-holdout was labeled from a pre-fill: the path and the detector may score a little high; the same 2 times |
+| 2026-12-12 | path + wasb-1024/2026-12-12_v1c (`wasb-1024/2026-12-12_v1c`) | 77.2 | 87.1 | 81.8 | 0.8 | **73.9** | 71.4 | 87.9 | 0.00 | 2026-12-08_ball-v1-holdout was labeled from a pre-fill: the path and the detector may score a little high; the same 2 times |
+| 2026-12-12 | wasb-1024/2026-12-12_v2 | 77.8 | 95.1 | 85.6 | 1.7 | 72.0 | 75.7 | 86.4 | 0.35 | 2026-12-08_ball-v1-holdout was labeled from a pre-fill: the path and the detector may score a little high; the same 4 times |
+| 2026-12-12 | path + wasb-1024/2026-12-12_v2 (`wasb-1024/2026-12-12_v2`) | 72.1 | 88.7 | 79.6 | 0.7 | 54.5 | 72.3 | 90.3 | 0.00 | 2026-12-08_ball-v1-holdout was labeled from a pre-fill: the path and the detector may score a little high |
+| 2026-12-13 | path + wasb-1024/2026-12-12_v2 (`wasb-1024/2026-12-12_v2`) | 77.2 | 92.8 | 84.3 | 0.6 | 61.9 | 77.5 | **92.6** | 0.00 | 2026-12-08_ball-v1-holdout was labeled from a pre-fill: the path and the detector may score a little high; the same 3 times |
+| 2026-12-14 | wasb-1024/2026-12-13_v3 | **79.9** | 95.4 | **86.9** | 1.8 | 69.8 | **84.3** | 84.8 | 0.40 | 2026-12-08_ball-v1-holdout was labeled from a pre-fill: the path and the detector may score a little high; the same 2 times |
+| 2026-12-14 | path + wasb-1024/2026-12-13_v3 (`wasb-1024/2026-12-13_v3`) | 78.9 | 94.4 | 86.0 | 0.6 | 67.9 | 78.5 | 91.0 | 0.00 | 2026-12-08_ball-v1-holdout was labeled from a pre-fill: the path and the detector may score a little high; the same 2 times |
+
+### 2026-12-07_ball-trial-holdout + 2026-12-08_ball-v1-holdout + 2026-12-12_ball-test
+
+Labeled: ball in 1718 of 2340 frames.
+
+| Date | Model | Recall % | Precision % | F1 % | Error px | Fast clips recall % | Crowded clips recall % | Open clips recall % | Threshold | Notes |
+|---|---|--:|--:|--:|--:|--:|--:|--:|--:|---|
+| 2026-12-14 | ball path | 76.3 | 89.4 | 82.3 | 0.5 | 57.9 | 78.8 | 92.9 | 0.00 | 2026-12-08_ball-v1-holdout was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-12_ball-test was labeled from a pre-fill: the path and the detector may score a little high |
+| 2026-12-14 | detector alone | 69.3 | **95.0** | 80.1 | **0.2** | 59.2 | 62.3 | 89.9 | 0.35 | 2026-12-08_ball-v1-holdout was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-12_ball-test was labeled from a pre-fill: the path and the detector may score a little high |
+| 2026-12-14 | path, rebuilt around each clip | 76.3 | 89.4 | 82.3 | 0.5 | 57.9 | 78.8 | 92.9 | 0.00 | 2026-12-08_ball-v1-holdout was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-12_ball-test was labeled from a pre-fill: the path and the detector may score a little high |
+| 2026-12-14 | wasb-1024/2026-12-12_v2 | 70.0 | 86.6 | 77.4 | 1.7 | 54.5 | 72.4 | 83.7 | 0.35 | 2026-12-08_ball-v1-holdout was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-12_ball-test was labeled from a pre-fill: the path and the detector may score a little high |
+| 2026-12-14 | path + wasb-1024/2026-12-12_v2 (`wasb-1024/2026-12-12_v2`) | 78.5 | 85.5 | 81.9 | 0.6 | 55.8 | **84.4** | **95.2** | 0.00 | 2026-12-08_ball-v1-holdout was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-12_ball-test was labeled from a pre-fill: the path and the detector may score a little high |
+| 2026-12-14 | wasb-1024/2026-12-13_v3 | 76.7 | 93.0 | 84.1 | 1.7 | 62.8 | 79.9 | 87.5 | 0.40 | 2026-12-08_ball-v1-holdout was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-12_ball-test was labeled from a pre-fill: the path and the detector may score a little high |
+| 2026-12-14 | path + wasb-1024/2026-12-13_v3 (`wasb-1024/2026-12-13_v3`) | **81.8** | 90.3 | **85.9** | 0.5 | **67.3** | 83.9 | 95.0 | 0.00 | 2026-12-08_ball-v1-holdout was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-12_ball-test was labeled from a pre-fill: the path and the detector may score a little high |
+
+### 2026-12-12_ball-test
+
+Labeled: ball in 720 of 1080 frames.
+
+| Date | Model | Recall % | Precision % | F1 % | Error px | Fast clips recall % | Crowded clips recall % | Open clips recall % | Threshold | Notes |
+|---|---|--:|--:|--:|--:|--:|--:|--:|--:|---|
+| 2026-12-14 | ball path | 88.5 | 88.0 | **88.2** | 0.3 | 79.1 | 87.2 | 98.3 | 0.00 | 2026-12-12_ball-test was labeled from a pre-fill: the path and the detector may score a little high |
+| 2026-12-14 | detector alone | 82.4 | **93.7** | 87.7 | **0.1** | 76.7 | 81.6 | 88.3 | 0.35 | 2026-12-12_ball-test was labeled from a pre-fill: the path and the detector may score a little high |
+| 2026-12-14 | path, rebuilt around each clip | 88.5 | 88.0 | **88.2** | 0.3 | 79.1 | 87.2 | 98.3 | 0.00 | 2026-12-12_ball-test was labeled from a pre-fill: the path and the detector may score a little high |
+| 2026-12-14 | wasb-1024/2026-12-12_v2 | 64.7 | 78.1 | 70.8 | 1.7 | 46.1 | 65.4 | 80.8 | 0.35 | 2026-12-12_ball-test was labeled from a pre-fill: the path and the detector may score a little high |
+| 2026-12-14 | path + wasb-1024/2026-12-12_v2 (`wasb-1024/2026-12-12_v2`) | 83.8 | 80.3 | 82.0 | 0.3 | 63.3 | **87.6** | 97.9 | 0.00 | 2026-12-12_ball-test was labeled from a pre-fill: the path and the detector may score a little high |
+| 2026-12-14 | wasb-1024/2026-12-13_v3 | 78.2 | 91.4 | 84.3 | 1.6 | 71.2 | 72.9 | 90.4 | 0.40 | 2026-12-12_ball-test was labeled from a pre-fill: the path and the detector may score a little high |
+| 2026-12-14 | path + wasb-1024/2026-12-13_v3 (`wasb-1024/2026-12-13_v3`) | **89.6** | 86.2 | 87.9 | 0.3 | **84.7** | 85.0 | **99.2** | 0.00 | 2026-12-12_ball-test was labeled from a pre-fill: the path and the detector may score a little high |
+
+## Detector training: its own validation
+
+Each training run's best score on a slice of its own training labels, logged while training: a guide, not a test.
+
+### own validation slice of 2026-12-04_detect-v1
+
+Labeled: 30 frames.
+
+| Date | Model | Best val mAP50 % | Best val mAP50-95 % | Notes |
+|---|---|--:|--:|---|
+| 2026-12-05 | yolo26x-1280 (`yolo26x-1280/2026-12-05_v1`) | 92.4 | 83.2 |  |
+| 2026-12-06 | rfdetr-l-1280 (`rfdetr-l-1280/2026-12-05_v1`) | **96.2** | **89.6** |  |
+
+## Ball model training: its own validation
+
+Each training run's score on clips set aside from its own training labels, at the threshold it chose there, and (`saha ball eval --on validation`) the ball path with and without the model's dots on the same clips, where the ball step's settings are chosen: a guide, not a test.
+
+### own validation slice of 2026-12-07_ball-trial
+
+Labeled: ball in 27 of 90 frames.
+
+| Date | Model | Recall % | Precision % | F1 % | Error px | Threshold | Notes |
+|---|---|--:|--:|--:|--:|--:|---|
+| 2026-12-08 | wasb-512 (`wasb-512/2026-12-08_mac-timing`) | 22.2 | 35.3 | 27.3 | 2.4 | 0.50 | stopped after 2 of 30 epochs |
+
+### own validation slice of 2026-12-07_ball-trial + 2026-12-08_ball-v1
+
+Labeled: ball in 463 of 630 frames.
+
+| Date | Model | Recall % | Precision % | F1 % | Error px | Threshold | Notes |
+|---|---|--:|--:|--:|--:|--:|---|
+| 2026-12-09 | wasb-512 (`wasb-512/2026-12-09_timing`) | 27.9 | 58.6 | 37.8 | 3.7 | 0.40 | stopped after 2 of 30 epochs |
+| 2026-12-09 | wasb-512 (`wasb-512/2026-12-09_v1`) | **41.7** | **76.9** | **54.1** | **2.5** | 0.25 |  |
+
+### own validation slice of 2026-12-07_ball-trial + 2026-12-08_ball-v1 + 2026-12-09_ball-near
+
+Labeled: ball in 607 of 720 frames.
+
+| Date | Model | Recall % | Precision % | F1 % | Error px | Threshold | Notes |
+|---|---|--:|--:|--:|--:|--:|---|
+| 2026-12-10 | wasb-512 (`wasb-512/2026-12-10_v2`) | 54.7 | 88.5 | 67.6 | 2.2 | 0.35 |  |
+| 2026-12-10 | path, rebuilt around each clip | 77.8 | 91.5 | 84.1 | **0.5** | – | the ball step run on 2 s around each clip |
+| 2026-12-10 | path + wasb-512/2026-12-10_v2: dots start tracks from 0.35, continue them from 0.35 (`wasb-512/2026-12-10_v2`) | 80.7 | 83.5 | 82.1 | 0.7 | – | the ball step run on 2 s around each clip |
+| 2026-12-10 | path + wasb-512/2026-12-10_v2: dots start tracks from 0.35, continue them from 0.2 (`wasb-512/2026-12-10_v2`) | **82.5** | 81.6 | 82.1 | 0.7 | – | the ball step run on 2 s around each clip |
+| 2026-12-10 | path + wasb-512/2026-12-10_v2: dots start tracks from 0.5, continue them from 0.35 (`wasb-512/2026-12-10_v2`) | 80.4 | 85.6 | 82.9 | 0.7 | – | the ball step run on 2 s around each clip |
+| 2026-12-10 | path + wasb-512/2026-12-10_v2: dots start tracks from 0.5, continue them from 0.2 (`wasb-512/2026-12-10_v2`) | 82.2 | 83.4 | 82.8 | 0.7 | – | the ball step run on 2 s around each clip |
+| 2026-12-10 | path + wasb-512/2026-12-10_v2: dots start tracks from 0.6, continue them from 0.35 (`wasb-512/2026-12-10_v2`) | 80.9 | 88.6 | 84.6 | 0.7 | – | the ball step run on 2 s around each clip |
+| 2026-12-10 | path + wasb-512/2026-12-10_v2: dots start tracks from 0.7, continue them from 0.35 (`wasb-512/2026-12-10_v2`) | 80.7 | 90.9 | 85.5 | 0.7 | – | the ball step run on 2 s around each clip |
+| 2026-12-10 | path + wasb-512/2026-12-10_v2: dots start tracks from 0.7, continue them from 0.2 (`wasb-512/2026-12-10_v2`) | 82.4 | 91.4 | 86.7 | 0.7 | – | the ball step run on 2 s around each clip |
+| 2026-12-10 | path + wasb-512/2026-12-10_v2: dots start tracks from 0.8, continue them from 0.35 (`wasb-512/2026-12-10_v2`) | 82.2 | **92.8** | **87.2** | 0.7 | – | the ball step run on 2 s around each clip |
+| 2026-12-10 | path + wasb-512/2026-12-10_v2: dots continue tracks from 0.35, never start them (`wasb-512/2026-12-10_v2`) | 82.2 | **92.8** | **87.2** | 0.7 | – | the ball step run on 2 s around each clip |
+| 2026-12-10 | path + wasb-512/2026-12-10_v2: dots continue tracks from 0.2, never start them (`wasb-512/2026-12-10_v2`) | 82.4 | 91.4 | 86.7 | 0.7 | – | the ball step run on 2 s around each clip |
+| 2026-12-11 | wasb-1024 (`wasb-1024/2026-12-11_v1b`) | 57.3 | 83.7 | 68.0 | 2.2 | 0.30 | stopped after at least 16 of 30 epochs (Colab), so before the learning-rate drops at 20 and 25; best.pt is from epoch 16 and the run wrote no train.json; scored on the Mac; threshold chosen on these clips, as training does |
+| 2026-12-12 | wasb-1024 (`wasb-1024/2026-12-12_v1c`) | 58.7 | 87.5 | 70.2 | 1.7 | 0.40 | went on at epoch 20 from wasb-1024/2026-12-11_v1b/best.pt (epoch 16), with a fresh optimizer |
+
+### own validation slice of 2026-12-07_ball-trial + 2026-12-08_ball-v1 + 2026-12-09_ball-near + 2026-12-11_ball-fast
+
+Labeled: ball in 823 of 900 frames.
+
+| Date | Model | Recall % | Precision % | F1 % | Error px | Threshold | Notes |
+|---|---|--:|--:|--:|--:|--:|---|
+| 2026-12-12 | wasb-1024 (`wasb-1024/2026-12-12_v2`) | 79.0 | 91.5 | 84.8 | 1.6 | 0.35 | cut off, and continued from its last epoch at epoch 17 |
+| 2026-12-12 | ball path | 79.2 | 94.1 | 86.0 | 0.6 | 0.00 | 2026-12-07_ball-trial was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-08_ball-v1 was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-09_ball-near was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-11_ball-fast was labeled from a pre-fill: the path and the detector may score a little high; the same 2 times |
+| 2026-12-12 | detector alone | 67.8 | **98.8** | 80.4 | **0.1** | 0.35 | 2026-12-07_ball-trial was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-08_ball-v1 was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-09_ball-near was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-11_ball-fast was labeled from a pre-fill: the path and the detector may score a little high; the same 2 times |
+| 2026-12-12 | path, rebuilt around each clip | 83.2 | 94.7 | 88.6 | 0.5 | 0.00 | 2026-12-07_ball-trial was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-08_ball-v1 was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-09_ball-near was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-11_ball-fast was labeled from a pre-fill: the path and the detector may score a little high; the same 2 times |
+| 2026-12-12 | wasb-1024/2026-12-12_v2 | 78.7 | 91.3 | 84.5 | 1.9 | 0.35 | 2026-12-07_ball-trial was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-08_ball-v1 was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-09_ball-near was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-11_ball-fast was labeled from a pre-fill: the path and the detector may score a little high; the same 2 times |
+| 2026-12-12 | path + wasb-1024/2026-12-12_v2 (`wasb-1024/2026-12-12_v2`) | 88.8 | 94.4 | 91.5 | 0.6 | 0.00 | 2026-12-07_ball-trial was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-08_ball-v1 was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-09_ball-near was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-11_ball-fast was labeled from a pre-fill: the path and the detector may score a little high |
+| 2026-12-12 | path + wasb-1024/2026-12-12_v2, its dots also start tracks (`wasb-1024/2026-12-12_v2`) | 89.8 | 88.6 | 89.2 | 0.7 | 0.00 | 2026-12-07_ball-trial was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-08_ball-v1 was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-09_ball-near was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-11_ball-fast was labeled from a pre-fill: the path and the detector may score a little high |
+| 2026-12-13 | path + wasb-1024/2026-12-12_v2 (`wasb-1024/2026-12-12_v2`) | **91.5** | 95.7 | **93.5** | 0.7 | 0.00 | 2026-12-07_ball-trial was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-08_ball-v1 was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-09_ball-near was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-11_ball-fast was labeled from a pre-fill: the path and the detector may score a little high |
+| 2026-12-13 | path + wasb-1024/2026-12-12_v2, its dots only continue tracks (`wasb-1024/2026-12-12_v2`) | 88.5 | 95.5 | 91.9 | 0.6 | 0.00 | 2026-12-07_ball-trial was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-08_ball-v1 was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-09_ball-near was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-11_ball-fast was labeled from a pre-fill: the path and the detector may score a little high |
+
+### own validation slice of 2026-12-07_ball-trial + 2026-12-08_ball-v1 + 2026-12-09_ball-near + 2026-12-11_ball-fast + 2026-12-12_ball-foot + 2026-12-12_ball-yellow
+
+Labeled: ball in 696 of 1260 frames.
+
+| Date | Model | Recall % | Precision % | F1 % | Error px | Threshold | Notes |
+|---|---|--:|--:|--:|--:|--:|---|
+| 2026-12-14 | wasb-1024 (`wasb-1024/2026-12-13_v3`) | 72.8 | 92.0 | 81.3 | 1.8 | 0.40 | cut off, and continued from its last epoch at epoch 12, 25 |
+| 2026-12-14 | ball path | 66.7 | 76.7 | 71.3 | 0.3 | 0.00 | 2026-12-07_ball-trial was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-08_ball-v1 was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-09_ball-near was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-11_ball-fast was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-12_ball-foot was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-12_ball-yellow was labeled from a pre-fill: the path and the detector may score a little high |
+| 2026-12-14 | detector alone | 71.0 | **97.4** | **82.1** | **0.2** | 0.35 | 2026-12-07_ball-trial was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-08_ball-v1 was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-09_ball-near was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-11_ball-fast was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-12_ball-foot was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-12_ball-yellow was labeled from a pre-fill: the path and the detector may score a little high |
+| 2026-12-14 | path, rebuilt around each clip | 68.7 | 82.1 | 74.8 | 0.3 | 0.00 | 2026-12-07_ball-trial was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-08_ball-v1 was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-09_ball-near was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-11_ball-fast was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-12_ball-foot was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-12_ball-yellow was labeled from a pre-fill: the path and the detector may score a little high |
+| 2026-12-14 | wasb-1024/2026-12-13_v3 | 72.7 | 91.2 | 80.9 | 2.1 | 0.40 | 2026-12-07_ball-trial was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-08_ball-v1 was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-09_ball-near was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-11_ball-fast was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-12_ball-foot was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-12_ball-yellow was labeled from a pre-fill: the path and the detector may score a little high |
+| 2026-12-14 | path + wasb-1024/2026-12-13_v3 (`wasb-1024/2026-12-13_v3`) | **74.7** | 83.9 | 79.0 | 0.4 | 0.00 | 2026-12-07_ball-trial was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-08_ball-v1 was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-09_ball-near was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-11_ball-fast was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-12_ball-foot was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-12_ball-yellow was labeled from a pre-fill: the path and the detector may score a little high |
+| 2026-12-14 | path + wasb-1024/2026-12-13_v3, its dots only continue tracks (`wasb-1024/2026-12-13_v3`) | 74.4 | 85.9 | 79.8 | 0.3 | 0.00 | 2026-12-07_ball-trial was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-08_ball-v1 was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-09_ball-near was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-11_ball-fast was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-12_ball-foot was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-12_ball-yellow was labeled from a pre-fill: the path and the detector may score a little high |
+
+## Tracking runs
+
+Counts from `saha run-match --stage track`. No labels are involved, so these are not accuracy: longer tracklets and more frames with a ball are only hints.
+
+### 2026-12-02
+
+Processed: 81855 frames.
+
+| Date | Model | Tracklets | Median tracklet s | People per frame (median) | Ball seen % | Ball placed % | New tracks a second, camera still | New tracks a second, fast pan | Notes |
+|---|---|--:|--:|--:|--:|--:|--:|--:|---|
+| 2026-12-07 | rfdetr-l-1280-ft | 1988 | 6.7 | 9 | 41.8 | 49.3 | – | – |  |
+| 2026-12-14 | rfdetr-l-1280-ft | 1403 | 9.5 | 8 | 41.8 | 49.3 | 0.36 | 1.78 | BoT-SORT with camera-motion compensation |
+
+### 2026-11-11
+
+Processed: 91928 frames.
+
+| Date | Model | Tracklets | Median tracklet s | People per frame (median) | Ball seen % | Ball placed % | New tracks a second, camera still | New tracks a second, fast pan | Notes |
+|---|---|--:|--:|--:|--:|--:|--:|--:|---|
+| 2026-12-08 | rfdetr-l-1280-ft | 3157 | 4 | 8 | 54.4 | 62.7 | – | – |  |
+| 2026-12-14 | rfdetr-l-1280-ft | 3157 | 4 | 8 | 55.4 | 60.0 | – | – | ball with wasb-1024/2026-12-13_v3's dots on 21600 of 91928 frames |
+| 2026-12-14 | rfdetr-l-1280-ft | 1969 | 7.3 | 8 | 55.4 | 60.0 | 0.38 | 1.83 | BoT-SORT with camera-motion compensation; ball with wasb-1024/2026-12-13_v3's dots on 21600 of 91928 frames |
+
+### 2026-11-26
+
+Processed: 78067 frames.
+
+| Date | Model | Tracklets | Median tracklet s | People per frame (median) | Ball seen % | Ball placed % | New tracks a second, camera still | New tracks a second, fast pan | Notes |
+|---|---|--:|--:|--:|--:|--:|--:|--:|---|
+| 2026-12-08 | rfdetr-l-1280-ft | 2034 | 6.3 | 9 | 53.4 | 61.8 | – | – |  |
+| 2026-12-14 | rfdetr-l-1280-ft | 1369 | 10.6 | 9 | 53.4 | 61.8 | 0.39 | 1.93 | BoT-SORT with camera-motion compensation |
+
+### 2026-10-21
+
+Processed: 85996 frames.
+
+| Date | Model | Tracklets | Median tracklet s | People per frame (median) | Ball seen % | Ball placed % | New tracks a second, camera still | New tracks a second, fast pan | Notes |
+|---|---|--:|--:|--:|--:|--:|--:|--:|---|
+| 2026-12-09 | rfdetr-l-1280-ft | 2349 | 6.2 | 9 | 58.6 | 66.1 | – | – | golden match: looked at, never tuned on |
+| 2026-12-14 | rfdetr-l-1280-ft | 2349 | 6.2 | 9 | 59.8 | 64.0 | – | – | golden match: looked at, never tuned on; ball with wasb-1024/2026-12-13_v3's dots |
+| 2026-12-14 | rfdetr-l-1280-ft | 1768 | 7.9 | 8 | 59.8 | 64.0 | 0.39 | 1.66 | golden match: looked at, never tuned on; BoT-SORT with camera-motion compensation; ball with wasb-1024/2026-12-13_v3's dots |
+
+### 2026-12-09
+
+Processed: 86494 frames.
+
+| Date | Model | Tracklets | Median tracklet s | People per frame (median) | Ball seen % | Ball placed % | New tracks a second, camera still | New tracks a second, fast pan | Notes |
+|---|---|--:|--:|--:|--:|--:|--:|--:|---|
+| 2026-12-13 | rfdetr-l-1280-ft | 2372 | 5.2 | 7 | 44.2 | 49.9 | – | – |  |
+| 2026-12-14 | rfdetr-l-1280-ft | 2372 | 5.2 | 7 | 44.7 | 47.9 | – | – | ball with wasb-1024/2026-12-13_v3's dots on 25200 of 86494 frames |
+| 2026-12-14 | rfdetr-l-1280-ft | 1823 | 6 | 7 | 44.7 | 47.9 | 0.45 | 1.69 | BoT-SORT with camera-motion compensation; ball with wasb-1024/2026-12-13_v3's dots on 25200 of 86494 frames |
+
+## Labeling helpers
+
+How often the dots placed before the captain's review were right, checked against the captain's labels.
+
+### 2026-12-07_ball-trial
+
+| Date | Model | Dots | Right | Right % | Median error px | Left unsure | Notes |
+|---|---|--:|--:|--:|--:|--:|---|
+| 2026-12-09 | detector's own ball dots, score at least 0.25 | 33 | 21 | 63.6 | – | – | right = within 12 px of the captain's label |
+| 2026-12-09 | detector's own ball dots, score at least 0.5 (used) | 24 | 19 | 79.2 | – | – | right = within 12 px of the captain's label |
+| 2026-12-09 | dots placed by eye (Claude) | 25 | 22 | **88.0** | 2.9 | 11 | right = within 12 px of the captain's label; 1 dot further off, 2 where no ball was labeled |
+
+### 2026-12-09_ball-near
+
+| Date | Model | Dots | Right | Right % | Median error px | Left unsure | Notes |
+|---|---|--:|--:|--:|--:|--:|---|
+| 2026-12-10 | dots placed by eye (Claude) | 90 | 88 | 97.8 | **0.0** | 9 | right = within 12 px of the captain's label; 2 further off, 0 where no ball was labeled |
+| 2026-12-10 | detector's own ball dots, score at least 0.5 (used) | 35 | 29 | 82.9 | 3.0 | – | right = within 12 px of the captain's label; 6 further off, 0 where no ball was labeled |
+| 2026-12-10 | ball path's own sightings | 660 | 657 | 99.6 | **0.0** | – | right = within 12 px of the captain's label; 3 further off, 0 where no ball was labeled |
+| 2026-12-10 | no-ball answers by eye (Claude) | 141 | 141 | **100.0** | – | – | answers, not dots: right = the captain also left the frame without a ball |

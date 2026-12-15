@@ -16,16 +16,48 @@ The work is spread over the phases that need it. Nothing here has to happen at o
 
 | Phase | Labels | Used to measure |
 |---|---|---|
-| M2 | Boxes on 1 frame every 10 s (about 265 frames for 44 min), same rules as [labeling.md](labeling.md) | Detection mAP per class and **ball recall** |
+| M2 | Boxes on 1 frame every 10 s (287 frames for 2026-10-21), same rules as [labeling.md](labeling.md) | Detection mAP per class and **ball recall** |
 | M3 | Pitch keypoints on about 50 of those frames | Homography reprojection error (m) |
 | M2–M4 | Tracks: who is who, on short clips | Tracking IDF1 / HOTA |
 | M4 | Identity of every player in those frames | Identity accuracy |
 | M5–M6 | Every touch, pass (✓/✗), shot, duel (outcome) and goal, with its time | Event precision and recall within a time tolerance, plus per-player count error on each priority stat |
 
+How detections are matched to labels (IoU for people, centre distance for the ball) is set in `ml/configs/detect.yaml` (`eval`) and shared by the detector comparison and `saha eval`.
+
+### M2 boxes: sampled on a grid, pre-filled (2026-12-06)
+
+- `saha sample-frames --name golden-boxes --golden` takes every frame on the grid in `configs/golden.yaml` (`label_every_s`), not a "varied" pick. A plain sample measures the match as it is, not its unusual moments. For 2026-10-21 that is 287 frames, all of them good footage.
+- **The captain chose to correct pre-filled boxes rather than draw all of them** (`saha detect prefill --allow-golden`). The boxes come from the round-2 winner, `rfdetr-l-1280-ft` (ADR 0007). `prefill.json` records this with `"golden": true`, and `saha eval` must say so in its report.
+- **What that costs.** A box the detector missed, and the review also missed, isn't counted against the detector. A wrong box the review kept counts for it. So this detector's golden score can be slightly optimistic. Other models scored on the same labels don't get that benefit.
+- **To keep the cost small**, review each frame in full, not only the pre-filled boxes:
+  - look for anyone without a box, especially at the far boards and near the camera;
+  - look for the ball everywhere, including in the air, at players' feet and against the boards;
+  - check every role.
+- No threshold is chosen on the golden match: the pre-fill cut-offs were set on the 64 test frames.
+
 The frame interval and counts above are a starting plan, not measurements. The CVAT trial measured about 40–50 s a frame for boxes, so the M2 boxes for one golden match are roughly 3–4 hours of labeling, which can be spread over several sessions.
+
+### Scoring the M2 boxes: `saha eval <match>`
+
+When the review is done, mark the CVAT job **completed** (the job's menu, "Finish the job", or its state), then `saha cvat pull 2026-12-06_golden-boxes` and `saha eval 2026-10-21`. The pull records each job's state beside the export, and `saha eval` refuses labels pulled before every job was completed, so a half-reviewed pre-fill never reaches the accuracy history.
+
+It scores, on the golden frames (`configs/golden.yaml`, `eval`):
+
+- **Detection:** the pipeline's detector (`track.yaml`, `detect.candidate`) and the pretrained one it was fine-tuned from (`eval.baselines`), run on the frames as the detector comparison runs them: AP, recall and precision for people and the ball, and per role. This is M2's "clear improvement over pretrained".
+- **The people the track stage keeps** at those frames, any role: recall and precision. People it keeps outside the boards count as wrong.
+- **The ball per frame,** against the match ball only (`in_play`; a spare ball isn't the one the path should follow): the track stage's ball path, and, when it used a ball model's dots, the same ball step with the detector alone and the model's dots alone. This is M2's "ball recall is measured".
+
+The report says the labels were pre-filled and by which detector. Identities, positions in meters and events have no labels yet, and the report lists them as not measured. Results go to `data/reports/eval/` and the accuracy history (the golden section of [metrics.md](metrics.md)). Nothing is chosen on these numbers.
+
+## Test matches
+
+A test match gives held-out labels only: no model trains on it, so a held-out set can measure a match no model has seen. Unlike a golden match, it isn't labeled end to end. Test matches are listed under `test_matches` in `ml/configs/golden.yaml`.
+
+- `saha ball sample-clips --match <id>` puts every clip from a test match in one held-out dataset (`"test_matches"` in its `dataset.json`). It's labeled from scratch, unless the captain chooses a pre-fill from the detector's ball path (`saha ball prefill --allow-holdout`, recorded in its `prefill.json`; never from a ball model's dots, which would favour that model). Ball and detector training refuse it, and `saha sample-frames` skips the match.
+- **`2026-12-09`** was the first test match (2026-12-12). The camera lost the ball for long stretches, so open clips need the ball path to see the ball somewhere in the clip. Its 12 clips (`2026-12-12_ball-test`) stay held out. It's played with a yellow ball, like the golden match, while the three training matches use a white one. The yellow ball is common, so the same day the captain chose to train on the rest of the match too: it left `test_matches`, and clips at least `min_gap_s` from the test clips are sampled for training. A model trained before that (up to wasb-1024 v2) meets a new match and a new ball colour in those clips; a later one has seen the match, like the other held-out sets. Its clips are scored as their own held-out set.
 
 ## Rules
 
 - Never sample training frames from a golden match. Never tune a threshold while looking at one.
-- `saha eval --match <id>` (from M2) writes a markdown report. Keep every report, and re-run it after every model or rule change.
+- `saha eval --match <id>` (from M2) writes a markdown report. Keep every report, and re-run it after every model or rule change. Its numbers also go in the accuracy history ([metrics.md](metrics.md)), where the golden section is waiting for them.
 - If a golden match gets used by mistake, say so, retire it from the golden set, and pick a new one. Don't quietly keep using it.

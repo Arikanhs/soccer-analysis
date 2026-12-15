@@ -71,8 +71,8 @@ coverage: ## Coverage pass + colour-coded review video: make coverage MATCH=<id>
 	$(ML) saha run-match "$(MATCH)" --stage quality
 	$(ML) saha render coverage "$(MATCH)"
 
-sample-frames: ## Pick frames to label: make sample-frames NAME=<name> COUNT=200
-	$(ML) saha sample-frames --name "$(NAME)" --count "$(or $(COUNT),200)"
+sample-frames: ## Pick frames to label: make sample-frames NAME=<name> COUNT=200 [HOLDOUT=40]
+	$(ML) saha sample-frames --name "$(NAME)" --count "$(or $(COUNT),200)" --holdout "$(or $(HOLDOUT),0)"
 
 cvat-install: ## Download CVAT (pinned version) to ~/cvat; labeling tool, ADR 0005
 	@test -d "$(CVAT_DIR)" || git clone --depth 1 --branch $(CVAT_VERSION) https://github.com/cvat-ai/cvat "$(CVAT_DIR)"

@@ -18,3 +18,9 @@ projects:
         attributes:
           - { name: in_play, input_type: checkbox, default_value: "true", values: ["true"] }
       - { name: unusable, type: tag, color: "#ff0000" }
+  ball:
+    name: "Ball clips (M2)"
+    # One point per frame on the match ball (docs/labeling.md, "Ball clips"). Each clip is a
+    # job; the pre-filled ball is a track, so CVAT fills in the frames between its keyframes.
+    labels:
+      - { name: ball, type: points, color: "#00e5ff" }

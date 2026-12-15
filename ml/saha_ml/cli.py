@@ -28,6 +28,10 @@ cvat_app = typer.Typer(no_args_is_help=True, help="Our local CVAT labeling serve
 app.add_typer(config_app, name="config")
 app.add_typer(render_app, name="render")
 app.add_typer(cvat_app, name="cvat")
+detect_app = typer.Typer(no_args_is_help=True, help="Detection (Phase M2).")
+app.add_typer(detect_app, name="detect")
+ball_app = typer.Typer(no_args_is_help=True, help="The multi-frame ball model (Phase M2).")
+app.add_typer(ball_app, name="ball")
 
 CheckOption = Annotated[
     bool, typer.Option("--check", help="Only report stale files (exit 1); write nothing.")
@@ -92,7 +96,7 @@ def contract_validate(
     except BundleError as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from None
-    report = check_bundle(bundle, max_players_per_team=load_rules().players_per_team)
+    report = check_bundle(bundle, max_players_per_team=load_rules().max_players_on_pitch)
     for warning in report.warnings:
         typer.echo(f"warning: {warning}")
     for error in report.errors:
@@ -154,10 +158,14 @@ def config_check() -> None:
                     f"{config.periods} x {config.period_length_min:g} min "
                     f"(rates per {config.rate_basis_min:g} min); unknown: {', '.join(unknown) or 'none'}"
                 )
+    from saha_ml.ball.config import BallConfig
+    from saha_ml.detect.bakeoff import DetectConfig
     from saha_ml.ingest.sampler import GoldenConfig, SamplerConfig
     from saha_ml.ingest.settings import IngestConfig
     from saha_ml.labeling.cvat import CvatConfig
+    from saha_ml.progress import ProgressConfig
     from saha_ml.quality.settings import QualityConfig
+    from saha_ml.track.config import TrackConfig
 
     for name, stage_model in (
         ("cvat", CvatConfig),
@@ -165,6 +173,10 @@ def config_check() -> None:
         ("quality", QualityConfig),
         ("sampler", SamplerConfig),
         ("golden", GoldenConfig),
+        ("detect", DetectConfig),
+        ("track", TrackConfig),
+        ("ball", BallConfig),
+        ("progress", ProgressConfig),
     ):
         path = config_dir() / f"{name}.yaml"
         try:
@@ -185,6 +197,26 @@ def _not_yet(command: str, phase: str) -> None:
         err=True,
     )
     raise typer.Exit(2)
+
+
+def _record_progress() -> None:
+    """Add the run's results to the accuracy history. The run itself already succeeded, so a
+    problem here is only reported."""
+    from saha_ml.progress import files, sync
+
+    try:
+        new = sync(log=typer.echo)
+    except (OSError, ValueError, KeyError) as exc:
+        typer.echo(f"warning: the accuracy history wasn't updated ({exc}); run `saha progress`")
+        return
+    typer.echo(f"accuracy history: {len(new)} new results, {_show(files()[1])}")
+
+
+@app.command()
+def progress() -> None:
+    """Add every measured result on disk to the accuracy history (docs/metrics.jsonl) and rewrite
+    its page (docs/metrics.md): reports, training runs (models/) and tracking runs."""
+    _record_progress()
 
 
 @app.command()
@@ -209,7 +241,18 @@ def ingest(
 @app.command("sample-frames")
 def sample_frames(
     name: Annotated[str, typer.Option("--name", help="Dataset name, e.g. detect-v1")],
-    count: Annotated[int, typer.Option("--count", help="How many frames to pick")] = 200,
+    count: Annotated[
+        int | None,
+        typer.Option("--count", help="How many frames to pick (default 200; not with --golden)"),
+    ] = None,
+    holdout: Annotated[
+        int,
+        typer.Option(
+            "--holdout",
+            help="Also pick this many frames into <name>-holdout: labeled from scratch, "
+            "never trained on, to test models fairly",
+        ),
+    ] = 0,
     match: Annotated[
         list[str] | None,
         typer.Option("--match", help="Only these matches (default: every ingested match)"),
@@ -219,12 +262,21 @@ def sample_frames(
     ] = False,
     purpose: Annotated[str, typer.Option("--purpose", help="What the frames are for")] = "",
 ) -> None:
-    """Pick varied frames to label; saves them to data/datasets/<date>_<name>/."""
+    """Pick varied frames to label (golden matches: an even grid); saves them to
+    data/datasets/<date>_<name>/."""
     from saha_ml.ingest.pipeline import IngestError
     from saha_ml.ingest.sampler import sample_frames as run
 
     try:
-        run(name, count=count, matches=match, golden=golden, purpose=purpose, log=typer.echo)
+        run(
+            name,
+            count=200 if count is None and not golden else count,
+            holdout=holdout,
+            matches=match,
+            golden=golden,
+            purpose=purpose,
+            log=typer.echo,
+        )
     except (IngestError, RuntimeError, ValueError) as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from exc
@@ -245,23 +297,60 @@ def cvat_setup() -> None:
 
 @cvat_app.command("push")
 def cvat_push(
-    dataset: Annotated[Path, typer.Argument(help="Dataset folder from `saha sample-frames`")],
+    dataset: Annotated[
+        Path, typer.Argument(help="Dataset (its name, or its folder) from `saha sample-frames`")
+    ],
     project: Annotated[
-        str, typer.Option("--project", help="Project key in cvat.yaml")
-    ] = "detection",
+        str | None,
+        typer.Option(
+            "--project",
+            help="Project key in cvat.yaml (default: ball for ball clips, else detection)",
+        ),
+    ] = None,
+    prefill: Annotated[
+        bool,
+        typer.Option(
+            "--prefill",
+            help="Also upload prefill.json (`saha detect prefill` or `saha ball prefill`)",
+        ),
+    ] = False,
 ) -> None:
-    """Upload a dataset's frames to CVAT as one labeling task."""
+    """Upload a dataset's frames to CVAT as one labeling task (ball clips: one job per clip)."""
     from saha_ml.labeling.cvat import push
 
     try:
-        push(dataset, project=project, log=typer.echo)
+        push(dataset, project=project, prefill=prefill, log=typer.echo)
     except Exception as exc:  # network and API errors from the SDK
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from exc
 
 
-STAGES = ("quality",)
-"""Pipeline stages in order. Detection, tracking, pitch, identity and events join in M2-M6."""
+@cvat_app.command("pull")
+def cvat_pull(
+    dataset: Annotated[
+        Path, typer.Argument(help="Dataset (its name, or its folder) pushed with `saha cvat push`")
+    ],
+    project: Annotated[
+        str | None,
+        typer.Option(
+            "--project",
+            help="Project key in cvat.yaml (default: ball for ball clips, else detection)",
+        ),
+    ] = None,
+) -> None:
+    """Save a task's labels (no images) into the dataset's labels/: CVAT for images 1.1, or for
+    ball clips CVAT for video 1.1 with frames.json."""
+    from saha_ml.labeling.cvat import pull
+
+    try:
+        pull(dataset, project=project, log=typer.echo)
+    except Exception as exc:  # network and API errors from the SDK
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
+STAGES = ("quality", "detect", "ball-model", "track")
+"""Pipeline stages in order. Pitch, identity and events join in M3-M6."""
 
 
 @app.command("run-match")
@@ -272,8 +361,21 @@ def run_match(
         typer.Option("--stage", help=f"Run only these stages: {', '.join(STAGES)}."),
     ] = None,
     force: Annotated[bool, typer.Option("--force", help="Recompute even if up to date.")] = False,
+    start: Annotated[
+        float | None,
+        typer.Option(
+            "--start", help="detect, ball-model: start at this second (an excerpt; default 0)"
+        ),
+    ] = None,
+    duration: Annotated[
+        float | None,
+        typer.Option(
+            "--duration", help="detect, ball-model: only this many seconds (default: to the end)"
+        ),
+    ] = None,
 ) -> None:
-    """Run the pipeline stages on an ingested match. Each stage reuses cached inputs."""
+    """Run the pipeline stages on an ingested match. Each stage reuses cached inputs; detect
+    and ball-model save their work per minute, so a stopped run picks up where it was."""
     from saha_ml.ingest.pipeline import IngestError
 
     chosen = stage or list(STAGES)
@@ -291,7 +393,44 @@ def run_match(
                 from saha_ml.quality.run import run_quality
 
                 run_quality(match, force=force, log=typer.echo)
+            elif name == "detect":
+                from saha_ml.track.detections import run_detect
+
+                run_detect(match, start_s=start, duration_s=duration, force=force, log=typer.echo)
+            elif name == "ball-model":
+                from saha_ml.track.ball_model import run_ball_model
+                from saha_ml.track.config import load_track_config
+
+                if load_track_config().ball_model.run is None:
+                    typer.echo("ball_model.run is null in track.yaml: the detector alone")
+                    continue
+                run_ball_model(
+                    match, start_s=start, duration_s=duration, force=force, log=typer.echo
+                )
+            elif name == "track":
+                from saha_ml.track.tracking import run_track
+
+                run_track(match, log=typer.echo)
     except (IngestError, RuntimeError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+    if "track" in chosen:
+        _record_progress()
+
+
+@render_app.command("tracks")
+def render_tracks_cmd(
+    match: Annotated[str, typer.Argument(help="Match id")],
+    start: Annotated[float | None, typer.Option("--start", help="From this second")] = None,
+    duration: Annotated[float | None, typer.Option("--duration", help="Seconds to render")] = None,
+) -> None:
+    """Review video of detection and tracking (data/matches/<id>/review/tracks*.mp4)."""
+    from saha_ml.media import MediaError
+    from saha_ml.render.tracks import render_tracks
+
+    try:
+        render_tracks(match, start_s=start, duration_s=duration, log=typer.echo)
+    except (MediaError, RuntimeError) as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from exc
 
@@ -332,5 +471,302 @@ def train(model: Annotated[str, typer.Argument(help="Which model, e.g. detector"
 
 @app.command("eval")
 def eval_(match: Annotated[str, typer.Argument(help="Golden match id")]) -> None:
-    """Write the evaluation report for a hand-labeled match (Phase M2+)."""
-    _not_yet("eval", "M2")
+    """Score the pipeline on a golden match's labels: detection, and the people and ball the
+    track stage keeps (data/reports/eval/<match>_<time>/; configs/golden.yaml, `eval`)."""
+    from saha_ml.evaluation.golden import run_eval
+
+    try:
+        run_eval(match, log=typer.echo)
+    except (RuntimeError, ValueError, FileNotFoundError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
+@detect_app.command("bakeoff")
+def detect_bakeoff(
+    only: Annotated[
+        list[str] | None,
+        typer.Option("--only", help="Run only this candidate (repeatable); default: all."),
+    ] = None,
+) -> None:
+    """Score detectors, pretrained and fine-tuned, on the labeled test frames
+    (configs/detect.yaml, `bakeoff`)."""
+    from saha_ml.detect.bakeoff import run_bakeoff
+
+    run_bakeoff(only, log=typer.echo)
+    _record_progress()
+
+
+@detect_app.command("train")
+def detect_train(
+    run: Annotated[str, typer.Argument(help="A run in configs/detect.yaml (train.runs)")],
+    tag: Annotated[str, typer.Option("--tag", help="Version tag for the output folder")] = "v1",
+    epochs: Annotated[
+        int | None, typer.Option("--epochs", help="Override the epochs (quick checks)")
+    ] = None,
+    input_size: Annotated[
+        int | None, typer.Option("--input", help="Override the input size (quick checks)")
+    ] = None,
+    limit: Annotated[
+        int | None, typer.Option("--limit", help="Use only this many frames (quick checks)")
+    ] = None,
+) -> None:
+    """Fine-tune a detector on the labeled datasets in configs/detect.yaml (`train`); the
+    weights go to models/<run>/<date>_<tag>/. Needs `uv sync --group train`."""
+    from saha_ml.detect.train import train
+
+    try:
+        train(run, tag=tag, epochs=epochs, input_size=input_size, limit=limit, log=typer.echo)
+    except RuntimeError as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
+@detect_app.command("drop-outside")
+def detect_drop_outside(
+    dataset: Annotated[Path, typer.Argument(help="Pre-filled dataset already pushed to CVAT")],
+    dry_run: Annotated[
+        bool, typer.Option("--dry-run", help="Only count the boxes it would delete")
+    ] = False,
+) -> None:
+    """Delete pre-filled boxes outside the boards from a CVAT task (`drop_outside` in
+    configs/detect.yaml). Boxes the captain has changed are never touched."""
+    from saha_ml.detect.prefill import drop_outside
+
+    try:
+        drop_outside(dataset, dry_run=dry_run, log=typer.echo)
+    except Exception as exc:  # network and API errors from the SDK
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
+@detect_app.command("prefill")
+def detect_prefill(
+    dataset: Annotated[
+        Path, typer.Argument(help="Dataset (its name, or its folder) from `saha sample-frames`")
+    ],
+    allow_golden: Annotated[
+        bool,
+        typer.Option(
+            "--allow-golden",
+            help="Pre-fill golden-match frames too (recorded; see docs/evaluation.md)",
+        ),
+    ] = False,
+) -> None:
+    """Pre-fill a dataset's boxes with a detector (configs/detect.yaml, `prefill`), to correct
+    in CVAT after `saha cvat push --prefill`."""
+    from saha_ml.detect.prefill import prefill
+    from saha_ml.paths import dataset_dir
+
+    try:
+        prefill(dataset_dir(dataset), allow_golden=allow_golden, log=typer.echo)
+    except (RuntimeError, FileNotFoundError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
+@ball_app.command("sample-clips")
+def ball_sample_clips(
+    name: Annotated[str, typer.Option("--name", help="Dataset name, e.g. ball-trial")],
+    fast: Annotated[
+        int, typer.Option("--fast", help="Clips where the ball was lost in flight")
+    ] = 0,
+    crowded: Annotated[
+        int, typer.Option("--crowded", help="Clips with the ball among players' feet")
+    ] = 0,
+    open_: Annotated[int, typer.Option("--open", help="Clips of ordinary play")] = 0,
+    near: Annotated[
+        int, typer.Option("--near", help="Clips with the ball close to the camera")
+    ] = 0,
+    foot: Annotated[
+        int,
+        typer.Option(
+            "--foot",
+            help="Clips where a ball model's dot was on a player's feet (`saha ball find-feet`)",
+        ),
+    ] = 0,
+    holdout: Annotated[
+        int,
+        typer.Option(
+            "--holdout",
+            help="Of those, set this many aside into <name>-holdout: labeled from scratch, "
+            "never trained on",
+        ),
+    ] = 0,
+    match: Annotated[
+        list[str] | None,
+        typer.Option("--match", help="Only these matches (default: every tracked match)"),
+    ] = None,
+    purpose: Annotated[str, typer.Option("--purpose", help="What the clips are for")] = "",
+) -> None:
+    """Pick short clips of consecutive frames to label the ball on (configs/ball.yaml); saves
+    every frame to data/datasets/<date>_<name>/."""
+    from saha_ml.ball.clips import sample_clips
+    from saha_ml.ingest.pipeline import IngestError
+
+    try:
+        sample_clips(
+            name,
+            {"fast": fast, "crowded": crowded, "open": open_, "near": near, "foot": foot},
+            holdout=holdout,
+            matches=match,
+            purpose=purpose,
+            log=typer.echo,
+        )
+    except (IngestError, RuntimeError, ValueError, FileNotFoundError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
+@ball_app.command("find-feet")
+def ball_find_feet(
+    model: Annotated[str, typer.Argument(help="Trained ball model: <run> or <run>/<folder>")],
+    match: Annotated[
+        list[str] | None,
+        typer.Option("--match", help="Only these matches (default: every tracked match)"),
+    ] = None,
+    device: Annotated[
+        str | None, typer.Option("--device", help="cuda, mps or cpu (default: the config's)")
+    ] = None,
+) -> None:
+    """Find where a ball model puts its dot on a player's feet while the detector saw the
+    ball elsewhere (configs/ball.yaml, `foot_*`), for `saha ball sample-clips --foot N`.
+    Golden and test matches are skipped."""
+    from saha_ml.ball.feet import find_feet
+    from saha_ml.ingest.pipeline import IngestError
+    from saha_ml.ingest.sampler import golden_matches, test_matches
+    from saha_ml.paths import data_dir
+
+    if match is None:
+        root = data_dir() / "matches"
+        skip = set(golden_matches()) | set(test_matches())
+        match = sorted(
+            p.name
+            for p in root.glob("*")
+            if (p / "track" / "ball.parquet").exists() and p.name not in skip
+        )
+    try:
+        for m in match:
+            find_feet(m, model, device=device, log=typer.echo)
+    except (IngestError, RuntimeError, ValueError, FileNotFoundError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
+@ball_app.command("prefill")
+def ball_prefill(
+    dataset: Annotated[Path, typer.Argument(help="Dataset folder from `saha ball sample-clips`")],
+    allow_holdout: Annotated[
+        bool,
+        typer.Option(
+            "--allow-holdout",
+            help="Pre-fill held-out clips too (recorded; `saha ball eval` reports it)",
+        ),
+    ] = False,
+    model: Annotated[
+        str | None,
+        typer.Option(
+            "--model",
+            help="Also a trained ball model's dots where the path has none or a fill: "
+            "<run> or <run>/<folder>, at its own threshold",
+        ),
+    ] = None,
+    device: Annotated[
+        str | None, typer.Option("--device", help="cuda, mps or cpu (default: the config's)")
+    ] = None,
+) -> None:
+    """Pre-fill the ball on every frame of the clips from the ball path (and a ball model's
+    dots with --model), for the captain to correct in CVAT (`saha cvat push <dataset>
+    --prefill`). Held-out clips are refused unless --allow-holdout."""
+    from saha_ml.ball.clips import prefill
+
+    try:
+        prefill(dataset, allow_holdout=allow_holdout, model=model, device=device, log=typer.echo)
+    except (RuntimeError, ValueError, FileNotFoundError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
+@ball_app.command("train")
+def ball_train(
+    run: Annotated[str, typer.Argument(help="A run in configs/ball.yaml (train.runs)")],
+    tag: Annotated[str, typer.Option("--tag", help="Version tag for the output folder")] = "v1",
+    epochs: Annotated[
+        int | None, typer.Option("--epochs", help="Override the epochs (quick checks)")
+    ] = None,
+    limit: Annotated[
+        int | None, typer.Option("--limit", help="Use only this many clips (quick checks)")
+    ] = None,
+    device: Annotated[
+        str | None, typer.Option("--device", help="cuda, mps or cpu (default: the config's)")
+    ] = None,
+    dataset: Annotated[
+        list[str] | None,
+        typer.Option("--dataset", help="Train on this dataset instead of the config's; repeatable"),
+    ] = None,
+    resume: Annotated[
+        str | None,
+        typer.Option(
+            "--resume",
+            help="Continue a stopped run, <run>/<folder>: with last.pt it goes on in that folder "
+            "after its last epoch; with only best.pt, in a new --tag folder from those weights",
+        ),
+    ] = None,
+    from_epoch: Annotated[
+        int | None,
+        typer.Option(
+            "--from-epoch",
+            help="With --resume of a run that has only best.pt: the epoch to go on at "
+            "(default: the one after best.pt's)",
+        ),
+    ] = None,
+) -> None:
+    """Train the multi-frame ball model on the labeled clips in configs/ball.yaml (`train`);
+    the weights go to models/<run>/<date>_<tag>/. Runs in Colab (train_ball.ipynb)."""
+    from saha_ml.ball.train import train
+
+    try:
+        train(
+            run,
+            tag=tag,
+            epochs=epochs,
+            limit=limit,
+            device=device,
+            datasets=dataset,
+            resume=resume,
+            from_epoch=from_epoch,
+            log=typer.echo,
+        )
+    except (RuntimeError, ValueError, FileNotFoundError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
+@ball_app.command("eval")
+def ball_eval(
+    model: Annotated[
+        list[str] | None,
+        typer.Option("--model", help="A trained ball model: <run> or <run>/<folder>; repeatable"),
+    ] = None,
+    device: Annotated[
+        str | None, typer.Option("--device", help="cuda, mps or cpu (default: the config's)")
+    ] = None,
+    on: Annotated[
+        str,
+        typer.Option(
+            "--on",
+            help="test: the held-out clips; validation: one --model's own validation clips, "
+            "with its dots starting ball tracks and not (to choose the ball step's settings)",
+        ),
+    ] = "test",
+) -> None:
+    """Score the ball path, the detector's ball and trained ball models on the held-out clips
+    (`eval.datasets` in configs/ball.yaml); report in data/reports/ball/."""
+    from saha_ml.ball.evaluate import evaluate
+
+    try:
+        evaluate(model or [], on=on, device=device, log=typer.echo)
+    except (RuntimeError, ValueError, FileNotFoundError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+    _record_progress()

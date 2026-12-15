@@ -11,6 +11,12 @@ from saha_ml.fixtures.generator import MATCH_ID
 from saha_ml.paths import contract_dir
 
 
+@pytest.fixture(autouse=True)
+def _own_accuracy_history(tmp_path_factory: pytest.TempPathFactory, monkeypatch) -> None:
+    """Commands that add to the accuracy history write to a throwaway folder in tests."""
+    monkeypatch.setenv("SAHA_PROGRESS_DIR", str(tmp_path_factory.mktemp("progress")))
+
+
 @pytest.fixture(scope="session")
 def fixture_bundle() -> FixtureBundle:
     """The synthetic fixture, built once per test run."""
