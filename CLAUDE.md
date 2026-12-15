@@ -13,17 +13,26 @@ Video analytics for our amateur 6v6 (halı saha) team. An offline ML pipeline (`
   - the on-turf filter, which drops spectators and people behind the boards.
 - **Done when** (brief): reprojection error and visibility % are reported, the minimap looks plausible to the captain, and low-confidence frames are flagged.
 - **Plan (proposed 2026-12-14; an ADR once the first labels confirm it):**
-  - The phone sits on an auto-tracking gimbal at a fixed spot (near boards, halfway line) and only turns. While the camera is still, the picture's scale stays within ±3% over 2 s in 97–99% of windows, so it doesn't zoom.
-  - So each frame's view is three angles (pan, tilt, roll). Position, focal length and lens distortion are fixed per mounting: per match, and again after a halftime remount. Two keypoints fix a frame; a free homography needs four.
-  - The steps: keypoint model → angles → smoothing over time. Where too few points show, the measured camera movement (`camera/`) carries the angles.
+  - The phone sits on an auto-tracking gimbal at a fixed spot (near boards, halfway line). It turns and **zooms by itself** as it follows the ball (captain, 2026-12-14).
+    - The camera movement shows this too: the scale holds while the camera is still and changes as it turns.
+    - An earlier reading of the same numbers as "no zoom" was wrong.
+  - So each frame's view is four numbers: three angles (pan, tilt, roll) and the zoom. Position and lens distortion are fixed per mounting: per match, and again after a halftime remount.
+  - Two keypoints fix a frame in principle; a free homography needs four.
+  - The steps: keypoint model → camera numbers → smoothing over time. Where too few points show, the measured camera movement (`camera/`, which includes the scale) carries them.
 - **Markings seen in the footage, on both pitches:**
   - the halfway line and the centre circle;
   - a rectangular box in front of each goal;
   - a full-width line in each half;
   - short white dashes across the turf by the near boards.
   - The flags pitch also has a yellow rectangle by the near boards at the bench end.
-  - Open: what the dashes and the yellow rectangle are, and whether the captain has taped the pitch (docs/project-facts.md lists what to measure).
-- **First step:** a keypoint labeling trial of about 20 frames, as in M1 and M2, to time it and check the point list. Then the main batch, plus about 50 golden frames labeled from scratch for the reprojection error (docs/evaluation.md).
+  - Open: what the dashes and the yellow marks are.
+  - The pitch isn't taped yet (2026-12-14): meters use the venue's 130×60 ft and placeholder markings, as `configs/pitch/home_arena.yaml` says.
+- **Keypoint labels:**
+  - The CVAT project **Pitch keypoints (M3)** has one point label per keypoint of `home_arena.yaml`. Rules are in docs/labeling.md, "Pitch keypoints".
+  - `saha sample-frames --pitch` marks a dataset's kind, so push and pull go to that project.
+  - x = 0 is the goal on the camera's left.
+  - The centre circle's left and right points were dropped (nothing marks them): 23 keypoints.
+  - First a trial of about 20 frames, as in M1 and M2, to time it and check the point list. Then the main batch, plus about 50 golden frames labeled from scratch for the reprojection error (docs/evaluation.md).
 
 ### M2 results (merged 2026-12-14)
 
@@ -89,7 +98,7 @@ Update this section when a phase starts and when it ends.
 | `make ingest URL=… MATCH=…` | Downloads a match into `data/videos/<id>/` (`video.mp4`, `proxy.mp4`, `video.json`) |
 | `make coverage MATCH=…` | Coverage pass, then the review video at `data/matches/<id>/review/coverage.mp4` |
 | `cd ml && uv run saha run-match <id> --stage detect --stage ball-model --stage track [--start S --duration D]` | Detects (saved per minute, resumable), runs the ball model in `track.yaml` (`ball_model.run`; also per minute) and tracks people (BoT-SORT, with the camera's movement measured once on the proxy) and the ball over a match or an excerpt; a full match's detection runs in Colab. `saha render tracks <id> [--start S --duration D]` draws the review video |
-| `make sample-frames NAME=… COUNT=… HOLDOUT=…` | Picks varied frames to label into `data/datasets/`; `HOLDOUT` more go to `<name>-holdout`, labeled from scratch and never trained on. Golden labels: `saha sample-frames --name … --golden` (an even grid) |
+| `make sample-frames NAME=… COUNT=… HOLDOUT=…` | Picks varied frames to label into `data/datasets/`; `HOLDOUT` more go to `<name>-holdout`, labeled from scratch and never trained on. Golden labels: `saha sample-frames --name … --golden` (an even grid). `--pitch` makes frames for pitch keypoints, which `saha cvat push` sends to the pitch project |
 | `cd ml && uv run saha ball sample-clips --name … --fast N --crowded N --open N --near N --foot N --holdout N [--match <id>]` | Picks 3-second clips from tracked matches for labeling the ball (one point per frame; from a test match, every clip goes to one held-out dataset; `foot` clips need `saha ball find-feet <run>` first, which runs a ball model over the training matches for moments where its dot is on a player's feet while the detector saw the ball elsewhere); `saha ball prefill <dataset> [--model <run>]` pre-fills them from the ball path (rebuilt with a ball model's dots, with `--model`) and the detector's confident sightings; `saha cvat push`/`pull` handle them (one CVAT job per clip) |
 | `cd ml && uv run saha ball train <run> [--dataset …] [--resume <run>/<folder>]` / `saha ball eval [--model <run>] [--on validation]` | Trains the multi-frame ball model (WASB's network) on the labeled clips (`--dataset` picks other ones, e.g. to compare with less data; `--resume` continues a stopped run from its `last.pt`), in Colab with `notebooks/colab/train_ball.ipynb`; scores the ball path, the detector's ball and trained models on the held-out clips, plus the path rebuilt around each clip with and without the model's dots (report in `data/reports/ball/`); `--on validation` scores one model on its own validation clips instead, with its dots starting ball tracks and not, to choose the ball step's settings |
 | `make cvat-up` / `make cvat-down` | Start or stop CVAT at http://localhost:8080; `saha cvat push <dataset> [--prefill]` uploads frames (and pre-filled boxes); `saha cvat pull <dataset>` saves the labels |

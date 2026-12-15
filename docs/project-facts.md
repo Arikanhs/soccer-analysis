@@ -17,7 +17,7 @@ The facts the build relies on: the brief's Section 3 answers, plus what has been
 | Venue | Almost always the same venue and camera spot. US-style indoor arena: artificial turf, dasher boards (plexiglass on one side), netting above | Brief §3 |
 | Shirts | Numbered. A few players wear a different T-shirt of the same colour | Brief §3 |
 | Roster | Fixed, about 10–20 people. Opponents change every game; for them "Opponent #7 in this match" is enough | Brief §2 |
-| Camera | Auto-follows the ball and sometimes loses it (brief). In the footage: low at the near-side boards, level with the halfway line, wide-angle, pans left and right. It keeps most of the pitch in view, even when it has lost the ball | Brief §2–3; footage of 3 matches, 2026-12-03 |
+| Camera | Auto-follows the ball and sometimes loses it (brief): a phone on an auto-tracking gimbal (the logo bottom right). In the footage: low at the near-side boards, level with the halfway line, wide-angle, pans left and right. It keeps most of the pitch in view, even when it has lost the ball. **It zooms in and out by itself** as it follows the ball | Brief §2–3; footage of 3 matches, 2026-12-03; zoom: captain, 2026-12-14 |
 | Camera model | A phone on an auto-tracking mount, probably an XbotGo Falcon (its logo is in the corner of every video; the mount model is to confirm) | Footage; captain, 2026-12-03 |
 | Footage | 10+ matches on YouTube, **one video per match** | Brief §3; captain, 2026-12-03 |
 | Latest match video | 2026-12-02 quarter-final, id `yTW5cxUMdMc`: public, embeddable, 1920×1080, 30 fps, 45:29 long | yt-dlp metadata, 2026-12-03 |
@@ -59,7 +59,7 @@ The photo estimates used a crossbar of about 2.2–2.4 m as the scale. The same 
 
 The penalty area, full-width lines and yellow line are **placeholders**, not estimates. They only exist so the pitch can be drawn.
 
-The captain confirms about 130 × 60 ft and will measure with a tape at the next match (2026-12-13).
+The captain confirms about 130 × 60 ft and will measure with a tape. Not taped yet (2026-12-14).
 
 **Measure before Phase M6** (when running distance goes live), for both pitches unless they turn out identical: length and width inside the boards (checks the venue's figures), centre circle radius, distance from each goal line to the full-width line in that half, penalty area shape and size, goal width and height, the yellow line's distance from the boards, and corner shape (where each rounded corner starts along the end and side boards: the corner points that separate corners from kick-ins). Every distance and speed scales with these: a pitch 10% bigger than configured reads 10% short. Counts (passes, shots, dribbles, tackles) don't depend on them.
 

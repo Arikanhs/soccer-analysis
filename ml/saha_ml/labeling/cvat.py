@@ -24,6 +24,7 @@ EXPORT_FORMAT = "CVAT for images 1.1"  # what saha_ml.detect.dataset reads
 # to the export maps the task's frame numbers to image names.
 CLIPS_EXPORT_FORMAT = "CVAT for video 1.1"
 CLIPS_KIND = "ball-clips"  # dataset.json "kind" of `saha ball sample-clips` datasets
+PITCH_KIND = "pitch-keypoints"  # dataset.json "kind" of `saha sample-frames --pitch` datasets
 
 
 class Attribute(ConfigModel):
@@ -172,6 +173,12 @@ def dataset_info(dataset: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
 
+def default_project(info: dict[str, Any]) -> str:
+    """The cvat.yaml project a dataset goes to unless --project says otherwise: ball clips to
+    `ball`, pitch-keypoint frames to `pitch`, other frames (boxes) to `detection`."""
+    return {CLIPS_KIND: "ball", PITCH_KIND: "pitch"}.get(info.get("kind", ""), "detection")
+
+
 def clip_images(dataset: Path) -> list[list[str]]:
     """Image names of each clip of a ball-clips dataset, in frame order."""
     import csv
@@ -304,12 +311,13 @@ def push(
 ) -> int:
     """Upload a dataset's images as one task, named after the dataset folder. With `prefill`,
     also upload its prefill.json (boxes, or for ball clips the ball as tracks), for the captain
-    to correct. Ball clips go to the `ball` project by default, one job per clip."""
+    to correct. The project follows the dataset's kind (`default_project`); ball clips get one
+    job per clip."""
     cfg = cfg or load_cvat_config()
     dataset = dataset_dir(dataset)
     info = dataset_info(dataset)
     clips = info.get("kind") == CLIPS_KIND
-    project = project or ("ball" if clips else "detection")
+    project = project or default_project(info)
     if project not in cfg.projects:
         raise RuntimeError(f"unknown project {project!r}; configured: {', '.join(cfg.projects)}")
     images = dataset_images(dataset)
@@ -451,8 +459,9 @@ def pull(
 
     cfg = cfg or load_cvat_config()
     dataset = dataset_dir(dataset)
-    clips = dataset_info(dataset).get("kind") == CLIPS_KIND
-    project = project or ("ball" if clips else "detection")
+    info = dataset_info(dataset)
+    clips = info.get("kind") == CLIPS_KIND
+    project = project or default_project(info)
     if project not in cfg.projects:
         raise RuntimeError(f"unknown project {project!r}; configured: {', '.join(cfg.projects)}")
     with _client(cfg) as client:

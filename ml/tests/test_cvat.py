@@ -22,6 +22,27 @@ def test_label_spec_matches_the_labeling_guide() -> None:
         assert f"`{name}`" in guide, f"{name} is not described in docs/labeling.md"
 
 
+def test_pitch_project_labels_are_the_pitch_keypoints() -> None:
+    """One point label per keypoint of the pitch config, in its order, each explained in the
+    labeling guide, plus the `unusable` frame tag."""
+    from saha_ml.config import load_pitch
+
+    spec = cvat.label_spec(cvat.load_cvat_config().projects["pitch"])
+    points = [label["name"] for label in spec if label["type"] == "points"]
+    assert points == [kp.name for kp in load_pitch().keypoints]
+    assert [label["name"] for label in spec if label["type"] == "tag"] == ["unusable"]
+    guide = (Path(__file__).parents[2] / "docs" / "labeling.md").read_text(encoding="utf-8")
+    for name in points:
+        assert f"`{name}`" in guide, f"{name} is not described in docs/labeling.md"
+
+
+def test_a_dataset_goes_to_the_project_of_its_kind() -> None:
+    assert cvat.default_project({}) == "detection"  # frames for boxes have no kind
+    assert cvat.default_project({"kind": cvat.CLIPS_KIND}) == "ball"
+    assert cvat.default_project({"kind": cvat.PITCH_KIND}) == "pitch"
+    assert set(cvat.load_cvat_config().projects) >= {"detection", "ball", "pitch"}
+
+
 def test_credentials_come_from_env_or_dotenv(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

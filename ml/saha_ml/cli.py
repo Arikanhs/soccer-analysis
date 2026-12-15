@@ -261,11 +261,19 @@ def sample_frames(
         bool, typer.Option("--golden", help="Sample the golden matches, for evaluation labels only")
     ] = False,
     purpose: Annotated[str, typer.Option("--purpose", help="What the frames are for")] = "",
+    pitch: Annotated[
+        bool,
+        typer.Option(
+            "--pitch",
+            help="Frames for pitch keypoints (M3): `saha cvat push` sends them to the pitch project",
+        ),
+    ] = False,
 ) -> None:
     """Pick varied frames to label (golden matches: an even grid); saves them to
     data/datasets/<date>_<name>/."""
     from saha_ml.ingest.pipeline import IngestError
     from saha_ml.ingest.sampler import sample_frames as run
+    from saha_ml.labeling.cvat import PITCH_KIND
 
     try:
         run(
@@ -275,6 +283,7 @@ def sample_frames(
             matches=match,
             golden=golden,
             purpose=purpose,
+            kind=PITCH_KIND if pitch else None,
             log=typer.echo,
         )
     except (IngestError, RuntimeError, ValueError) as exc:
@@ -304,7 +313,8 @@ def cvat_push(
         str | None,
         typer.Option(
             "--project",
-            help="Project key in cvat.yaml (default: ball for ball clips, else detection)",
+            help="Project key in cvat.yaml (default: ball for ball clips, pitch for "
+            "`sample-frames --pitch` frames, else detection)",
         ),
     ] = None,
     prefill: Annotated[
@@ -334,7 +344,8 @@ def cvat_pull(
         str | None,
         typer.Option(
             "--project",
-            help="Project key in cvat.yaml (default: ball for ball clips, else detection)",
+            help="Project key in cvat.yaml (default: ball for ball clips, pitch for "
+            "`sample-frames --pitch` frames, else detection)",
         ),
     ] = None,
 ) -> None:

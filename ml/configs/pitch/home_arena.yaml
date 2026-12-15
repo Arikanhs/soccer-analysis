@@ -11,7 +11,7 @@
 #
 # Coordinates: origin at a corner of the playing surface inside the boards, x along the
 # length (0 .. length_m), y along the width (0 .. width_m). y = 0 is the long side nearest
-# the camera; which goal is x = 0 gets fixed when we label keypoints in Phase M3.
+# the camera, and x = 0 is the goal on the camera's left (fixed for M3's keypoint labels).
 
 config_id: home_arena_v2 # bump the suffix whenever a value changes
 venue_id: home_arena
@@ -39,17 +39,19 @@ dimensions:
   boundary_inset_m: {value: 0.5, source: placeholder, note: distance of the yellow line from the boards}
 
 # Keypoint schema for the pitch-keypoint model (Phase M3). Coordinates are arithmetic on
-# the dimension names above, so they follow the dimensions automatically.
+# the dimension names above, so they follow the dimensions automatically. The names are the
+# labels of the CVAT project `pitch` (configs/cvat.yaml) and are explained in docs/labeling.md:
+# change all three together.
 # The corners are rounded, so there are no corner points: they don't exist on the turf.
 keypoints:
   # Halfway line where it meets the boards, centre spot and circle
   - {name: halfway_near, x: "length_m / 2", y: "0"}
   - {name: halfway_far, x: "length_m / 2", y: "width_m"}
   - {name: center_spot, x: "length_m / 2", y: "width_m / 2"}
+  # Where the circle crosses the halfway line. Its left and right ends aren't points: no line
+  # marks them, and in perspective the ellipse's ends on screen aren't those points either.
   - {name: circle_near, x: "length_m / 2", y: "width_m / 2 - center_circle_radius_m"}
   - {name: circle_far, x: "length_m / 2", y: "width_m / 2 + center_circle_radius_m"}
-  - {name: circle_l, x: "length_m / 2 - center_circle_radius_m", y: "width_m / 2"}
-  - {name: circle_r, x: "length_m / 2 + center_circle_radius_m", y: "width_m / 2"}
   # Full-width line in each half, where it meets the boards
   - {name: fwline_l_near, x: "full_width_line_offset_m", y: "0"}
   - {name: fwline_l_far, x: "full_width_line_offset_m", y: "width_m"}

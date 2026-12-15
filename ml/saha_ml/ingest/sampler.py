@@ -372,12 +372,14 @@ def sample_frames(
     matches: list[str] | None = None,
     golden: bool = False,
     purpose: str = "",
+    kind: str | None = None,
     config: SamplerConfig | None = None,
     log=print,
 ) -> Path:
     """Pick `count` frames over the given (or all ingested) matches and save the dataset, plus
     `holdout` more in a sibling <name>-holdout dataset. Golden matches take every frame on
-    their grid instead, so `count` must be None."""
+    their grid instead, so `count` must be None. `kind` goes into dataset.json (e.g. pitch
+    keypoints, which `saha cvat push` sends to their own project); None means boxes."""
     cfg = config or load_sampler_config()
     gold = set(golden_matches())
     if matches is None:
@@ -449,7 +451,7 @@ def sample_frames(
         raise RuntimeError("no frames left to pick")
     picks, held = split_holdout(picks, holdout, cfg.seed)
 
-    common = {"golden": golden, "matches": matches}
+    common = {"golden": golden, "matches": matches, **({"kind": kind} if kind else {})}
     _write_dataset(
         out,
         picks,
