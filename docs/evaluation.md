@@ -95,6 +95,47 @@ The report says the labels were pre-filled and by which detector. Identities, po
 
   The smoother's `motion_deg` made no difference between 0.04 and 0.16. The drift comes from the measured camera movement itself (about 6 px per second carried).
 
+### People on the turf (the positions stage, 2026-12-22)
+
+- The positions stage (`saha run-match <id> --stage positions`, `configs/positions.yaml`) places the track stage's people on the pitch with the fitted camera and keeps those on the turf. The labels say who that is: the box labels mark only people inside the boards (docs/labeling.md), so a kept box nobody labeled is a spectator, a substitute or a wrong box.
+- **Feet or head.** A person stands where the bottom of their box meets the turf. That fails in two places:
+  - At the near boards, someone outside them, on the camera's side, has their feet right by the boards, and a player inside them has their feet hidden by the boards, which puts the bottom of the box at the edge of the strip the boards hide. Their places look the same.
+  - Close to the camera, the feet are below the picture.
+
+  In both cases the top of the box decides, taken to be a head 1.75 m up. The person is kept if that point is 0.2 m or more in from the near boards. Feet past the far or end boards are kept only in a track that is mostly on the turf: a player whose legs are hidden behind someone.
+- **Chosen on training matches' labeled detector frames,** never golden ones (the people the track stage kept at those frames, matched to the labels by IoU, as `saha eval` does). Frames where under half the labels match a tracked box are left out: a few labeled frames of 2026-11-11 are out of step with the tracks.
+
+  | Rule, on `2026-11-11` (102 frames, 813 labeled people) | Recall | Precision | Labeled people dropped | Unlabeled boxes dropped |
+  |---|--:|--:|--:|--:|
+  | Everyone the track stage keeps | 95.8 | 95.3 | | |
+  | First try: tracks mostly on the turf, by the feet only | 92.6 | 96.5 | 26 | 11 |
+  | Feet, or the head at the near boards and below the picture (chosen) | 95.7 | 96.2 | 1 | 7 |
+
+  The first try dropped players standing at the near boards for a while and players by the camera, whose feet are out of frame. By the head, the labeled people at the near boards came out 0.4–1.4 m in from the boards, and 4 of the 5 unlabeled ones 0.2–0.7 m outside them. Below the picture the two overlap (0.2–0.5 m): someone leaning over the boards puts their head over the turf.
+
+  The head's threshold was then checked on a match from the pitch with the flags, `2026-12-02` (80 frames, 635 labeled people): everyone the track stage keeps scores recall 96.9 and precision 96.2; with the head 0.3 m in, 96.1 and 96.5; with 0.2 m, 96.7 and 96.4 (chosen, the same as 0.3 on 2026-11-11). 0.0 kept 3 more people outside on 2026-11-11, and 0.4 dropped more players on both. Head heights of 1.6 and 1.9 m did no better.
+
+  Most unlabeled boxes that stay (25 on 2026-11-11, 17 on 2026-12-02) are on the turf, where no rule about the boards can help. These training matches have few people at the boards, so the filter changes little there.
+
+  On 2026-11-26 (680 labeled people) the head's threshold made no difference between 0.0 and 0.4: recall 97.4 → 96.5, precision 96.5 → 96.9. Four of the five labeled boxes it dropped are people behind the glass in the far-left corner, outside the boards (frames 15960, 34500, 57240 and 60960 of `2026-12-04_detect-v1`, checked by eye): labeling mistakes, and the filter is right about them.
+- **Golden `2026-10-21`** (`saha eval`, once, settings fixed; 2026-12-22): the people the track stage keeps score recall 97.3 and precision 94.8; those kept on the turf, recall 97.3 and precision 97.1. It lost no labeled person at those frames. The golden match has more people at the boards than the training ones: 2.3% of its boxes are at the near boards and 4.5% below the picture, and 2.3% of its boxes are dropped (0.5–0.6% on the training matches).
+- `saha render minimap <match>` draws the result for a look (`data/matches/<id>/review/`): the fitted lines on the video, and the pitch from above with the people kept, the people dropped and the ball.
+
+### What the camera sees (the positions stage, no labels)
+
+The brief's distance (4.3) depends on how much of the time each player is on screen. Per player needs identities (M4). Until then the positions stage measures the average over the players, which is the same number averaged: each frame's players and goalkeepers kept on the turf, at most the 12 on the pitch, over 12, averaged over the frames with a camera. It also measures how often each square metre of the pitch is in the picture (`positions/coverage.png`). The numbers are in the accuracy history ("What the camera sees").
+
+| Match (pitch) | Players seen | With a good camera | Pitch in the picture | Least seen zone | Most seen zone |
+|---|--:|--:|--:|---|---|
+| `2026-10-21` (other, golden) | 64% | 64% | 43% | left third, near half: 16% | middle third, far half: 59% |
+| `2026-11-11` (other) | 59% | 58% | 42% | right third, near half: 17% | left third, far half: 60% |
+| `2026-11-26` (flags) | 66% | 66% | 46% | left third, near half: 24% | middle third, far half: 69% |
+| `2026-12-02` (flags) | 63% | 63% | 47% | right third, near half: 27% | middle third, far half: 68% |
+
+- About 6 in 10 players are on screen at a time, near the brief's example threshold of 60% for estimating a full match's distance. So per-player visibility will fall on both sides of it.
+- The camera sees under half the pitch at a time. The corners on its own side are seen least: the camera stands at the halfway line and turns, so they leave the picture first.
+- Caveats: the count depends on the detector and tracker (golden recall 97.3, so slightly low) and on roles (a referee taken for a player counts, as on `2026-12-09`). With an extra player (a team 3 goals behind) 13 are on the pitch, and the 12 here overstates visibility a little. Halftime and other breaks are counted like play.
+
 ## Test matches
 
 A test match gives held-out labels only: no model trains on it, so a held-out set can measure a match no model has seen. Unlike a golden match, it isn't labeled end to end. Test matches are listed under `test_matches` in `ml/configs/golden.yaml`.

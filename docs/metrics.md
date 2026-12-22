@@ -12,10 +12,11 @@ Labeled: 287 frames, 2328 people, 172 balls.
 
 | Date | Model | Person AP % | Person recall % | Person precision % | Player AP % | Goalkeeper AP % | Referee AP % | Ball AP % | Ball recall % | Ball precision % | Notes |
 |---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|---|
-| 2026-12-14 | rfdetr-l-1280 | 85.2 | **99.5** | 59.0 | – | – | – | 94.6 | 89.5 | 88.5 | the same 2 times |
-| 2026-12-14 | rfdetr-l-1280-ft (`rfdetr-l-1280/2026-12-05_v1`) | **99.6** | 99.2 | **95.3** | 99.3 | 86.4 | 85.7 | **95.3** | **94.2** | **90.5** | the pipeline's detector; the labels started from its boxes: may score a little high; the same 2 times |
+| 2026-12-14 | rfdetr-l-1280 | 85.2 | **99.5** | 59.0 | – | – | – | 94.6 | 89.5 | 88.5 | the same 3 times |
+| 2026-12-14 | rfdetr-l-1280-ft (`rfdetr-l-1280/2026-12-05_v1`) | **99.6** | 99.2 | 95.3 | 99.3 | 86.4 | 85.7 | **95.3** | **94.2** | **90.5** | the pipeline's detector; the labels started from its boxes: may score a little high; the same 3 times |
 | 2026-12-14 | people kept by the track stage | – | 97.9 | 91.0 | – | – | – | – | – | – | any role; people outside the boards count as wrong |
-| 2026-12-14 | people kept by the track stage | – | 97.3 | 94.8 | – | – | – | – | – | – | any role; people outside the boards count as wrong |
+| 2026-12-14 | people kept by the track stage | – | 97.3 | 94.8 | – | – | – | – | – | – | any role; people outside the boards count as wrong; the same 2 times |
+| 2026-12-22 | people kept on the turf (positions stage) | – | 97.3 | **97.1** | – | – | – | – | – | – | any role; the track stage's people the M3 on-turf filter keeps |
 
 ### 2026-10-21 (2026-12-06_golden-boxes): the match ball per frame
 
@@ -23,9 +24,9 @@ Labeled: ball in 172 of 287 frames.
 
 | Date | Model | Recall % | Precision % | F1 % | Error px | Notes |
 |---|---|--:|--:|--:|--:|---|
-| 2026-12-14 | path with wasb-1024/2026-12-13_v3's dots (`wasb-1024/2026-12-13_v3`) | 91.3 | 88.7 | 90.0 | **0.1** | the track stage's ball (ball.parquet), seen or filled in; the same 2 times |
-| 2026-12-14 | ball path | **93.0** | 87.4 | **90.1** | 0.1 | the same ball step with the detector alone, rebuilt now; the same 2 times |
-| 2026-12-14 | wasb-1024/2026-12-13_v3 | 80.2 | **94.5** | 86.8 | 1.1 | the model's most confident dot per frame, at its threshold 0.4; the same 2 times |
+| 2026-12-14 | path with wasb-1024/2026-12-13_v3's dots (`wasb-1024/2026-12-13_v3`) | 91.3 | 88.7 | 90.0 | **0.1** | the track stage's ball (ball.parquet), seen or filled in; the same 3 times |
+| 2026-12-14 | ball path | **93.0** | 87.4 | **90.1** | 0.1 | the same ball step with the detector alone, rebuilt now; the same 3 times |
+| 2026-12-14 | wasb-1024/2026-12-13_v3 | 80.2 | **94.5** | 86.8 | 1.1 | the model's most confident dot per frame, at its threshold 0.4; the same 3 times |
 
 ### 2026-10-21 (2026-12-21_pitch-golden): pitch keypoints
 
@@ -345,6 +346,42 @@ Processed: 86494 frames.
 | 2026-12-13 | rfdetr-l-1280-ft | 2372 | 5.2 | 7 | 44.2 | 49.9 | – | – |  |
 | 2026-12-14 | rfdetr-l-1280-ft | 2372 | 5.2 | 7 | 44.7 | 47.9 | – | – | ball with wasb-1024/2026-12-13_v3's dots on 25200 of 86494 frames |
 | 2026-12-14 | rfdetr-l-1280-ft | 1823 | 6 | 7 | 44.7 | 47.9 | 0.45 | 1.69 | BoT-SORT with camera-motion compensation; ball with wasb-1024/2026-12-13_v3's dots on 25200 of 86494 frames |
+
+## What the camera sees
+
+From the positions stage (`saha run-match --stage positions`), per match; no labels, so a measure, not accuracy. Players seen: each frame's players and goalkeepers kept on the turf, at most the 12 on the pitch, over 12: the average of the players' visibility (per player needs identities, M4); with a good camera, flagged frames count as unseen. Pitch in the picture: the share of the pitch's square metres in the picture, averaged over frames; least seen zone: the lowest of the six (thirds x halves). Kept: the track stage's people the stage keeps on the turf.
+
+### 2026-11-11
+
+Processed: 91928 frames.
+
+| Date | Model | Players seen % | Players seen, good camera % | Pitch in the picture % | Least seen zone % | People kept on the turf % | Frames flagged % | Notes |
+|---|---|--:|--:|--:|--:|--:|--:|---|
+| 2026-12-22 | positions stage | 58.8 | 58.5 | 41.8 | 17.4 | 99.4 | 0.6 | least seen: the right third, near half |
+
+### 2026-12-02
+
+Processed: 81855 frames.
+
+| Date | Model | Players seen % | Players seen, good camera % | Pitch in the picture % | Least seen zone % | People kept on the turf % | Frames flagged % | Notes |
+|---|---|--:|--:|--:|--:|--:|--:|---|
+| 2026-12-22 | positions stage | 62.9 | 62.9 | 46.9 | 27.3 | 99.4 | 0.0 | least seen: the right third, near half |
+
+### 2026-11-26
+
+Processed: 78067 frames.
+
+| Date | Model | Players seen % | Players seen, good camera % | Pitch in the picture % | Least seen zone % | People kept on the turf % | Frames flagged % | Notes |
+|---|---|--:|--:|--:|--:|--:|--:|---|
+| 2026-12-22 | positions stage | 66.1 | 66.1 | 45.6 | 23.7 | 99.5 | 0.0 | least seen: the left third, near half |
+
+### 2026-10-21
+
+Processed: 85996 frames.
+
+| Date | Model | Players seen % | Players seen, good camera % | Pitch in the picture % | Least seen zone % | People kept on the turf % | Frames flagged % | Notes |
+|---|---|--:|--:|--:|--:|--:|--:|---|
+| 2026-12-22 | positions stage | 64.1 | 64.0 | 42.9 | 16.4 | 97.7 | 0.3 | golden match: looked at, never tuned on; least seen: the left third, near half |
 
 ## Labeling helpers
 
