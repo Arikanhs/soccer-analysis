@@ -258,7 +258,12 @@ Labeled: ball in 696 of 1260 frames.
 
 Each `saha pitch train` run's score on frames set aside from its own training labels (configs/keypoints.yaml), per keypoint in each frame, at the threshold it chose there: a guide, not a test. A keypoint is found within `match_px` of its label.
 
-Nothing measured yet.
+### own validation slice of 2026-12-14_pitch-trial + 2026-12-15_pitch-v1-flags + 2026-12-15_pitch-v1-other
+
+| Date | Model | Labeled | Recall % | Precision % | F1 % | Error px | Median error px | Threshold | Notes |
+|---|---|---|--:|--:|--:|--:|--:|--:|---|
+| 2026-12-22 | kp-r50-1280 (`kp-r50-1280/2026-12-21_smoke`) | 27 keypoints, 3 frames | 0.0 | – | 0.0 | – | – | 0.05 | stopped after 2 of 150 epochs; a quick check, limited to 16 |
+| 2026-12-22 | kp-r50-1280 (`kp-r50-1280/2026-12-21_learn`) | 51 keypoints, 6 frames | **82.3** | 95.5 | **88.4** | 3.6 | 3.2 | 0.30 | stopped after 40 of 150 epochs; a quick check, limited to 32 |
 
 ## Tracking runs
 
