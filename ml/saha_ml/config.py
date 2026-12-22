@@ -28,6 +28,7 @@ class Provenance(StrEnum):
 
     MEASURED = "measured"
     REPORTED = "reported"  # a figure from the venue, passed on by the captain
+    PACED = "paced"  # walked heel to toe by the captain: counts x shoe length, a few % off
     PHOTO_ESTIMATE = "photo_estimate"
     PLACEHOLDER = "placeholder"
 

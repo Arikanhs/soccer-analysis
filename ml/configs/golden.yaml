@@ -17,6 +17,9 @@ test_matches: []
 # M2 boxes (docs/evaluation.md): every frame on this grid whose coverage status is sampled
 # (status_share in sampler.yaml), not a "varied" pick, so the score is that of the match as a whole.
 label_every_s: 10
+# M3 pitch keypoints (`saha sample-frames --golden --pitch`): about 50 of those frames, one
+# every this many seconds. A multiple of label_every_s, so each is a box frame too.
+pitch_label_every_s: 60
 
 # `saha eval <match>`: the pipeline against a golden match's labels. Nothing is chosen or
 # tuned on its numbers.

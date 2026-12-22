@@ -49,6 +49,13 @@ It scores, on the golden frames (`configs/golden.yaml`, `eval`):
 
 The report says the labels were pre-filled and by which detector. Identities, positions in meters and events have no labels yet, and the report lists them as not measured. Results go to `data/reports/eval/` and the accuracy history (the golden section of [metrics.md](metrics.md)). Nothing is chosen on these numbers.
 
+### M3 pitch keypoints: 48 of the box frames, pre-filled by hand (2026-12-21)
+
+- `saha sample-frames --name pitch-golden --golden --pitch` takes one frame every `pitch_label_every_s` (60 s, `configs/golden.yaml`) on the same grid as the boxes, so every keypoint frame is also a box frame. For 2026-10-21 that is 48 frames (`2026-12-21_pitch-golden`, CVAT task 17, jobs 126–128).
+- **The captain chose to check pre-filled points rather than place them all** ("we don't do anything from scratch here", 2026-12-21), as for the boxes. The points were placed by hand from zoomed crops and snapped to the painted lines where the snapping could (Claude), not predicted by a keypoint model, so no model being scored started its own labels. `prefill_points.json` records this with `"golden": true`, and the reprojection-error report must say so.
+- **What that costs.** A point the review leaves slightly off stays off, so the labels may lean towards where the pre-fill put them. Most rough points are within about 10 px; the snapping does nothing on frames whose points all sit on the halfway line.
+- Review every frame in full: move each point onto its spot, add keypoints that were left out, and mark hidden ones occluded (docs/labeling.md, "Pitch keypoints").
+
 ## Test matches
 
 A test match gives held-out labels only: no model trains on it, so a held-out set can measure a match no model has seen. Unlike a golden match, it isn't labeled end to end. Test matches are listed under `test_matches` in `ml/configs/golden.yaml`.

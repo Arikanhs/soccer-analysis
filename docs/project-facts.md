@@ -40,28 +40,27 @@ The facts the build relies on: the brief's Section 3 answers, plus what has been
 | UI languages | English (default) and Turkish, under `/tr`. This changes the brief, which had Turkish as the default | Captain, 2026-12-03 |
 | Team name | Given by the captain. Kept out of the public repo: the site reads it from `TEAM_NAME` in `.env` (ADR 0006). The fixtures say "Demo FC" | Captain, 2026-12-03 |
 
-## Pitch dimensions: not measured yet
+## Pitch dimensions: paced, not measured yet
 
-Both pitches in the building are the same size (captain, 2026-12-11). Stored in `ml/configs/pitch/home_arena.yaml` (`home_arena_v2`) with `measured: false`:
+**Both pitches in the building are the same size** (captain, 2026-12-11, and again 2026-12-17: settled, one set of numbers for both). Stored in `ml/configs/pitch/home_arena.yaml` (`home_arena_v3`) with `measured: false`. The captain walked the distances heel to toe and counted foot-lengths (reported 2026-12-17), so `paced` values are a few % off:
 
 | Dimension | Value | Source |
 |---|---|---|
-| Length (between the straight boards) | 39.6 m (about 130 ft) | The venue's figure, from the captain, 2026-12-11 |
-| Width | 18.3 m (about 60 ft) | The venue's figure, from the captain, 2026-12-11 |
-| Corners | Rounded, radius unknown | Captain, 2026-12-11. To fit from the video in M3; drawn with a placeholder radius until then |
-| Goal width | 4.45 m (4.3–4.6 m) | Photo estimate |
+| Length (between the straight boards) | 56.16 m (about 184 ft) | Paced: halfway to each goal line, 90 + 90 foot-lengths |
+| Width | 24.96 m (about 82 ft) | Paced: 80 foot-lengths along the halfway line |
+| Goal width | 4.37 m | Paced: 14, inside of post to post |
 | Crossbar height | 2.3 m (2.2–2.4 m) | Photo estimate |
-| Centre circle radius | 5.5 m (5–6 m) | Photo estimate |
+| Centre circle radius | 4.52 m (4.37–4.68 m) | Paced: 14–15 from the centre spot |
+| Penalty area | 7.49 m deep, 9.36 m wide | Paced: 24 and 30. Halfway to the box (66–67) and box corner to post (about 8) agree |
+| Full-width line | 13.96 m from each goal line | Paced: 44.5–45, the middle of each half |
+| Corners | Radius about 7.8 m | Rough: the end boards curve from about 8 past the post. Where the side boards start to curve isn't paced |
+| Yellow line inset | 0.5 m | Placeholder |
 
-Feet, not meters: US indoor fields are quoted in feet, and board systems for indoor soccer mostly run from 120 × 60 ft to 180 × 80 ft. The pro size is 200 × 85 ft, like a hockey rink, whose corners have a 28 ft radius; on a pitch 60 ft wide that radius is unlikely.
+The paced counts agree with each other: the goal is centred (33 + 14 + 33 = 80) and the box is 8 wider than the goal on each side. They also fit the labeled keypoints (2026-12-17, 33 frames): a homography per frame misses by a median 2.5 px, against 7–12 px with the old figures. Along each axis the frames give the same proportions within their error. A camera with square pixels gives the same length-to-width ratio on the flags pitch (median 1.01×). Detector boxes on those frames make players a median 1.76 m tall on the flags pitch. With the venue's earlier figure of about 130 × 60 ft, they came out 1.33 m, so that figure was about 30% short.
 
-The photo estimates used a crossbar of about 2.2–2.4 m as the scale. The same method had put the pitch at 50 × 29 m (46–57 by 26–33 m), 26% too long and 58% too wide, so the goal and circle estimates are doubtful too.
+Frames from the pitch without the flags fit a little worse: players come out 1.9–2.0 m, and the length-to-width check gives 0.91–0.96. The pitches are the same size, so that points at those labels (mostly an unchecked pre-fill) or the camera there, not at the pitch.
 
-The penalty area, full-width lines and yellow line are **placeholders**, not estimates. They only exist so the pitch can be drawn.
-
-The captain confirms about 130 × 60 ft and will measure with a tape. Not taped yet (2026-12-14).
-
-**Measure before Phase M6** (when running distance goes live), for both pitches unless they turn out identical: length and width inside the boards (checks the venue's figures), centre circle radius, distance from each goal line to the full-width line in that half, penalty area shape and size, goal width and height, the yellow line's distance from the boards, and corner shape (where each rounded corner starts along the end and side boards: the corner points that separate corners from kick-ins). Every distance and speed scales with these: a pitch 10% bigger than configured reads 10% short. Counts (passes, shots, dribbles, tackles) don't depend on them.
+**Measure before Phase M6** (when running distance goes live), once, since both pitches are the same size: length and width inside the boards, centre circle radius, distance from each goal line to the full-width line in that half, penalty area shape and size, goal width and height, the yellow line's distance from the boards, and corner shape (where each rounded corner starts along the end and side boards: the corner points that separate corners from kick-ins). Every distance and speed scales with these: a pitch 10% bigger than configured reads 10% short. Counts (passes, shots, dribbles, tackles) don't depend on them.
 
 ## Open questions
 

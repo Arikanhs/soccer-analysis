@@ -95,6 +95,37 @@ def test_prefill_shapes_become_cvat_rectangles() -> None:
         cvat.prefill_shapes(record, {"a.jpg": 0, "b.jpg": 1}, _labels())
 
 
+def test_prefilled_pitch_points_become_cvat_points() -> None:
+    labels = [SimpleNamespace(id=7, name="halfway_far"), SimpleNamespace(id=9, name="post_l_far")]
+    record = {
+        "images": {
+            "a.jpg": [{"label": "halfway_far", "xy": [435.5, 408], "how": "eye"}],
+            "b.jpg": [{"label": "post_l_far", "xy": [827, 283.25], "occluded": True}],
+        }
+    }
+    seen, hidden = cvat.point_shapes(record, {"a.jpg": 0, "b.jpg": 5}, labels)
+    assert (seen["type"], seen["frame"], seen["label_id"]) == ("points", 0, 7)
+    assert seen["points"] == [435.5, 408.0] and seen["occluded"] is False
+    assert seen["source"] == "auto"
+    assert (hidden["frame"], hidden["label_id"], hidden["occluded"]) == (5, 9, True)
+    with pytest.raises(RuntimeError, match="not in the task"):
+        cvat.point_shapes(record, {"a.jpg": 0}, labels)
+    record["images"]["a.jpg"][0]["label"] = "circle_l"
+    with pytest.raises(RuntimeError, match="not in the CVAT project"):
+        cvat.point_shapes(record, {"a.jpg": 0, "b.jpg": 5}, labels)
+
+
+def test_only_untouched_jobs_get_prefilled_points() -> None:
+    def job(state, shapes=()):
+        labels = SimpleNamespace(shapes=list(shapes), tags=[], tracks=[])
+        return SimpleNamespace(state=state, get_annotations=lambda: labels)
+
+    assert cvat._untouched(job("new"))
+    assert not cvat._untouched(job("in progress"))  # the captain opened and edited it
+    assert not cvat._untouched(job("new", shapes=[object()]))  # already pre-filled
+    assert cvat.load_cvat_config().projects["pitch"].job_size == 20
+
+
 def test_push_with_prefill_checks_the_file_before_contacting_cvat(tmp_path: Path) -> None:
     (tmp_path / "images").mkdir()
     (tmp_path / "images" / "a.jpg").write_bytes(b"x")

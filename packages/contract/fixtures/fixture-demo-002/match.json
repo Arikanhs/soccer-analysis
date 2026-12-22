@@ -9,8 +9,8 @@
     "name": "Sample Athletic"
   },
   "score": {
-    "us": 5,
-    "opponent": 2,
+    "us": 4,
+    "opponent": 0,
     "verified": true
   },
   "periods": [
@@ -36,19 +36,19 @@
     "height": 1080
   },
   "pitch": {
-    "config_id": "home_arena_v2",
+    "config_id": "home_arena_v3",
     "measured": false,
-    "length_m": 39.6,
-    "width_m": 18.3,
-    "goal_width_m": 4.45,
+    "length_m": 56.16,
+    "width_m": 24.96,
+    "goal_width_m": 4.37,
     "goal_height_m": 2.3,
-    "center_circle_radius_m": 5.5,
-    "corner_radius_m": 3.0,
+    "center_circle_radius_m": 4.52,
+    "corner_radius_m": 7.8,
     "penalty_area": {
-      "depth_m": 6.0,
-      "width_m": 12.0
+      "depth_m": 7.49,
+      "width_m": 9.36
     },
-    "full_width_line_offset_m": 12.5,
+    "full_width_line_offset_m": 13.96,
     "boundary_inset_m": 0.5
   },
   "participants": [
@@ -70,32 +70,30 @@
     {"ref": "opp:u1", "team": "opponent", "player_id": null, "shirt_number": null, "role": "outfield"}
   ],
   "coverage": {
-    "coverage_pct": 86.1,
+    "coverage_pct": 88.5,
     "segments": [
-      {"period": 1, "t_start": 0.0, "t_end": 275.9, "status": "good", "confidence": 0.94},
-      {"period": 1, "t_start": 275.9, "t_end": 293.3, "status": "replay_or_cut", "confidence": 0.76},
-      {"period": 1, "t_start": 293.3, "t_end": 504.2, "status": "good", "confidence": 0.91},
-      {"period": 1, "t_start": 504.2, "t_end": 543.1, "status": "replay_or_cut", "confidence": 0.88},
-      {"period": 1, "t_start": 543.1, "t_end": 617.8, "status": "good", "confidence": 0.93},
-      {"period": 1, "t_start": 617.8, "t_end": 705.4, "status": "ball_lost", "confidence": 0.94},
-      {"period": 1, "t_start": 705.4, "t_end": 775.7, "status": "good", "confidence": 0.97},
-      {"period": 1, "t_start": 775.7, "t_end": 785.6, "status": "blurry", "confidence": 0.9},
-      {"period": 1, "t_start": 785.6, "t_end": 973.9, "status": "good", "confidence": 0.92},
-      {"period": 1, "t_start": 973.9, "t_end": 1018.2, "status": "ball_lost", "confidence": 0.75},
-      {"period": 1, "t_start": 1018.2, "t_end": 1320.0, "status": "good", "confidence": 0.98},
-      {"period": 2, "t_start": 0.0, "t_end": 58.3, "status": "good", "confidence": 0.9},
-      {"period": 2, "t_start": 58.3, "t_end": 102.7, "status": "off_pitch", "confidence": 0.79},
-      {"period": 2, "t_start": 102.7, "t_end": 475.8, "status": "good", "confidence": 0.99},
-      {"period": 2, "t_start": 475.8, "t_end": 493.7, "status": "blurry", "confidence": 0.94},
-      {"period": 2, "t_start": 493.7, "t_end": 713.8, "status": "good", "confidence": 0.96},
-      {"period": 2, "t_start": 713.8, "t_end": 731.9, "status": "blurry", "confidence": 0.62},
-      {"period": 2, "t_start": 731.9, "t_end": 1036.2, "status": "good", "confidence": 0.92},
-      {"period": 2, "t_start": 1036.2, "t_end": 1099.4, "status": "off_pitch", "confidence": 0.68},
-      {"period": 2, "t_start": 1099.4, "t_end": 1166.7, "status": "good", "confidence": 0.91},
-      {"period": 2, "t_start": 1166.7, "t_end": 1180.9, "status": "replay_or_cut", "confidence": 0.91},
-      {"period": 2, "t_start": 1180.9, "t_end": 1255.2, "status": "good", "confidence": 0.98},
-      {"period": 2, "t_start": 1255.2, "t_end": 1266.6, "status": "ball_lost", "confidence": 0.61},
-      {"period": 2, "t_start": 1266.6, "t_end": 1320.0, "status": "good", "confidence": 0.94}
+      {"period": 1, "t_start": 0.0, "t_end": 332.7, "status": "good", "confidence": 0.91},
+      {"period": 1, "t_start": 332.7, "t_end": 381.9, "status": "replay_or_cut", "confidence": 0.86},
+      {"period": 1, "t_start": 381.9, "t_end": 469.9, "status": "good", "confidence": 0.96},
+      {"period": 1, "t_start": 469.9, "t_end": 489.9, "status": "off_pitch", "confidence": 0.62},
+      {"period": 1, "t_start": 489.9, "t_end": 533.5, "status": "good", "confidence": 0.96},
+      {"period": 1, "t_start": 533.5, "t_end": 578.4, "status": "blurry", "confidence": 0.82},
+      {"period": 1, "t_start": 578.4, "t_end": 721.2, "status": "good", "confidence": 0.91},
+      {"period": 1, "t_start": 721.2, "t_end": 770.9, "status": "ball_lost", "confidence": 0.85},
+      {"period": 1, "t_start": 770.9, "t_end": 902.0, "status": "good", "confidence": 0.91},
+      {"period": 1, "t_start": 902.0, "t_end": 949.8, "status": "ball_lost", "confidence": 0.85},
+      {"period": 1, "t_start": 949.8, "t_end": 1187.7, "status": "good", "confidence": 0.93},
+      {"period": 1, "t_start": 1187.7, "t_end": 1200.2, "status": "blurry", "confidence": 0.76},
+      {"period": 1, "t_start": 1200.2, "t_end": 1320.0, "status": "good", "confidence": 0.94},
+      {"period": 2, "t_start": 0.0, "t_end": 428.1, "status": "good", "confidence": 0.95},
+      {"period": 2, "t_start": 428.1, "t_end": 467.4, "status": "blurry", "confidence": 0.74},
+      {"period": 2, "t_start": 467.4, "t_end": 548.4, "status": "good", "confidence": 0.97},
+      {"period": 2, "t_start": 548.4, "t_end": 565.9, "status": "ball_lost", "confidence": 0.64},
+      {"period": 2, "t_start": 565.9, "t_end": 848.0, "status": "good", "confidence": 0.94},
+      {"period": 2, "t_start": 848.0, "t_end": 859.0, "status": "blurry", "confidence": 0.62},
+      {"period": 2, "t_start": 859.0, "t_end": 1210.7, "status": "good", "confidence": 0.97},
+      {"period": 2, "t_start": 1210.7, "t_end": 1221.2, "status": "ball_lost", "confidence": 0.87},
+      {"period": 2, "t_start": 1221.2, "t_end": 1320.0, "status": "good", "confidence": 0.96}
     ]
   },
   "pipeline": {

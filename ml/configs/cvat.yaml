@@ -26,6 +26,8 @@ projects:
       - { name: ball, type: points, color: "#00e5ff" }
   pitch:
     name: "Pitch keypoints (M3)"
+    # Jobs of 20 frames, so the captain can check each part as soon as it's pre-filled
+    job_size: 20
     # One point label per keypoint in configs/pitch/home_arena.yaml, same names, same order
     # (docs/labeling.md, "Pitch keypoints"). Colours by marking.
     labels:

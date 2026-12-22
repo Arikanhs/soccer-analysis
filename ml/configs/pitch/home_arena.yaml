@@ -1,19 +1,18 @@
 # Pitch config for our usual venue: both of its pitches, which are the same size (captain,
-# 2026-12-11). All values in meters.
+# 2026-12-11, and again 2026-12-17: settled). All values in meters.
 #
-# NOT MEASURED YET (see docs/project-facts.md). Length and width are the venue's figures,
-# about 130 x 60 ft (`reported`). Goal and centre circle are estimates from venue photos
-# (crossbar ~2.2-2.4 m as the scale reference); the same method put the pitch at 50 x 29 m,
-# so treat them with caution. Values marked `placeholder` are not estimates at all: they only
-# let us draw the pitch and must be measured before meter-based stats go live (Phase M6).
-# Changing any number here only means re-running homography -> events -> stats on cached
-# detections; no retraining.
+# NOT MEASURED YET (see docs/project-facts.md). Most values are `paced`: the captain walked
+# them heel to toe and counted foot-lengths (reported 2026-12-17), so each is a few % off and
+# only as good as the shoe length. They agree with each other and fit the labeled frames
+# (2026-12-17): the venue's earlier "130 x 60 ft" was about 30% short. Goal height is still a
+# photo estimate, and the yellow line's inset a placeholder. Changing any number here only means
+# re-running homography -> events -> stats on cached detections; no retraining.
 #
 # Coordinates: origin at a corner of the playing surface inside the boards, x along the
 # length (0 .. length_m), y along the width (0 .. width_m). y = 0 is the long side nearest
 # the camera, and x = 0 is the goal on the camera's left (fixed for M3's keypoint labels).
 
-config_id: home_arena_v2 # bump the suffix whenever a value changes
+config_id: home_arena_v3 # bump the suffix whenever a value changes
 venue_id: home_arena
 description: US-style indoor arena, artificial turf, dasher boards (plexiglass on one side), netting above
 measured: false # true only when every dimension below has `source: measured`
@@ -25,18 +24,19 @@ boundary:
   notes: plexiglass on one side (which side not recorded yet)
 
 dimensions:
-  # Between the straight boards; the corners are rounded. v1 had photo estimates of 50 m
-  # (46-57) and 29 m (26-33).
-  length_m: {value: 39.6, source: reported, note: "about 130 ft (the venue's figure, from the captain, 2026-12-11)"}
-  width_m: {value: 18.3, source: reported, note: "about 60 ft (the venue's figure, from the captain, 2026-12-11)"}
-  goal_width_m: {value: 4.45, source: photo_estimate, range: [4.3, 4.6]}
+  # Paced in foot-lengths (counts in the captain's measuring sheet). Halfway to each
+  # goal line is 90, near boards to the near post 33, box corner to post about 8: the goal is
+  # centred and the box is (30 - 14) / 2 = 8 wider than the goal on each side, as paced.
+  length_m: {value: 56.16, source: paced, note: "between the straight boards, through the centre spot: 90 + 90 foot-lengths (the venue's figure was 130 ft, 39.6 m)"}
+  width_m: {value: 24.96, source: paced, note: "along the halfway line: 80 foot-lengths (the venue's figure was 60 ft)"}
+  goal_width_m: {value: 4.37, source: paced, note: "inside of one post to the other: 14 foot-lengths"}
   goal_height_m: {value: 2.3, source: photo_estimate, range: [2.2, 2.4]}
-  center_circle_radius_m: {value: 5.5, source: photo_estimate, range: [5.0, 6.0]}
-  corner_radius_m: {value: 3.0, source: placeholder, note: "the corners are rounded (captain, 2026-12-11) but the radius is unknown; to fit from the video in M3"}
-  penalty_area_depth_m: {value: 6.0, source: placeholder, note: shape and size unknown; drawn as a rectangle}
-  penalty_area_width_m: {value: 12.0, source: placeholder}
-  full_width_line_offset_m: {value: 12.5, source: placeholder, note: distance from each goal line to the full-width line in that half}
-  boundary_inset_m: {value: 0.5, source: placeholder, note: distance of the yellow line from the boards}
+  center_circle_radius_m: {value: 4.52, source: paced, range: [4.37, 4.68], note: "centre spot to the circle: 14-15 foot-lengths"}
+  corner_radius_m: {value: 7.8, source: paced, range: [7.49, 8.11], note: "rough: the end boards start to curve about 8 foot-lengths past the post, so 33 - 8 = 25 from the side boards; read as a quarter circle. Where the side boards start to curve (J) isn't paced: about 90 - 25 = 65 from halfway if it is one"}
+  penalty_area_depth_m: {value: 7.49, source: paced, range: [7.18, 7.49], note: "goal line to the box's front line: 24 foot-lengths (halfway to the box: 66-67, so 23-24); drawn as a rectangle"}
+  penalty_area_width_m: {value: 9.36, source: paced, note: "along the box's front line: 30 foot-lengths"}
+  full_width_line_offset_m: {value: 13.96, source: paced, range: [13.88, 14.2], note: "goal line to the full-width line in that half: 44.5-45 foot-lengths in each half (another count, halfway to the line 44.5-45, puts it at 45-45.5): the middle of each half"}
+  boundary_inset_m: {value: 0.5, source: placeholder, note: "distance of the yellow line from the boards. The labeled frames put the far square's side at roughly 1.4-1.8 m, too loosely to use"}
 
 # Keypoint schema for the pitch-keypoint model (Phase M3). Coordinates are arithmetic on
 # the dimension names above, so they follow the dimensions automatically. The names are the
@@ -71,6 +71,8 @@ keypoints:
   - {name: post_l_far, x: "0", y: "width_m / 2 + goal_width_m / 2"}
   - {name: post_r_near, x: "length_m", y: "width_m / 2 - goal_width_m / 2"}
   - {name: post_r_far, x: "length_m", y: "width_m / 2 + goal_width_m / 2"}
-  # Yellow line where it crosses the halfway line (its full shape gets confirmed in M3)
+  # The line along the boards where it crosses the halfway line. At the far boards it's the long
+  # side of a square around halfway: yellow on the flags pitch, white on the other (captain,
+  # 2026-12-15). Its full shape gets confirmed in M3.
   - {name: yellow_halfway_near, x: "length_m / 2", y: "boundary_inset_m"}
   - {name: yellow_halfway_far, x: "length_m / 2", y: "width_m - boundary_inset_m"}

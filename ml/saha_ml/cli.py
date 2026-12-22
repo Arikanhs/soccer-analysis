@@ -335,6 +335,24 @@ def cvat_push(
         raise typer.Exit(1) from exc
 
 
+@cvat_app.command("prefill-points")
+def cvat_prefill_points(
+    dataset: Annotated[
+        Path, typer.Argument(help="Pitch dataset (its name, or its folder), pushed to CVAT")
+    ],
+) -> None:
+    """Upload a pitch dataset's prefill_points.json, for the captain to check: into every job
+    that has points in it and that nobody has started (others are left alone)."""
+    from saha_ml.labeling.cvat import prefill_points
+
+    try:
+        n = prefill_points(dataset, log=typer.echo)
+        typer.echo(f"pre-filled {n} points")
+    except Exception as exc:  # network and API errors from the SDK
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
 @cvat_app.command("pull")
 def cvat_pull(
     dataset: Annotated[

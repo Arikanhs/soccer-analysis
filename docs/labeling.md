@@ -123,7 +123,9 @@ They're labeled in the CVAT project **Pitch keypoints (M3)**. There is one label
 - **Near** is the camera's side of the pitch, and **far** is the opposite boards.
 - A point keeps its name however the camera turns. When the camera looks right, the left goal is out of the picture, but the right box is still `box_r_…`.
 
-**Where each point goes.** Where two lines meet, put the point where their middles cross. Where a line meets the boards, put it where the middle of the line meets the bottom of the boards.
+**Where each point goes.** Where two lines meet, put the point where their middles cross. Where a line meets the boards, put it where the middle of the line meets the bottom of the boards. A line painted alongside the boards doesn't change that: the point goes at the boards, not where the line crosses it.
+
+The near boards are seen from behind, so their bottom is hidden. Where a full-width line runs into a red padded post on the near boards, `fwline_l_near` and `fwline_r_near` go on the middle of the line, at the post's edge on the turf side (as in the captain's trial labels, 2026-12-15). Mark them occluded only when someone covers that spot.
 
 | Label | The spot |
 |---|---|
@@ -149,22 +151,21 @@ They're labeled in the CVAT project **Pitch keypoints (M3)**. There is one label
 | `post_r_near` | The bottom of the right goal's near post. |
 | `post_r_far` | The bottom of the right goal's far post. |
 | `yellow_halfway_near` | Where the yellow line along the near boards crosses the halfway line, if there is one. |
-| `yellow_halfway_far` | Where the yellow line along the far boards crosses the halfway line, if there is one. |
+| `yellow_halfway_far` | The square at the far boards around the halfway line: where its long side crosses the halfway line. It's yellow on the pitch with the flags and white on the other pitch, and it's the same label on both. Between it and the boards there's a short white line: that one isn't a keypoint. |
 
 The centre circle's left and right ends aren't keypoints. No line marks them, and in perspective the ends of the oval on screen aren't those points either.
 
 **Which points to place.**
-- **Place a point only where you can pin it down to about a line's width.** That's the rule.
-- **Partly hidden by a player:** if you can see the lines run up to the spot from both sides, place the point. If not, leave it out.
+- **Visible:** place it where you see it, as exactly as you can. Seen through the plexiglass or a little blurred counts as visible.
+- **Hidden by a player or a spectator:** place it where the lines around it say it must be, and mark it **occluded** (select the point and press Q, or tick "occluded" in its row on the right). Occluded is saved; the eye icon (hide) isn't. The model can learn from these points, and the accuracy score only uses visible ones (captain, 2026-12-15).
 - **Out of the picture:** leave it out.
-- **Seen through the plexiglass,** or a little blurred: place it as you see it.
-- **Don't guess.** A missing point costs nothing. A wrong one teaches the model the wrong place.
+- **Can't tell where it is, even roughly** (for example a line that disappears behind a crowd with nothing to go by): leave it out.
 
 **A frame that shows no pitch,** such as the ceiling, a remount at halftime, or a view blocked by someone at the boards: set the frame tag `unusable` and move on.
 
-**How to click in CVAT.** Choose **Draw new points**, pick the label, set **Number of points** to 1, and click the spot. **N** repeats the last drawing with the same label, so for the next point change the label and press N. To move a point, drag it. Save often (Ctrl+S).
+**How to click in CVAT.** Choose **Draw new points**, pick the label, set **Number of points** to 1, and click the spot. **N** repeats the last drawing with the same label, so for the next point change the label and press N. To move a point, drag it. To remove one, click it and press Delete. Don't hide it with the eye icon: that only hides it on your screen, and it stays in the labels. To rename one, change its label in the list of objects on the right. Save often (Ctrl+S).
 
-**Marks not in the list.** Some marks aren't keypoints yet: the short white dashes by the near boards, and the yellow marks on the pitch with the flags. If you know what they are, say so, and they can become keypoints.
+**Marks not in the list.** Some marks aren't keypoints yet: the short white dashes by the near boards, and the other yellow marks on the pitch with the flags. If you know what they are, say so, and they can become keypoints.
 
 The first round is a trial of about 20 frames from both pitches. Note roughly how long it takes, and anything in the list that doesn't match the turf.
 

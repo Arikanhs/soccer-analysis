@@ -216,6 +216,19 @@ def test_golden_frames_follow_an_even_grid(
     assert times == pytest.approx([0.0, 10.0, 20.0, 30.0], abs=0.21)
     assert json.loads((out / "dataset.json").read_text())["golden"] is True
 
+    # Pitch keypoints: a coarser grid over the same match, on frames that already have boxes.
+    monkeypatch.setattr(
+        sampler,
+        "load_golden_config",
+        lambda: sampler.GoldenConfig(matches=["gold"], label_every_s=10, pitch_label_every_s=20),
+    )
+    pitch = sampler.sample_frames(
+        "eval-pitch", count=None, golden=True, kind="pitch-keypoints", log=lambda _: None
+    )
+    times = sorted(float(r["t_s"]) for r in csv.DictReader((pitch / "manifest.csv").open()))
+    assert times == pytest.approx([0.0, 20.0], abs=0.21)
+    assert json.loads((pitch / "dataset.json").read_text())["kind"] == "pitch-keypoints"
+
 
 def test_golden_config_reads_unquoted_dates() -> None:
     cfg = sampler.GoldenConfig.model_validate(
