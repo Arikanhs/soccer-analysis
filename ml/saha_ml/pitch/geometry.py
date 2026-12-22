@@ -234,9 +234,11 @@ def project(points: np.ndarray, params: np.ndarray, m: Mounting) -> tuple[np.nda
     return f * _distort(xy, m.k1, m.k2) + np.asarray(m.centre), seen
 
 
-def to_pitch(pixels: np.ndarray, params: np.ndarray, m: Mounting) -> tuple[np.ndarray, np.ndarray]:
-    """Pixels (..., n, 2) -> where their rays meet the turf, (..., n, 2) meters, and whether
-    they do (in front of the camera, below the horizon)."""
+def to_pitch(
+    pixels: np.ndarray, params: np.ndarray, m: Mounting, z: float = 0.0
+) -> tuple[np.ndarray, np.ndarray]:
+    """Pixels (..., n, 2) -> where their rays meet the turf (or the level `z` m above it),
+    (..., n, 2) meters, and whether they do (in front of the camera, going down)."""
     f = np.exp(params[..., 3])[..., None, None]
     xy = _undistort((pixels - np.asarray(m.centre)) / f, m.k1, m.k2)
     ray = np.concatenate([xy, np.ones_like(xy[..., :1])], -1)
@@ -244,7 +246,7 @@ def to_pitch(pixels: np.ndarray, params: np.ndarray, m: Mounting) -> tuple[np.nd
     world = np.einsum("...ji,...nj->...ni", r, ray)  # R^T @ ray
     c = np.asarray(m.position)
     hits = world[..., 2] < -1e-6
-    t = -c[2] / np.where(hits, world[..., 2], -1.0)
+    t = (z - c[2]) / np.where(hits, world[..., 2], -1.0)
     return c[:2] + t[..., None] * world[..., :2], hits
 
 

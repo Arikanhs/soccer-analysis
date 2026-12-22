@@ -20,8 +20,11 @@ Training runs (in Colab) are picked up from models/ the next time it runs on the
   part of its training labels: a guide while training, not a test (detector, ball model and
   pitch keypoint model);
 - data/matches/*/track/track.json (`run`): tracking runs. No labels: counts, not accuracy;
+- data/matches/*/positions/positions.json (area `visibility`, `run`): what the camera sees of
+  the players and the pitch, from the positions stage. No labels: a measure, not accuracy;
 - data/reports/eval/*/results.json (area `golden`, `test`): `saha eval` on a golden match,
-  the detectors and what the track stage keeps (people, the ball per frame);
+  the detectors and what the track stage keeps (people, the ball per frame), and the people
+  the positions stage keeps on the turf;
 - data/reports/pitch/*/results.json (area `golden`, `test`): `saha pitch eval`, a pitch keypoint
   model on a golden match's keypoints;
 - data/reports/camera_fit/*/results.json: `saha pitch eval-fit`, a match's camera fit on labeled
@@ -399,6 +402,18 @@ def from_golden(path: Path) -> list[Entry]:
             **common,
         )
     )
+    turf = r.get("people_on_turf")
+    if turf:
+        out.append(
+            entry(
+                benchmark=detection,
+                subject="people kept on the turf (positions stage)",
+                metrics={"person_recall": turf["recall"], "person_precision": turf["precision"]},
+                labeled=counts,
+                notes=["any role; the track stage's people the M3 on-turf filter keeps"],
+                **common,
+            )
+        )
     for b in r["ball"]:
         out.append(
             entry(
@@ -482,6 +497,40 @@ def from_fit_eval(path: Path) -> list[Entry]:
     ]
 
 
+def from_positions(path: Path, golden: Iterable[str] = ()) -> list[Entry]:
+    """A match's positions.json: visibility (what the camera sees), no labels."""
+    r = json.loads(path.read_text())
+    v = r.get("visibility")
+    if not v or not v.get("frames"):
+        return []
+    zones = v.get("zones") or {}
+    least = min(zones, key=zones.get) if zones else None
+    notes = ["golden match: looked at, never tuned on"] if r["match_id"] in golden else []
+    if least:
+        notes.append(f"least seen: the {least}")
+    return [
+        entry(
+            area="visibility",
+            kind="run",
+            benchmark=r["match_id"],
+            subject="positions stage",
+            date=r["created_at"],
+            source=_source(path),
+            git_commit=r.get("git_commit"),
+            metrics={
+                "player_visibility": v.get("player_visibility"),
+                "player_visibility_good_camera": v.get("player_visibility_good_camera"),
+                "pitch_in_picture": v.get("pitch_in_picture"),
+                "least_seen_zone": zones.get(least) if least else None,
+                "kept_share": r["kept"] / r["boxes"] if r.get("boxes") else None,
+                "frames_flagged_share": v.get("frames_flagged_share"),
+            },
+            labeled={"frames": v["frames"]},
+            notes=notes,
+        )
+    ]
+
+
 def collect(log: Callable[[str], None] = print) -> list[Entry]:
     """Every result in the reports and training records on disk now."""
     from saha_ml.ingest.sampler import golden_matches
@@ -499,6 +548,10 @@ def collect(log: Callable[[str], None] = print) -> list[Entry]:
         *(
             (p, lambda q: from_track(q, golden))
             for p in sorted((data_dir() / "matches").glob("*/track/track.json"))
+        ),
+        *(
+            (p, lambda q: from_positions(q, golden))
+            for p in sorted((data_dir() / "matches").glob("*/positions/positions.json"))
         ),
     ]
     out = []
@@ -631,6 +684,14 @@ COLUMNS: dict[tuple[str, str], list[Col]] = {
         Col("new_tracks_still", "New tracks a second, camera still", "num2", None),
         Col("new_tracks_fast_pan", "New tracks a second, fast pan", "num2", None),
     ],
+    ("visibility", "run"): [
+        _pct("player_visibility", "Players seen %", None),
+        _pct("player_visibility_good_camera", "Players seen, good camera %", None),
+        _pct("pitch_in_picture", "Pitch in the picture %", None),
+        _pct("least_seen_zone", "Least seen zone %", None),
+        _pct("kept_share", "People kept on the turf %", None),
+        _pct("frames_flagged_share", "Frames flagged %", None),
+    ],
     ("labeling", "check"): [
         Col("dots", "Dots", "int", None),
         Col("right", "Right", "int", None),
@@ -706,6 +767,18 @@ SECTIONS = [
         "Tracking runs",
         "Counts from `saha run-match --stage track`. No labels are involved, so these are not "
         "accuracy: longer tracklets and more frames with a ball are only hints.",
+    ),
+    (
+        "visibility",
+        "run",
+        "What the camera sees",
+        "From the positions stage (`saha run-match --stage positions`), per match; no labels, so "
+        "a measure, not accuracy. Players seen: each frame's players and goalkeepers kept on the "
+        "turf, at most the 12 on the pitch, over 12: the average of the players' visibility "
+        "(per player needs identities, M4); with a good camera, flagged frames count as unseen. "
+        "Pitch in the picture: the share of the pitch's square metres in the picture, averaged "
+        "over frames; least seen zone: the lowest of the six (thirds x halves). Kept: the track "
+        "stage's people the stage keeps on the turf.",
     ),
     (
         "labeling",

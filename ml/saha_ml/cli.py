@@ -167,6 +167,7 @@ def config_check() -> None:
     from saha_ml.labeling.cvat import CvatConfig
     from saha_ml.pitch.config import KeypointsConfig
     from saha_ml.pitch.fit import CameraFitConfig
+    from saha_ml.pitch.positions import PositionsConfig
     from saha_ml.progress import ProgressConfig
     from saha_ml.quality.settings import QualityConfig
     from saha_ml.track.config import TrackConfig
@@ -182,6 +183,7 @@ def config_check() -> None:
         ("ball", BallConfig),
         ("keypoints", KeypointsConfig),
         ("camera_fit", CameraFitConfig),
+        ("positions", PositionsConfig),
         ("progress", ProgressConfig),
     ):
         path = config_dir() / f"{name}.yaml"
@@ -384,7 +386,7 @@ def cvat_pull(
         raise typer.Exit(1) from exc
 
 
-STAGES = ("quality", "detect", "ball-model", "track", "pitch-keypoints", "camera-fit")
+STAGES = ("quality", "detect", "ball-model", "track", "pitch-keypoints", "camera-fit", "positions")
 """Pipeline stages in order. Identity and events join in M4-M6."""
 
 
@@ -465,6 +467,10 @@ def run_match(
                 from saha_ml.pitch.fit import run_camera_fit
 
                 run_camera_fit(match, log=typer.echo)
+            elif name == "positions":
+                from saha_ml.pitch.positions import run_positions
+
+                run_positions(match, log=typer.echo)
     except (IngestError, RuntimeError) as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from exc
@@ -484,6 +490,24 @@ def render_tracks_cmd(
 
     try:
         render_tracks(match, start_s=start, duration_s=duration, log=typer.echo)
+    except (MediaError, RuntimeError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
+@render_app.command("minimap")
+def render_minimap_cmd(
+    match: Annotated[str, typer.Argument(help="Match id")],
+    start: Annotated[float | None, typer.Option("--start", help="From this second")] = None,
+    duration: Annotated[float | None, typer.Option("--duration", help="Seconds to render")] = None,
+) -> None:
+    """Review video of pitch registration: the fitted pitch lines on the video, and the pitch
+    from above with the people on the turf and the ball (data/matches/<id>/review/minimap*.mp4)."""
+    from saha_ml.media import MediaError
+    from saha_ml.render.minimap import render_minimap
+
+    try:
+        render_minimap(match, start_s=start, duration_s=duration, log=typer.echo)
     except (MediaError, RuntimeError) as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from exc

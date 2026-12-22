@@ -1,0 +1,30 @@
+# The positions stage (Phase M3, `saha run-match <id> --stage positions`,
+# saha_ml/pitch/positions.py): the people the track stage kept, and the ball, placed on the pitch
+# with the fitted cameras. People who aren't on the turf (the bench, spectators, staff) are
+# dropped. Settings are chosen on training matches' labeled frames (docs/evaluation.md), never on
+# golden ones.
+
+edge_px: 3  # a box this close to the bottom of the picture has its feet out of frame (`cut`)
+margin_m: 1.0  # feet this far past the far or end boards still count (the camera fit's error, a keeper in the goal)
+# The near boards hide a strip of turf from the phone (the mounting's near_hidden_m), so a
+# spectator behind them looks like a player standing at the strip's edge: feet within
+# near_band_m of that edge are `near_boards`, not `on_turf`.
+near_band_m: 0.3
+# Where the feet are at the near boards or out of frame, the head decides: the top of the box,
+# taken to be head_height_m above the turf, must be head_inside_m or more in from the near
+# boards. Chosen on the labeled detector frames of 2026-11-11 and 2026-12-02 (2026-12-22), one
+# match per pitch: 0.2 and 0.3 did the same on 2026-11-11, and on 2026-12-02 0.3 dropped 3 more
+# players than 0.2; 0.0 kept 3 more people outside on 2026-11-11, and 0.4 dropped more players
+# on both. Head heights 1.6 and 1.9 did no better than 1.75.
+head_height_m: 1.75
+head_inside_m: 0.2
+# Feet past the far or end boards are a spectator's, or a player's whose feet are hidden behind
+# someone: kept only in a player's track, one with its feet on the turf for at least
+# min_on_turf_s and min_on_turf_share of the boxes whose feet show.
+min_on_turf_s: 0.5
+min_on_turf_share: 0.5
+ball_height_m: 0.11  # the ball's centre above the turf (a size 5 ball; 0.10 for a size 4)
+# Visibility: how often each part of the pitch is in the picture, per square of coverage_cell_m,
+# on every coverage_every_n_frames-th frame (coverage.png).
+coverage_cell_m: 1.0
+coverage_every_n_frames: 3

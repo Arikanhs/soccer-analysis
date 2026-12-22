@@ -6,13 +6,15 @@ captain's review of a pre-fill; configs/golden.yaml, `eval`):
 - detection: the pipeline's detector (track.yaml, `detect.candidate`) and the pretrained
   baselines (`eval.baselines`), run on the labeled frames as `saha detect bakeoff` runs them:
   AP, recall and precision for people and the ball, and per role;
-- the people the track stage keeps (tracks.parquet at those frames): recall and precision;
+- the people the track stage keeps (tracks.parquet at those frames): recall and precision, and
+  then only those the positions stage keeps on the turf (positions/people.parquet, M3), if it ran;
 - the ball the track stage places (ball.parquet, seen or filled in), against the match ball
   (`in_play`): recall, precision and F1. When the track stage used a ball model's dots, the
   same ball step with the detector alone and the model's dots alone are scored beside it.
 
 Everything matches as configs/detect.yaml `eval` says: people by IoU, the ball by its centre.
-Identities, positions in meters and events have no labels yet (M3 to M6): the report says so.
+Identities, people's positions in meters and events have no labels yet (M4 to M6): the report
+says so. The camera fit's error in meters is `saha pitch eval-fit`'s.
 
 Labels pulled before every CVAT job was marked completed are refused. Nothing here chooses a
 setting: the golden match is never tuned on.
@@ -179,15 +181,39 @@ def path_positions(rows: Sequence[dict[str, Any]], wanted: set[int]) -> dict[int
 # --- the pipeline's outputs ----------------------------------------------------------------
 
 
-def kept_people(match_id: str, wanted: set[int]) -> dict[int, list[Detection]]:
+def kept_people(
+    match_id: str, wanted: set[int], only: set[tuple[int, int]] | None = None
+) -> dict[int, list[Detection]]:
+    """The track stage's people at frames `wanted`; with `only`, just those (frame, track)."""
     from saha_ml.track.tracking import track_dir
 
     out: dict[int, list[Detection]] = defaultdict(list)
     for r in pq.read_table(track_dir(match_id) / "tracks.parquet").to_pylist():
-        if r["frame"] in wanted:
+        if r["frame"] in wanted and (only is None or (r["frame"], r["track_id"]) in only):
             box = Box(r["x1"], r["y1"], r["x2"], r["y2"])
             out[r["frame"]].append(Detection(box, "person", float(r["score"])))
     return out
+
+
+def on_turf(match_id: str, wanted: set[int]) -> tuple[set[tuple[int, int]], dict[str, Any]] | None:
+    """The (frame, track) pairs the positions stage keeps on the turf at frames `wanted`, and its
+    positions.json; None if it hasn't run."""
+    from saha_ml.pitch.positions import INFO, PEOPLE, positions_dir
+    from saha_ml.track.tracking import track_dir
+
+    folder = positions_dir(match_id)
+    if not (folder / PEOPLE).exists():
+        return None
+    t = pq.read_table(folder / PEOPLE, columns=["frame", "track_id", "kept"]).to_pydict()
+    n_tracks = pq.ParquetFile(track_dir(match_id) / "tracks.parquet").metadata.num_rows
+    if len(t["frame"]) != n_tracks:
+        raise RuntimeError(f"{match_id}: positions are older than the tracks; rerun the stage")
+    keys = {
+        (f, k)
+        for f, k, keep in zip(t["frame"], t["track_id"], t["kept"], strict=True)
+        if keep and f in wanted
+    }
+    return keys, json.loads((folder / INFO).read_text())
 
 
 def ball_rows_scored(
@@ -396,9 +422,23 @@ def render_report(r: dict[str, Any]) -> str:
         f"**People:** {pe['kept']} boxes kept at the labeled frames, any role. Recall "
         f"{_pct(pe['recall'])} ({pe['right']} of {pe['labeled']} labeled people), precision "
         f"{_pct(pe['precision'])}. People outside the boards (bench, spectators) aren't labeled, "
-        "so the ones the tracker keeps count as wrong: for our stats they are, until the pitch "
-        "outline filters them (M3).",
+        "so the ones the tracker keeps count as wrong: for our stats they are.",
         "",
+    ]
+    turf = r.get("people_on_turf")
+    if turf:
+        st = r["positions"]["settings"]
+        lines += [
+            f"**People on the turf** (the positions stage, M3): of those, the "
+            f"{turf['kept']} boxes it keeps. Recall {_pct(turf['recall'])} ({turf['right']} of "
+            f"{turf['labeled']}), precision {_pct(turf['precision'])}. Its settings were chosen "
+            f"on a training match (configs/positions.yaml): heads at {st['head_height_m']:g} m, "
+            f"{st['head_inside_m']:g} m or more in from the near boards.",
+            "",
+        ]
+    else:
+        lines += ["**People on the turf:** the positions stage hasn't run on this match.", ""]
+    lines += [
         "**The ball, per frame:** the match ball only; a ball placed on a frame where it isn't "
         "labeled, or away from it, is wrong.",
         "",
@@ -417,7 +457,8 @@ def render_report(r: dict[str, Any]) -> str:
         "## Not measured yet",
         "",
         "- Identities and tracking accuracy (IDF1, HOTA): they need identity labels (M4).",
-        "- Positions in meters: they need pitch registration (M3).",
+        "- People's positions in meters: no labels (the camera fit's error on the pitch "
+        "keypoints is `saha pitch eval-fit`'s).",
         "- Touches, passes, shots, duels and distance: M5 and M6.",
         "",
         "## Caveats",
@@ -487,6 +528,10 @@ def run_eval(
     detectors = score_detectors(names, name, frames, images, log)
     wanted = {f.frame for f in frames if f.frame is not None}
     people = score_people(frames, kept_people(match_id, wanted), cfg)
+    turf = on_turf(match_id, wanted)
+    people_on_turf = (
+        score_people(frames, kept_people(match_id, wanted, turf[0]), cfg) if turf else None
+    )
     balls, model = ball_rows_scored(match_id, frames, cfg, log)
 
     now = datetime.now(UTC)
@@ -508,6 +553,12 @@ def run_eval(
         "trained": detectors.trained,
         "detectors": [asdict(d) for d in detectors.results],
         "people": asdict(people),
+        "people_on_turf": asdict(people_on_turf) if people_on_turf else None,
+        "positions": (
+            {k: turf[1].get(k) for k in ("settings", "pitch", "camera_fit", "created_at")}
+            if turf
+            else None
+        ),
         "ball": [asdict(b) for b in balls],
         "device": detectors.device,
         "versions": detectors.versions,
@@ -532,6 +583,11 @@ def run_eval(
             f"ball AP {_pct(d.ball.ap)}, ball recall {_pct(d.ball.recall)}"
         )
     log(f"  people kept: recall {_pct(people.recall)}, precision {_pct(people.precision)}")
+    if people_on_turf:
+        log(
+            f"  people on the turf: recall {_pct(people_on_turf.recall)}, "
+            f"precision {_pct(people_on_turf.precision)}"
+        )
     for b in balls:
         log(f"  {b.name}: recall {_pct(b.recall)}, precision {_pct(b.precision)}, F1 {_pct(b.f1)}")
     log(f"report: {out / 'report.md'}")
