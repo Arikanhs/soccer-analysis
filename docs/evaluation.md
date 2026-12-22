@@ -131,8 +131,10 @@ The brief's distance (4.3) depends on how much of the time each player is on scr
 | `2026-11-11` (other) | 59% | 58% | 42% | right third, near half: 17% | left third, far half: 60% |
 | `2026-11-26` (flags) | 66% | 66% | 46% | left third, near half: 24% | middle third, far half: 69% |
 | `2026-12-02` (flags) | 63% | 63% | 47% | right third, near half: 27% | middle third, far half: 68% |
+| `2026-12-09` (flags) | 53% | 51% | 36% | right third, near half: 4% | middle third, far half: 60% |
 
 - About 6 in 10 players are on screen at a time, near the brief's example threshold of 60% for estimating a full match's distance. So per-player visibility will fall on both sides of it.
+- `2026-12-09` is the match where the camera lost the ball for long stretches: 6.4% of its frames are flagged and 7.9% of its boxes are past the boards (people in the stands while it looked away), against about 1% elsewhere.
 - The camera sees under half the pitch at a time. The corners on its own side are seen least: the camera stands at the halfway line and turns, so they leave the picture first.
 - Caveats: the count depends on the detector and tracker (golden recall 97.3, so slightly low) and on roles (a referee taken for a player counts, as on `2026-12-09`). With an extra player (a team 3 goals behind) 13 are on the pitch, and the 12 here overstates visibility a little. Halftime and other breaks are counted like play.
 

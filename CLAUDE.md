@@ -49,13 +49,14 @@ Video analytics for our amateur 6v6 (halı saha) team. An offline ML pipeline (`
   - Settings chosen on `2026-11-11`.
   - Golden (recorded 2026-12-22): position error median 0.18 m (p90 0.61), reprojection 3.3 px, 0.3% of frames flagged. Every paced proportion agrees with the footage within 1.4%.
   - The far square's side is fitted at 1.7–2.0 m from the far boards. The pitch config's `boundary_inset_m` is still the 0.5 placeholder; the captain paces it (row L of the measuring sheet).
-  - Fitted on all five matches. On the flags pitch the near boards hide about 0.8 m and the camera is 2.7–2.9 m up. `2026-12-02` has a second mounting for its last 1.5 min, 0.8 m further back.
+  - Fitted on all five matches, one mounting each. On the flags pitch the near boards hide 0.7–0.85 m and the camera is 2.7–2.9 m up. `2026-12-09` (the camera often lost the ball) has 6.4% of frames flagged; the others 0–0.6%.
+  - A remount needs two windows in a row that agree on a new spot (`remounts` in `fit.py`). Before that rule, one badly solved first or last window split off a few minutes as a remount (`2026-12-09`, `2026-12-02`).
 - **Positions and the on-turf filter** (`--stage positions`, `configs/positions.yaml`; docs/evaluation.md):
   - People are placed by their feet. Where the feet are at the near boards or below the picture, the head decides (1.75 m up, 0.2 m or more in from the near boards). Feet past the far or end boards are kept only in a track that is mostly on the turf.
   - Chosen on the labeled detector frames of `2026-11-11` and `2026-12-02`, and checked on `2026-11-26`. Four labeled boxes of `2026-11-26` in `2026-12-04_detect-v1` are people behind the glass, outside the boards: label mistakes.
   - Golden (`saha eval`, 2026-12-22): people kept on the turf, recall 97.3 and precision 97.1 (before the filter: 97.3 and 94.8).
 - **Minimap** (`saha render minimap`): 5-minute excerpts for the captain to judge, at `data/matches/<id>/review/minimap_<start>s.mp4` for `2026-10-21` (from 120 s, with flagged frames), `2026-11-11` and `2026-12-02` (from 600 s).
-- **Visibility** (positions stage, in the accuracy history): 59–66% of the 12 players are seen at a time, and 42–47% of the pitch is in the picture. The corners on the camera's side are seen least (16–36%). Per player waits for identities (M4).
+- **Visibility** (positions stage, in the accuracy history): 59–66% of the 12 players are seen at a time (53% on `2026-12-09`), and 42–47% of the pitch is in the picture. The corners on the camera's side are seen least (16–36%). Per player waits for identities (M4).
 - Next: the captain judges the minimap excerpts and paces row L. Then M3's evidence and its PR.
 
 ### M2 results (merged 2026-12-14)
