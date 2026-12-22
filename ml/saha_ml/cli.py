@@ -165,6 +165,8 @@ def config_check() -> None:
     from saha_ml.ingest.sampler import GoldenConfig, SamplerConfig
     from saha_ml.ingest.settings import IngestConfig
     from saha_ml.labeling.cvat import CvatConfig
+    from saha_ml.pitch.config import KeypointsConfig
+    from saha_ml.pitch.fit import CameraFitConfig
     from saha_ml.progress import ProgressConfig
     from saha_ml.quality.settings import QualityConfig
     from saha_ml.track.config import TrackConfig
@@ -178,6 +180,8 @@ def config_check() -> None:
         ("detect", DetectConfig),
         ("track", TrackConfig),
         ("ball", BallConfig),
+        ("keypoints", KeypointsConfig),
+        ("camera_fit", CameraFitConfig),
         ("progress", ProgressConfig),
     ):
         path = config_dir() / f"{name}.yaml"
@@ -380,8 +384,8 @@ def cvat_pull(
         raise typer.Exit(1) from exc
 
 
-STAGES = ("quality", "detect", "ball-model", "track")
-"""Pipeline stages in order. Pitch, identity and events join in M3-M6."""
+STAGES = ("quality", "detect", "ball-model", "track", "pitch-keypoints", "camera-fit")
+"""Pipeline stages in order. Identity and events join in M4-M6."""
 
 
 @app.command("run-match")
@@ -395,18 +399,23 @@ def run_match(
     start: Annotated[
         float | None,
         typer.Option(
-            "--start", help="detect, ball-model: start at this second (an excerpt; default 0)"
+            "--start",
+            help="detect, ball-model, pitch-keypoints: start at this second (an excerpt; "
+            "default 0)",
         ),
     ] = None,
     duration: Annotated[
         float | None,
         typer.Option(
-            "--duration", help="detect, ball-model: only this many seconds (default: to the end)"
+            "--duration",
+            help="detect, ball-model, pitch-keypoints: only this many seconds (default: to the "
+            "end)",
         ),
     ] = None,
 ) -> None:
-    """Run the pipeline stages on an ingested match. Each stage reuses cached inputs; detect
-    and ball-model save their work per minute, so a stopped run picks up where it was."""
+    """Run the pipeline stages on an ingested match. Each stage reuses cached inputs; detect,
+    ball-model and pitch-keypoints save their work per minute, so a stopped run picks up where
+    it was."""
     from saha_ml.ingest.pipeline import IngestError
 
     chosen = stage or list(STAGES)
@@ -442,6 +451,20 @@ def run_match(
                 from saha_ml.track.tracking import run_track
 
                 run_track(match, log=typer.echo)
+            elif name == "pitch-keypoints":
+                from saha_ml.pitch.config import load_keypoints_config
+                from saha_ml.pitch.keypoints import run_pitch_keypoints
+
+                if load_keypoints_config().run is None:
+                    typer.echo("configs/keypoints.yaml has no `run`: no pitch keypoints")
+                    continue
+                run_pitch_keypoints(
+                    match, start_s=start, duration_s=duration, force=force, log=typer.echo
+                )
+            elif name == "camera-fit":
+                from saha_ml.pitch.fit import run_camera_fit
+
+                run_camera_fit(match, log=typer.echo)
     except (IngestError, RuntimeError) as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from exc
@@ -844,6 +867,29 @@ def pitch_train(
             resume=resume,
             log=typer.echo,
         )
+    except (RuntimeError, ValueError, FileNotFoundError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
+@pitch_app.command("eval-fit")
+def pitch_eval_fit(
+    match: Annotated[str, typer.Argument(help="Match id with a camera fit")],
+    dataset: Annotated[
+        str | None,
+        typer.Option(
+            "--dataset",
+            help="Labeled keypoint frames of the match to score on (default: the golden ones)",
+        ),
+    ] = None,
+) -> None:
+    """Score a match's camera fit on labeled keypoints: how far it puts them, in meters on the
+    pitch and in pixels (data/reports/camera_fit/). A golden match's result goes to the accuracy
+    history."""
+    from saha_ml.pitch.fit_eval import run_fit_eval
+
+    try:
+        run_fit_eval(match, dataset=dataset, log=typer.echo)
     except (RuntimeError, ValueError, FileNotFoundError) as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from exc

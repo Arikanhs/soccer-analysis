@@ -71,8 +71,18 @@ class KeypointTrainConfig(ConfigModel):
     runs: list[KeypointRun]
 
 
+class KeypointStage(ConfigModel):
+    """`run`: the pitch-keypoints stage of `saha run-match` (pitch/keypoints.py)."""
+
+    model: str  # <run>/<folder> under models/
+    every_n_frames: int = Field(ge=1)
+    batch: int = Field(ge=1)
+    device: str
+
+
 class KeypointsConfig(ConfigModel):
     train: KeypointTrainConfig
+    run: KeypointStage | None = None
 
 
 def load_keypoints_config() -> KeypointsConfig:

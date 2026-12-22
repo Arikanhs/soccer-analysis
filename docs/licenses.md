@@ -26,6 +26,7 @@ Licenses are taken from the installed package metadata.
 
 | Package | Version | License | Used for |
 |---|---|---|---|
+| scipy | 1.18 | BSD-3-Clause | Least squares for the camera fit (M3). It was already installed through trackers and supervision |
 | yt-dlp | 2026.11 | Unlicense | Downloading match videos. Installed **without** its `[default]` extra, which pulls in `mutagen` (GPL-2.0) that we don't need |
 | yt-dlp-ejs | 0.8 | Unlicense AND MIT AND ISC | Lets yt-dlp solve YouTube's JavaScript challenges (runs on Node or Deno) |
 | opencv-python-headless | 5.1 | Apache-2.0 (the wheel bundles FFmpeg libraries under LGPL) | Decoding video, image measures, drawing the review video |

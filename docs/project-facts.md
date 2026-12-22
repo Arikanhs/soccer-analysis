@@ -40,7 +40,7 @@ The facts the build relies on: the brief's Section 3 answers, plus what has been
 | UI languages | English (default) and Turkish, under `/tr`. This changes the brief, which had Turkish as the default | Captain, 2026-12-03 |
 | Team name | Given by the captain. Kept out of the public repo: the site reads it from `TEAM_NAME` in `.env` (ADR 0006). The fixtures say "Demo FC" | Captain, 2026-12-03 |
 
-## Pitch dimensions: paced, not measured yet
+## Pitch dimensions: paced, and that's what we use
 
 **Both pitches in the building are the same size** (captain, 2026-12-11, and again 2026-12-17: settled, one set of numbers for both). Stored in `ml/configs/pitch/home_arena.yaml` (`home_arena_v3`) with `measured: false`. The captain walked the distances heel to toe and counted foot-lengths (reported 2026-12-17), so `paced` values are a few % off:
 
@@ -60,7 +60,9 @@ The paced counts agree with each other: the goal is centred (33 + 14 + 33 = 80) 
 
 Frames from the pitch without the flags fit a little worse: players come out 1.9–2.0 m, and the length-to-width check gives 0.91–0.96. The pitches are the same size, so that points at those labels (mostly an unchecked pre-fill) or the camera there, not at the pitch.
 
-**Measure before Phase M6** (when running distance goes live), once, since both pitches are the same size: length and width inside the boards, centre circle radius, distance from each goal line to the full-width line in that half, penalty area shape and size, goal width and height, the yellow line's distance from the boards, and corner shape (where each rounded corner starts along the end and side boards: the corner points that separate corners from kick-ins). Every distance and speed scales with these: a pitch 10% bigger than configured reads 10% short. Counts (passes, shots, dribbles, tackles) don't depend on them.
+The camera fit (2026-12-22) on two whole matches from the pitch without the flags agrees with the paced proportions within 1.4% (golden `2026-10-21`) and 0.2% (`2026-11-11`), the width held (docs/evaluation.md). It also puts the far square's side 1.77 m and 1.96 m in from the far boards. The config's `boundary_inset_m` is still a 0.5 m placeholder: the camera fit estimates it itself and leaves the config alone.
+
+**No taping for now** (captain, 2026-12-22): the paced counts are what we use, and meter-based stats stay labeled "estimated scale" (brief). Should the pitch ever be measured, once is enough, since both pitches are the same size: length and width inside the boards, centre circle radius, distance from each goal line to the full-width line in that half, penalty area shape and size, goal width and height, the yellow line's distance from the boards, and corner shape (where each rounded corner starts along the end and side boards: the corner points that separate corners from kick-ins). Every distance and speed scales with these: a pitch 10% bigger than configured reads 10% short. Counts (passes, shots, dribbles, tackles) don't depend on them.
 
 ## Open questions
 

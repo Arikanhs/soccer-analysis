@@ -46,3 +46,15 @@ train:
       weight_decay: 0.0001
       warmup_epochs: 3
       amp: true  # half precision on CUDA (faster); ignored on mps and cpu
+
+# `saha run-match <id> --stage pitch-keypoints`: the model over a match's video, for the camera
+# fit (saha_ml/pitch/keypoints.py). Every keypoint of every frame run is kept with its score;
+# the camera fit chooses which to trust.
+run:
+  model: kp-r50-1280/2026-12-22_v1  # <run>/<folder> under models/; golden recall 92.2, precision 92.7
+  # Every 3rd frame (10 a second at 30 fps): about 11.5 frames a second on the Mac's GPU
+  # (measured 2026-12-22), so about 40 minutes for a 48-minute match. The measured camera
+  # movement (camera/) carries the fit between them.
+  every_n_frames: 3
+  batch: 4  # frames per forward pass (8 was no faster on the Mac)
+  device: auto

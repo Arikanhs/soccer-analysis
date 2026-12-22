@@ -198,27 +198,31 @@ class Samples:
         return to_planes(jitter(rgb, cfg, rng)), t.heat, t.offset, t.cell, t.mask
 
 
+def predict_frames(
+    model: Any, frames: Sequence[np.ndarray], view: View, device: str
+) -> list[list[Scored]]:
+    """Each keypoint's best place in each frame (BGR, as read from the video), in video pixels,
+    with its score: one forward pass."""
+    import torch
+
+    x = np.stack([to_planes(cv2.cvtColor(view.warp(f), cv2.COLOR_BGR2RGB)) for f in frames])
+    model.eval()
+    with torch.no_grad():
+        heat, off = model(torch.from_numpy(x).to(device))
+    return [
+        [(*view.to_video(x_, y_), s) for x_, y_, s in read_output(h, o)]
+        for h, o in zip(heat.float().cpu().numpy(), off.float().cpu().numpy(), strict=True)
+    ]
+
+
 def predict(
     model: Any, images: Sequence[Path], size: tuple[int, int], device: str, batch: int
 ) -> list[list[Scored]]:
     """Each keypoint's best place in each frame, in video pixels, with its score."""
-    import torch
-
     view = full_view(size)
     out: list[list[Scored]] = []
-    model.eval()
-    with torch.no_grad():
-        for b in range(0, len(images), batch):
-            chunk = images[b : b + batch]
-            x = np.stack(
-                [
-                    to_planes(cv2.cvtColor(view.warp(read_frame(p)), cv2.COLOR_BGR2RGB))
-                    for p in chunk
-                ]
-            )
-            heat, off = model(torch.from_numpy(x).to(device))
-            for h, o in zip(heat.float().cpu().numpy(), off.float().cpu().numpy(), strict=True):
-                out.append([(*view.to_video(x_, y_), s) for x_, y_, s in read_output(h, o)])
+    for b in range(0, len(images), batch):
+        out += predict_frames(model, [read_frame(p) for p in images[b : b + batch]], view, device)
     return out
 
 

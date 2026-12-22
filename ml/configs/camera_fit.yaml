@@ -1,0 +1,64 @@
+# The camera fit (Phase M3, `saha run-match <id> --stage camera-fit`, saha_ml/pitch/fit.py):
+# from the pitch keypoints of each frame (`pitch-keypoints` stage) to the camera that filmed it,
+# so any pixel on the turf has a place on the pitch in meters.
+#
+# The phone sits on its gimbal at one spot for a whole mounting: its position and lens are solved
+# once per mounting, from the frames with the most keypoints. Then each frame only needs its pan,
+# tilt, roll and zoom, from its own keypoints (2 are enough). A smoother over every frame joins
+# those with the camera movement measured between frames (camera/), which carries the camera
+# where too few keypoints show. Settings are chosen on training matches, never on golden ones.
+
+keypoints:
+  # Keypoints the model scores at least this are used; null: the model's own threshold (chosen on
+  # its validation frames).
+  min_score: null
+
+mounting:
+  frames: 400  # frames used to solve position and lens: those with the most keypoints, spread in time
+  min_keypoints: 6  # a frame needs this many to help solve the mounting
+  # A remount (the phone taken off and put back, e.g. at halftime) moves the camera: the position
+  # is solved per window, and a jump bigger than remount_m between windows starts a new mounting.
+  window_s: 240
+  remount_m: 0.6
+  homography_px: 15  # RANSAC tolerance of the first guess from each frame (lens not yet known)
+  # The phone stands behind the near boards, so they hide a strip of turf along them: a line that
+  # meets them seems to end where it passes behind their top edge, the same distance in all
+  # along (about 1 m on 2026-11-11). Keypoints on the near boards are placed there; each
+  # mounting fits the strip, up to this.
+  near_hidden_max_m: 3.0
+  # Pitch dimensions nobody has measured (a placeholder in configs/pitch): each mounting fits
+  # them, within these bounds (m), and camera_fit.json reports them. The pitch config is unchanged.
+  fitted_dims:
+    boundary_inset_m: [0.0, 4.0]
+
+frame:
+  min_keypoints: 2  # fewer: the frame has no fit of its own and the camera movement carries it
+  loss_px: 4  # scale of the robust (Cauchy) loss: keypoints this far off start to count less
+  inlier_px: 15  # a keypoint farther than this from its frame's fit is dropped as wrong
+
+smooth:
+  # How much the camera may change, as standard deviations: frame-to-frame beyond what the
+  # measured camera movement says, and the change in that change (an acceleration).
+  motion_deg: 0.08  # pan, tilt and roll, per frame
+  motion_log_zoom: 0.003  # zoom (log of the focal length), per frame
+  accel_deg: 0.05
+  accel_log_zoom: 0.002
+  min_sigma_px: 1.5  # a frame's own fit is never trusted more than keypoints this precise
+  outlier_sigma: 3.0  # a frame fit or a camera movement this many sigmas off counts less (Cauchy)
+  iterations: 4
+
+confidence:
+  # A frame's confidence falls with the time since (or until) the nearest frame with a good fit
+  # of its own (min_good_keypoints at least, the smoothed camera within max_rms_px of them).
+  min_good_keypoints: 4
+  max_rms_px: 6.0
+  # Chosen on 2026-11-11 (2026-12-22), with 6 s of keypoints held back every 20 s: the carried
+  # camera put the held-back keypoints a median 0.25 m off within 0.25 s of a fit, 0.45 m at
+  # 0.5-1 s, 0.63 m at 1-1.5 s and 1.0 m by 3 s. Flagged from about 1 s, where it is ~2.5x a fit's.
+  carry_scale_s: 1.5  # confidence exp(-t / carry_scale_s) after t seconds carried
+  flag_below: 0.5  # frames under this confidence are flagged (about 1.0 s carried)
+
+# The paced dimensions, checked: the mounting solve once more with the pitch's proportions free
+# (the width fixed, since the images can't tell the overall size; fitted_dims as above).
+# Reported, never applied.
+dimension_check: true
