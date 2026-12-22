@@ -211,3 +211,17 @@ def test_labels_are_scored_in_pixels_and_meters() -> None:
     assert 3 < np.median(px) < 15 and np.median(meters) > 0.03
     fpx, fm = floor_errors(labels, off, TRUE, SEEN, loss_px=4)
     assert np.nanmax(fpx) < 0.01 and np.nanmax(fm) < 0.01  # refitted to the others: exact again
+
+
+def test_a_remount_needs_two_windows_that_agree() -> None:
+    a, b = np.array([28.3, -0.7, 2.8]), np.array([28.4, -1.7, 2.9])
+
+    def windows(*spots: np.ndarray) -> list[tuple[int, np.ndarray]]:
+        return [(i * 100, s) for i, s in enumerate(spots)]
+
+    assert cf.remounts(windows(a, a, b, b, b), 0.6) == [200]  # halftime: the phone moved
+    assert cf.remounts(windows(b, a, a, a), 0.6) == []  # a bad first window
+    assert cf.remounts(windows(a, a, a, b), 0.6) == []  # a bad last window
+    assert cf.remounts(windows(a, a, b, a, a), 0.6) == []  # a bad window in between
+    far = b + np.array([0, 2, 0])
+    assert cf.remounts(windows(a, a, b, far), 0.6) == []  # two bad windows apart

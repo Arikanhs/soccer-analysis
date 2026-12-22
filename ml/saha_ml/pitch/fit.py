@@ -481,23 +481,40 @@ def find_mountings(
     log("  camera position per window: " + ", ".join(
         f"{s / fps / 60:.0f} min ({p[0]:.1f}, {p[1]:.1f}, {p[2]:.1f})" for s, p in spots
     ))  # fmt: skip
-    cuts = []
-    ref = [spots[0][1]] if spots else []
-    for k in range(1, len(spots)):
-        here = spots[k][1]
-        nxt = spots[k + 1][1] if k + 1 < len(spots) else here
-        base = np.median(ref, axis=0)
-        if np.linalg.norm(here - base) > mc.remount_m and np.linalg.norm(nxt - base) > mc.remount_m:
-            cuts.append(spots[k][0])
-            ref = [here]
-        else:
-            ref.append(here)
-    edges = [covered[0], *cuts, covered[1] + 1]
+    edges = [covered[0], *remounts(spots, mc.remount_m), covered[1] + 1]
     out = []
     for a, b in pairwise(edges):
         ms = [m for (s, _), m in zip(spots, solved, strict=True) if a <= s < b]
         out.append((a, b - 1, _median_mounting(ms) if ms else None))
     return out
+
+
+def remounts(spots: Sequence[tuple[int, np.ndarray]], remount_m: float) -> list[int]:
+    """Where the camera moved, from each window's solved position (start frame, position): a
+    window more than `remount_m` from the windows before it, with the next window close to it
+    and away from them too. A window that only the window before or after it disagrees with is
+    a bad solve: the first window when the second disagrees, and the last one (2026-12-09 and
+    2026-12-02 split off a few minutes this way)."""
+    cuts: list[int] = []
+    ref = [spots[0][1]] if spots else []
+    for k in range(1, len(spots)):
+        here = spots[k][1]
+        base = np.median(ref, axis=0)
+        nxt = spots[k + 1][1] if k + 1 < len(spots) else None
+        if (
+            nxt is not None
+            and np.linalg.norm(here - base) > remount_m
+            and np.linalg.norm(nxt - base) > remount_m
+            and np.linalg.norm(nxt - here) <= remount_m
+        ):
+            if len(ref) == 1:  # the run before is one window that nothing confirmed
+                ref = [here]
+                continue
+            cuts.append(spots[k][0])
+            ref = [here]
+        else:
+            ref.append(here)
+    return cuts
 
 
 def _median_mounting(ms: list[Mounting]) -> Mounting:
@@ -542,7 +559,13 @@ def motion_steps(traj: np.ndarray, steps: np.ndarray, m: Mounting) -> tuple[np.n
     jac = jac.reshape(len(before), 18, 4)
     r = r.reshape(len(before), 18)
     a = np.einsum("tmk,tml->tkl", jac, jac) + 1e-9 * np.eye(4)
-    delta = -np.linalg.solve(a, np.einsum("tmk,tm->tk", jac, r)[..., None])[..., 0]
+    g = np.einsum("tmk,tm->tk", jac, r)
+    try:
+        delta = -np.linalg.solve(a, g[..., None])[..., 0]
+    except np.linalg.LinAlgError:  # a frame whose camera can't explain the movement at all
+        delta = np.zeros_like(g)
+        for t in np.flatnonzero(np.isfinite(a).all((1, 2)) & np.isfinite(g).all(1)):
+            delta[t] = -np.linalg.lstsq(a[t], g[t], rcond=None)[0]
     left = r + np.einsum("tmk,tk->tm", jac, delta)
     return delta, np.sqrt((left**2).mean(1))
 
