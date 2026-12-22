@@ -357,7 +357,7 @@ Processed: 91928 frames.
 
 | Date | Model | Players seen % | Players seen, good camera % | Pitch in the picture % | Least seen zone % | People kept on the turf % | Frames flagged % | Notes |
 |---|---|--:|--:|--:|--:|--:|--:|---|
-| 2026-12-22 | positions stage | 58.8 | 58.5 | 41.8 | 17.4 | 99.4 | 0.6 | least seen: the right third, near half; the same 2 times |
+| 2026-12-22 | positions stage | 58.8 | 58.5 | 41.8 | 17.4 | 99.4 | 0.6 | least seen: the right third, near half; the same 3 times |
 
 ### 2026-12-02
 
@@ -366,7 +366,7 @@ Processed: 81855 frames.
 | Date | Model | Players seen % | Players seen, good camera % | Pitch in the picture % | Least seen zone % | People kept on the turf % | Frames flagged % | Notes |
 |---|---|--:|--:|--:|--:|--:|--:|---|
 | 2026-12-22 | positions stage | 62.9 | 62.9 | 46.9 | 27.3 | 99.4 | 0.0 | least seen: the right third, near half |
-| 2026-12-22 | positions stage | 62.9 | 62.9 | 46.8 | 27.2 | 99.4 | 0.0 | least seen: the right third, near half; the same 2 times |
+| 2026-12-22 | positions stage | 62.9 | 62.9 | 46.8 | 27.2 | 99.4 | 0.0 | least seen: the right third, near half; the same 3 times |
 
 ### 2026-11-26
 
@@ -374,7 +374,7 @@ Processed: 78067 frames.
 
 | Date | Model | Players seen % | Players seen, good camera % | Pitch in the picture % | Least seen zone % | People kept on the turf % | Frames flagged % | Notes |
 |---|---|--:|--:|--:|--:|--:|--:|---|
-| 2026-12-22 | positions stage | 66.1 | 66.1 | 45.6 | 23.7 | 99.5 | 0.0 | least seen: the left third, near half; the same 2 times |
+| 2026-12-22 | positions stage | 66.1 | 66.1 | 45.6 | 23.7 | 99.5 | 0.0 | least seen: the left third, near half; the same 3 times |
 
 ### 2026-10-21
 
@@ -382,7 +382,7 @@ Processed: 85996 frames.
 
 | Date | Model | Players seen % | Players seen, good camera % | Pitch in the picture % | Least seen zone % | People kept on the turf % | Frames flagged % | Notes |
 |---|---|--:|--:|--:|--:|--:|--:|---|
-| 2026-12-22 | positions stage | 64.1 | 64.0 | 42.9 | 16.4 | 97.7 | 0.3 | golden match: looked at, never tuned on; least seen: the left third, near half; the same 2 times |
+| 2026-12-22 | positions stage | 64.1 | 64.0 | 42.9 | 16.4 | 97.7 | 0.3 | golden match: looked at, never tuned on; least seen: the left third, near half; the same 3 times |
 
 ### 2026-12-09
 
@@ -390,7 +390,7 @@ Processed: 86494 frames.
 
 | Date | Model | Players seen % | Players seen, good camera % | Pitch in the picture % | Least seen zone % | People kept on the turf % | Frames flagged % | Notes |
 |---|---|--:|--:|--:|--:|--:|--:|---|
-| 2026-12-22 | positions stage | 53.3 | 50.9 | 35.6 | 3.5 | 92.8 | 6.4 | least seen: the right third, near half; the same 2 times |
+| 2026-12-22 | positions stage | 53.3 | 50.9 | 35.6 | 3.5 | 92.8 | 6.4 | least seen: the right third, near half; the same 3 times |
 
 ## Labeling helpers
 

@@ -126,6 +126,18 @@ The report says the labels were pre-filled and by which detector. Identities, po
 - **Jumpy dots.** On `2026-11-11`, 9.4% of the frame-to-frame steps of the raw positions were faster than 10 m/s, which no player runs. They are each box's own, not the camera's: removing the move all dots share in a frame doesn't reduce them. Most come from far players (21% of steps for boxes under 80 px tall, 5% over 120 px), where a few pixels of the feet's edge (a foot lifted, someone in front) is half a metre. The camera and the boxes are in step: placing them with the camera of one frame earlier or later is worse.
 - So each track is smoothed over time (a Kalman smoother, `smooth_*` in `configs/positions.yaml`). Each position counts by how precise it is there: the pitch distance of 1 pixel of its feet (or head) row, more for a head. A position far off the smoothed path counts less. The smoother's settings came out within about 1 cm of each other when blocks of 10 frames were hidden and predicted (median 11–14 cm, p90 43–51 cm on `2026-11-11` and `2026-12-02`). The chosen ones leave 0.5% (`2026-11-11`) and 0.3% (`2026-12-02`) of steps faster than 10 m/s. `people.parquet` keeps the raw positions beside the smoothed ones, with each one's uncertainty and the smoothed speed.
 - **The ball in the air.** The ball is placed as if on the turf. A ball in the air is on the same line from the camera but higher, so it is placed too far away: on golden, 9.3% of its positions were past the boards. Now a ball past the boards, over the horizon, or rushing away faster than 35 m/s is marked in the air (7–14% of ball frames on the five matches). Across a stretch of at most 4 s in the air, it is shown on the straight line from where it left the turf to where it came back. That is enough for the minimap and for passes (where a pass starts and ends). The flight itself (height, where it really is above the pitch) needs a fit with gravity: later, when crosses and shots are counted.
+- **A lost ball** (2026-12-22, after the captain watched the golden excerpt). High balls were still missing from the minimap most of the time: the camera often doesn't follow a high ball, so the track stage has no ball at all. On the golden excerpt (minutes 2–7), 38% of frames had no ball. Half of those stretches sit next to a ball in the air, most under 3 s. So a stretch where the ball is lost is bridged the same way, with the same 4 s limit chosen before (not tuned on golden): the straight line from where it was last on the turf to where it was next. The minimap draws it as a grey ring ("not seen"), so it doesn't pretend to know. `ball.parquet` now has a row per frame and a `seen` column.
+  The ball is now shown in this share of each match's frames, and the share of frames that are lost and bridged:
+
+  | Match | Ball seen | Shown | Lost and bridged |
+  |---|--:|--:|--:|
+  | `2026-10-21` (golden) | 64% | 70.5% | 12.4% |
+  | `2026-11-11` | 60% | 71.6% | 15.5% |
+  | `2026-11-26` | 61% | 74.4% | 14.6% |
+  | `2026-12-02` | 49% | 63.7% | 16.2% |
+  | `2026-12-09` | 47% | 55.2% | 11.3% |
+
+  On the golden excerpt, the ball is shown in 74% of frames, up from 60%. Every stretch still without it is over 4 s, the longest 23 s: the camera lost the ball for long, or play stopped.
 
 ### What the camera sees (the positions stage, no labels)
 

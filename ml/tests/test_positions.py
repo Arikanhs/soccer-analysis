@@ -178,11 +178,15 @@ def test_the_stage_writes_people_and_the_ball(
     assert sum(people["kept"]) == int((np.isin(track, [1, 3, 4, 6]) & (frame < N)).sum())
     assert people["camera_flagged"][-1] and not people["camera_flagged"][0]
     b = pq.read_table(folder / ps.BALL).to_pydict()
-    assert b["frame"] == [0, 2] and b["interpolated"] == [False, True]
+    assert b["frame"] == [0, 1, 2] and b["interpolated"] == [False, False, True]
+    assert b["seen"] == [True, False, True] and not any(b["in_air"])
+    # the lost frame is shown on the line between its neighbours
     assert np.allclose(np.column_stack([b["x_m"], b["y_m"]]), [38, 9], atol=0.01)
+    assert np.isnan(b["raw_x_m"][1])
     info = json.loads((folder / ps.INFO).read_text())
     assert info["status"]["near_boards"] == 2 * N and info["status"]["no_camera"] == 1
-    assert info["ball_placed"] == 2
+    assert info["ball_placed"] == 2 and info["ball_seen"] == 2
+    assert info["ball_shown"] == 3 and info["ball_shown_lost"] == 1
     seen = info["visibility"]
     # players 1, 3, 4 and 6 (the first 5 frames) of 12 on the pitch, at the 40 frames with a camera
     assert seen["player_visibility"] == pytest.approx((3 * N + 5) / (12 * N))
@@ -239,3 +243,17 @@ def test_a_ball_in_the_air_is_shown_between_where_it_left_and_landed() -> None:
     a, b = np.flatnonzero(air)[[0, -1]] + [-1, 1]
     w = (frame[up] - a) / (b - a)
     assert np.allclose(shown[up], (1 - w)[:, None] * xy[a] + w[:, None] * xy[b])
+
+
+def test_a_lost_ball_is_bridged_only_over_a_short_stretch() -> None:
+    fps = 30.0
+    frame = np.arange(600)
+    xy = np.column_stack([10 + 2 * frame / fps, np.full(600, 8.0)])  # rolling at 2 m/s
+    xy[40:100] = np.nan  # lost for 2 s: bridged
+    xy[200:400] = np.nan  # lost for 6.7 s: too long to guess
+    air, shown = ps.ball_in_air(frame, xy, fps, CFG, PITCH.length, PITCH.width)
+    assert air[40:100].all() and air[200:400].all() and not air[:40].any()
+    assert np.allclose(
+        shown[40:100], np.column_stack([10 + 2 * frame[40:100] / fps, np.full(60, 8)])
+    )
+    assert np.isnan(shown[200:400]).all() and np.allclose(shown[400:], xy[400:])

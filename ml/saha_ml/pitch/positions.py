@@ -22,7 +22,10 @@ near, by about 10% of their distance from the camera per 0.17 m. Each box gets a
 - `no_camera`: the frame has no fitted camera. Not placed, not kept.
 
 The ball is placed with its centre `ball_height_m` above the turf: exact on the ground; a ball
-in the air is placed too far from the camera.
+in the air is placed too far from the camera. So across a stretch in the air, and across one
+where the ball was lost (often a high ball the camera didn't follow), the ball is shown on the
+straight line from where it was last on the turf to where it was next, for up to
+`ball_bridge_max_s`.
 
 Visibility (the brief's 4.3: how much running the camera can see). Per-player visibility needs
 to know who is who (M4); until then the stage measures the average over the players, which is
@@ -35,8 +38,9 @@ the share of the pitch in the picture: per square of `coverage_cell_m`, on every
 data/matches/<match_id>/positions/
     people.parquet   one row per box the track stage kept: frame, track_id, role, x_m, y_m (null
                      when not placed), status, kept (on the turf), camera confidence and flag
-    ball.parquet     one row per frame with a ball: frame, x_m, y_m, interpolated, camera
-                     confidence and flag
+    ball.parquet     one row per frame: frame, x_m, y_m (where to show the ball, nan when
+                     unknown), seen (the track stage had the ball), in_air, raw_x_m, raw_y_m (as
+                     if on the turf), interpolated, camera confidence and flag
     positions.json   counts per status, visibility, the settings, the inputs
     coverage.png     how often each part of the pitch is in the picture
 """
@@ -310,10 +314,11 @@ def ball_in_air(
 ) -> tuple[np.ndarray, np.ndarray]:
     """Which of the ball's positions (placed as if on the turf) are of a ball in the air, and
     where to show the ball: its place where it's on the turf, and across a stretch in the air
-    of at most `ball_bridge_max_s`, the straight line from where it left the turf to where it
-    came back (nan beyond that). A ball in the air is placed too far from the camera: past the
-    boards (`ball_margin_m`), over the horizon, or rushing away faster than `ball_max_speed_mps`.
-    Stretches in the air less than `ball_air_merge_s` apart are one."""
+    or lost (nan in `xy`) of at most `ball_bridge_max_s`, the straight line from where it left
+    the turf to where it came back (nan beyond that). A ball in the air is placed too far from
+    the camera: past the boards (`ball_margin_m`), over the horizon, or rushing away faster than
+    `ball_max_speed_mps`. Stretches less than `ball_air_merge_s` apart are one. A lost frame
+    comes back as in the air here: the caller knows which frames had no ball at all."""
     n = len(frames)
     shown = xy.copy()
     air = np.zeros(n, bool)
@@ -323,11 +328,13 @@ def ball_in_air(
     x, y = xy[:, 0], xy[:, 1]
     with np.errstate(invalid="ignore"):
         air = ~np.isfinite(x) | (x < -mg) | (x > length + mg) | (y < -mg) | (y > width + mg)
-        gap = np.diff(frames) / fps
-        fast = np.hypot(*np.diff(xy, axis=0).T) / gap > cfg.ball_max_speed_mps
+        # speed between placed positions, across any lost frames between them
+        ok = np.flatnonzero(np.isfinite(x))
+        gap = np.diff(frames[ok]) / fps
+        fast = np.hypot(*np.diff(xy[ok], axis=0).T) / gap > cfg.ball_max_speed_mps
     near = gap <= cfg.ball_air_merge_s
-    air[1:] |= fast & near
-    air[:-1] |= fast & near
+    air[ok[1:][fast & near]] = True
+    air[ok[:-1][fast & near]] = True
     # join stretches in the air that are close in time
     idx = np.flatnonzero(air)
     for a, b in pairwise(idx):
@@ -559,29 +566,32 @@ def run_positions(
 
     b = pq.read_table(track_dir(match_id) / "ball.parquet").to_pydict()
     bf = np.array(b["frame"], np.int64)
-    has = np.array([v is not None for v in b["img_x"]])
-    bf = bf[has]
+    seen_ball = np.array([v is not None for v in b["img_x"]])
     pix = np.column_stack(
-        [np.array(b["img_x"], object)[has], np.array(b["img_y"], object)[has]]
+        [np.array(b["img_x"], object)[seen_ball], np.array(b["img_y"], object)[seen_ball]]
     ).astype(float)
     bxy = np.full((len(bf), 2), np.nan)
-    which = np.where(bf < len(fit.which), fit.which[np.minimum(bf, len(fit.which) - 1)], -1)
+    at = np.flatnonzero(seen_ball)
+    which = np.where(bf[at] < len(fit.which), fit.which[np.minimum(bf[at], len(fit.which) - 1)], -1)
     for mi, m in enumerate(fit.mountings):
         rows = np.flatnonzero(which == mi)
         if len(rows):
-            g, h = to_pitch(pix[rows, None, :], fit.params[bf[rows]], m, z=cfg.ball_height_m)
-            bxy[rows[h[:, 0]]] = g[h[:, 0], 0]
+            g, h = to_pitch(pix[rows, None, :], fit.params[bf[at[rows]]], m, z=cfg.ball_height_m)
+            bxy[at[rows[h[:, 0]]]] = g[h[:, 0], 0]
     bat = np.where(bf < len(fit.confidence), bf, len(fit.confidence))
-    in_air, shown = ball_in_air(bf, bxy, fps, cfg, pitch.length, pitch.width)
+    # lost frames are bridged like a ball in the air, but only a ball that was seen is "in the air"
+    air, shown = ball_in_air(bf, bxy, fps, cfg, pitch.length, pitch.width)
+    in_air = air & seen_ball
     ball = pa.table(
         {
             "frame": pa.array(bf, pa.int32()),
             "x_m": pa.array(np.round(shown[:, 0], 3), pa.float32()),
             "y_m": pa.array(np.round(shown[:, 1], 3), pa.float32()),
+            "seen": pa.array(seen_ball),
             "in_air": pa.array(in_air),
             "raw_x_m": pa.array(np.round(bxy[:, 0], 3), pa.float32()),
             "raw_y_m": pa.array(np.round(bxy[:, 1], 3), pa.float32()),
-            "interpolated": pa.array(np.array(b["interpolated"], bool)[has]),
+            "interpolated": pa.array(np.array(b["interpolated"], bool)),
             "camera_confidence": pa.array(np.round(conf_all[bat], 3), pa.float32()),
             "camera_flagged": pa.array(flag_all[bat]),
         }
@@ -617,9 +627,11 @@ def run_positions(
         "dropped": int((~kept).sum()),
         "kept_per_frame_median": float(np.median(kept_per_frame)) if len(frames_with) else None,
         "ball_frames": len(bf),
+        "ball_seen": int(seen_ball.sum()),
         "ball_placed": int(np.isfinite(bxy[:, 0]).sum()),
         "ball_in_air": int(in_air.sum()),
         "ball_shown": int(np.isfinite(shown[:, 0]).sum()),
+        "ball_shown_lost": int((np.isfinite(shown[:, 0]) & ~seen_ball).sum()),
         "visibility": {
             **seen,
             "pitch_in_picture": coverage["pitch_in_picture"],
@@ -640,7 +652,8 @@ def run_positions(
     log(
         f"{match_id}: {len(frame)} boxes: {', '.join(f'{s} {v}' for s, v in share.items())}; "
         f"kept {kept.sum()} ({100 * kept.mean():.1f}%), median {info['kept_per_frame_median']:g} "
-        f"a frame; ball placed in {info['ball_placed']} frames; players seen "
+        f"a frame; ball placed in {info['ball_placed']} frames, shown in {info['ball_shown']} "
+        f"({info['ball_shown_lost']} of them lost and bridged); players seen "
         f"{100 * seen.get('player_visibility', 0):.0f}% ({100 * seen.get('player_visibility_good_camera', 0):.0f}% "
         f"with a good camera), pitch in the picture {100 * coverage['pitch_in_picture']:.0f}%; "
         f"{time.monotonic() - started:.0f} s"

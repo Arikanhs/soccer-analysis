@@ -40,6 +40,7 @@ LINES = (0, 220, 255)
 LINES_FLAGGED = (0, 0, 255)
 DROPPED = (150, 150, 150)
 BALL = (0, 230, 255)
+BALL_LOST = (200, 200, 200)
 FILLED = (255, 255, 255)
 BACKGROUND = (32, 32, 32)
 TURF = (40, 70, 40)
@@ -47,6 +48,13 @@ SEEN = (60, 115, 60)
 MARKINGS = (225, 225, 225)
 MARGIN_M = 3.0  # drawn around the pitch, so people just outside it show
 FEET = ("on_turf",)
+LEGEND = (
+    "people: dot placed by the feet   ring: by the head (rough)   grey x: dropped (not on the "
+    "turf)   light: what the camera sees",
+    "ball: yellow dot on the turf   white ring: filled in by the tracker   big yellow ring: in "
+    "the air   big grey ring: not seen (on the line from where it was last seen to where it "
+    "was next)",
+)
 
 
 class Minimap:
@@ -56,15 +64,14 @@ class Minimap:
         self.pitch = pitch
         self.scale = width / (pitch.length + 2 * MARGIN_M)
         self.width = width
-        self.height = round((pitch.width + 2 * MARGIN_M) * self.scale / 2) * 2 + 48
+        self.height = round((pitch.width + 2 * MARGIN_M) * self.scale / 2) * 2 + 64
         self.base = np.full((self.height, width, 3), BACKGROUND, np.uint8)
         cv2.rectangle(self.base, self.px((0, 0)), self.px((pitch.length, pitch.width)), TURF, -1)
-        cv2.putText(
-            self.base,
-            "dot: placed by the feet   ring: by the head (rough)   grey x: dropped (not on the "
-            "turf)   yellow: the ball (big ring: in the air)   light: what the camera sees",
-            (6, self.height - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (200, 200, 200), 1, cv2.LINE_AA,
-        )  # fmt: skip
+        for row, text in enumerate(LEGEND):
+            cv2.putText(
+                self.base, text, (6, self.height - 24 + 16 * row),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.42, (200, 200, 200), 1, cv2.LINE_AA,
+            )  # fmt: skip
         self.lines = [self.px(line) for line in pitch.markings()]
 
     def px(self, xy) -> np.ndarray | tuple[int, int]:
@@ -158,13 +165,15 @@ def render_minimap(
         )
     b = pq.read_table(positions_dir(match_id) / BALL_FILE).to_pydict()
     air = b.get("in_air") or [False] * len(b["frame"])
+    seen = b.get("seen") or [True] * len(b["frame"])
     balls = {
-        f: (x, y, filled, up)
-        for f, x, y, filled, up in zip(
-            b["frame"], b["x_m"], b["y_m"], b["interpolated"], air, strict=True
+        f: (x, y, filled, up, lost)
+        for f, x, y, filled, up, lost in zip(
+            b["frame"], b["x_m"], b["y_m"], b["interpolated"], air,
+            [not v for v in seen], strict=True,
         )
         if first - fps <= f < last and x is not None and np.isfinite(x)
-    }
+    }  # fmt: skip
 
     w = load_track_config().render.width
     scale = w / size[0]
@@ -258,8 +267,12 @@ def render_minimap(
                     pts = mini.px(np.array([(x, y) for x, y, *_ in path]))
                     cv2.polylines(board, [pts], False, BALL, 1, cv2.LINE_AA)
                 if frame in balls:
-                    x, y, filled, up = balls[frame]
-                    if up:  # in the air: on the line from where it left the turf to where it landed
+                    x, y, filled, up, lost = balls[frame]
+                    if lost:  # not seen: somewhere near the line between where it was last and next
+                        cv2.circle(board, mini.px((x, y)), 8, BALL_LOST, 2, cv2.LINE_AA)
+                    elif (
+                        up
+                    ):  # in the air: on the line from where it left the turf to where it landed
                         cv2.circle(board, mini.px((x, y)), 8, BALL, 2, cv2.LINE_AA)
                     else:
                         cv2.circle(
