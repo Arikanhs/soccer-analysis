@@ -254,6 +254,12 @@ Labeled: ball in 696 of 1260 frames.
 | 2026-12-14 | path + wasb-1024/2026-12-13_v3 (`wasb-1024/2026-12-13_v3`) | **74.7** | 83.9 | 79.0 | 0.4 | 0.00 | 2026-12-07_ball-trial was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-08_ball-v1 was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-09_ball-near was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-11_ball-fast was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-12_ball-foot was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-12_ball-yellow was labeled from a pre-fill: the path and the detector may score a little high |
 | 2026-12-14 | path + wasb-1024/2026-12-13_v3, its dots only continue tracks (`wasb-1024/2026-12-13_v3`) | 74.4 | 85.9 | 79.8 | 0.3 | 0.00 | 2026-12-07_ball-trial was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-08_ball-v1 was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-09_ball-near was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-11_ball-fast was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-12_ball-foot was labeled from a pre-fill: the path and the detector may score a little high; 2026-12-12_ball-yellow was labeled from a pre-fill: the path and the detector may score a little high |
 
+## Pitch keypoint training: its own validation
+
+Each `saha pitch train` run's score on frames set aside from its own training labels (configs/keypoints.yaml), per keypoint in each frame, at the threshold it chose there: a guide, not a test. A keypoint is found within `match_px` of its label.
+
+Nothing measured yet.
+
 ## Tracking runs
 
 Counts from `saha run-match --stage track`. No labels are involved, so these are not accuracy: longer tracklets and more frames with a ball are only hints.

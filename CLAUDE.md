@@ -24,15 +24,23 @@ Video analytics for our amateur 6v6 (halı saha) team. An offline ML pipeline (`
   - a rectangular box in front of each goal;
   - a full-width line in each half;
   - short white dashes across the turf by the near boards.
+  - a square at the far boards around the halfway line, with a short white line between it and the boards. The square is yellow on the flags pitch and white on the other (captain, 2026-12-15), and its crossing with the halfway line is `yellow_halfway_far` on both.
   - The flags pitch also has a yellow rectangle by the near boards at the bench end.
-  - Open: what the dashes and the yellow marks are.
-  - The pitch isn't taped yet (2026-12-14): meters use the venue's 130×60 ft and placeholder markings, as `configs/pitch/home_arena.yaml` says.
+  - Open: what the dashes and the other yellow marks are.
+  - The pitch isn't taped yet. The captain paced it heel to toe (2026-12-17): about 56 × 25 m, not the venue's 130×60 ft. The labeled frames agree. See `configs/pitch/home_arena.yaml`.
 - **Keypoint labels:**
   - The CVAT project **Pitch keypoints (M3)** has one point label per keypoint of `home_arena.yaml`. Rules are in docs/labeling.md, "Pitch keypoints".
   - `saha sample-frames --pitch` marks a dataset's kind, so push and pull go to that project.
   - x = 0 is the goal on the camera's left.
   - The centre circle's left and right points were dropped (nothing marks them): 23 keypoints.
-  - First a trial of about 20 frames, as in M1 and M2, to time it and check the point list. Then the main batch, plus about 50 golden frames labeled from scratch for the reprojection error (docs/evaluation.md).
+  - First a trial of about 20 frames, as in M1 and M2, to time it and check the point list. Then the main batch (tasks 15 and 16, 80 frames, labeled by 2026-12-21), plus 48 golden frames for the reprojection error (task 17, docs/evaluation.md).
+  - **Every labeling task is pre-filled for the captain to check, golden and held-out ones included** (captain, 2026-12-21). The golden pitch frames are pre-filled by hand, not by a model.
+  - All pulled on 2026-12-21: trial 158 points, tasks 15 and 16 681, golden 426 (48 frames).
+- **Keypoint model** (`saha pitch train`, `configs/keypoints.yaml`, `saha_ml/pitch/`):
+  - A heatmap and an offset per keypoint, on an ImageNet-pretrained ResNet-50 from torchvision with a small feature pyramid; no new library.
+  - It trains on 768×432 crops of the frame shrunk to 1280 wide, since a whole frame doesn't fit a GPU's memory, and is watched on whole frames.
+  - Trained in Colab (`notebooks/colab/train_keypoints.ipynb`): on the Colab disk, and only the finished run (`best.pt` ≈ 100 MB, `train.json`) goes to Drive, as Drive has about 1 GB free (2026-12-21).
+  - Next: a timing run, the full run, then scoring on the golden frames and the camera fit.
 
 ### M2 results (merged 2026-12-14)
 
@@ -71,7 +79,8 @@ Video analytics for our amateur 6v6 (halı saha) team. An offline ML pipeline (`
   - Subs are rolling.
   - A team 3 goals behind gets one extra player (at most 7 a side), and a blue card sends a player off for 2 minutes. So tracking takes everyone on the turf, never a fixed 6.
   - Penalties come only in tied playoff games, and aren't tracked.
-  - The pitch is about 130×60 ft; the captain will tape it.
+  - The pitch is about 56 × 25 m (paced, 2026-12-17; docs/project-facts.md); the captain will tape it.
+  - **Both pitches are the same size** (captain, 2026-12-11, again 2026-12-17). One pitch config serves both; never treat them as different sizes.
 - **Matches:**
   - Five are ingested: `2026-12-02`, `2026-11-26`, `2026-11-11` and `2026-12-09` for training, and `2026-10-21`, the golden match (`ml/configs/golden.yaml`).
   - The first three use a white ball; `2026-12-09` and the golden match a yellow one.
@@ -106,6 +115,7 @@ Update this section when a phase starts and when it ends.
 | `cd ml && uv sync --group train` | Adds RF-DETR's training code (for `saha detect train`, run in Colab); `make setup` installs the detector itself |
 | `cd ml && uv run saha detect bakeoff [--only <name>]` | Scores the detectors in `configs/detect.yaml`, pretrained and fine-tuned, on the trial and held-out frames; report in `data/reports/detect/` |
 | `cd ml && uv run saha detect train <run>` | Fine-tunes a detector on the labeled batch (`train` in `configs/detect.yaml`); weights in `models/<run>/<date>_<tag>/`. Runs in Colab with `notebooks/colab/train_detector.ipynb` |
+| `cd ml && uv run saha pitch train <run> [--epochs N] [--resume <run>/<folder>]` | Trains the pitch keypoint model (`train` in `configs/keypoints.yaml`) on the labeled keypoint frames, never golden ones; weights in `models/<run>/<date>_<tag>/`. Runs in Colab with `notebooks/colab/train_keypoints.ipynb` |
 | `cd ml && uv run saha detect prefill <dataset>` | Pre-fills a dataset's boxes and roles with the detector, to correct in CVAT; refuses held-out frames, and golden ones unless `--allow-golden`. Boxes clearly outside the boards are dropped; `saha detect drop-outside <dataset>` does that for a task already in CVAT |
 | `cd ml && uv run saha progress` | Adds every measured result on disk (reports, training runs in `models/`, tracking runs) to the accuracy history and rewrites [docs/metrics.md](docs/metrics.md). Bakeoffs, `saha ball eval` and tracking runs do it themselves when they finish |
 | `cd ml && uv run saha --help` | Shows the pipeline CLI |

@@ -32,6 +32,8 @@ detect_app = typer.Typer(no_args_is_help=True, help="Detection (Phase M2).")
 app.add_typer(detect_app, name="detect")
 ball_app = typer.Typer(no_args_is_help=True, help="The multi-frame ball model (Phase M2).")
 app.add_typer(ball_app, name="ball")
+pitch_app = typer.Typer(no_args_is_help=True, help="Pitch registration (Phase M3).")
+app.add_typer(pitch_app, name="pitch")
 
 CheckOption = Annotated[
     bool, typer.Option("--check", help="Only report stale files (exit 1); write nothing.")
@@ -799,3 +801,49 @@ def ball_eval(
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from exc
     _record_progress()
+
+
+@pitch_app.command("train")
+def pitch_train(
+    run: Annotated[str, typer.Argument(help="A run in configs/keypoints.yaml (train.runs)")],
+    tag: Annotated[str, typer.Option("--tag", help="Version tag for the output folder")] = "v1",
+    epochs: Annotated[
+        int | None, typer.Option("--epochs", help="Override the epochs (quick checks)")
+    ] = None,
+    limit: Annotated[
+        int | None, typer.Option("--limit", help="Use only this many frames (quick checks)")
+    ] = None,
+    device: Annotated[
+        str | None, typer.Option("--device", help="cuda, mps or cpu (default: the config's)")
+    ] = None,
+    dataset: Annotated[
+        list[str] | None,
+        typer.Option("--dataset", help="Train on this dataset instead of the config's; repeatable"),
+    ] = None,
+    resume: Annotated[
+        str | None,
+        typer.Option(
+            "--resume",
+            help="Continue a stopped run, <run>/<folder>, after its last epoch (last.pt)",
+        ),
+    ] = None,
+) -> None:
+    """Train the pitch keypoint model on the labeled frames in configs/keypoints.yaml
+    (`train`); the weights go to models/<run>/<date>_<tag>/. Runs in Colab
+    (train_keypoints.ipynb)."""
+    from saha_ml.pitch.train import train
+
+    try:
+        train(
+            run,
+            tag=tag,
+            epochs=epochs,
+            limit=limit,
+            device=device,
+            datasets=dataset,
+            resume=resume,
+            log=typer.echo,
+        )
+    except (RuntimeError, ValueError, FileNotFoundError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc

@@ -17,7 +17,8 @@ Training runs (in Colab) are picked up from models/ the next time it runs on the
 - data/reports/ball/valid_*.json (`validation`): `saha ball eval --on validation`, the ball
   methods on one model's own validation clips, where the ball step's settings are chosen;
 - models/*/*/train.json (`validation`): each training run's score on its own validation slice,
-  part of its training labels: a guide while training, not a test;
+  part of its training labels: a guide while training, not a test (detector, ball model and
+  pitch keypoint model);
 - data/matches/*/track/track.json (`run`): tracking runs. No labels: counts, not accuracy;
 - data/reports/eval/*/results.json (area `golden`, `test`): `saha eval` on a golden match,
   the detectors and what the track stage keeps (people, the ball per frame).
@@ -267,6 +268,17 @@ def from_training(path: Path) -> list[Entry]:
         "git_commit": t.get("git_commit"),
         "notes": notes,
     }
+    if t.get("task") == "pitch-keypoints":  # the pitch keypoint model (saha_ml/pitch/train.py)
+        v = t.get("valid") or {}
+        keys = ("recall", "precision", "f1", "error_px", "error_px_median")
+        return [
+            entry(
+                area="pitch",
+                metrics={**{k: v.get(k) for k in keys}, "threshold": t.get("threshold")},
+                labeled={"keypoints": v.get("labeled", 0), "frames": v.get("frames", 0)},
+                **common,
+            )
+        ]
     if "valid" in t:  # the ball model
         v = t["valid"]
         scores = {k: v.get(k) for k in ("recall", "precision", "f1", "error_px")}
@@ -514,6 +526,14 @@ COLUMNS: dict[tuple[str, str], list[Col]] = {
     ],
     ("ball", "validation"): [c for c in BALL_TEST if c.key in ("recall", "precision", "f1")]
     + [c for c in BALL_TEST if c.key in ("error_px", "threshold")],
+    ("pitch", "validation"): [
+        _pct("recall", "Recall %"),
+        _pct("precision", "Precision %"),
+        _pct("f1", "F1 %"),
+        Col("error_px", "Error px", "px", "low"),
+        Col("error_px_median", "Median error px", "px", "low"),
+        Col("threshold", "Threshold", "num2", None),
+    ],
     ("tracking", "run"): [
         Col("tracklets", "Tracklets", "int", None),
         Col("tracklet_median_s", "Median tracklet s", "num", None),
@@ -571,6 +591,14 @@ SECTIONS = [
         "threshold it chose there, and (`saha ball eval --on validation`) the ball path with and "
         "without the model's dots on the same clips, where the ball step's settings are chosen: "
         "a guide, not a test.",
+    ),
+    (
+        "pitch",
+        "validation",
+        "Pitch keypoint training: its own validation",
+        "Each `saha pitch train` run's score on frames set aside from its own training labels "
+        "(configs/keypoints.yaml), per keypoint in each frame, at the threshold it chose there: a "
+        "guide, not a test. A keypoint is found within `match_px` of its label.",
     ),
     (
         "tracking",
