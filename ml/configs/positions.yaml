@@ -24,6 +24,30 @@ head_inside_m: 0.2
 min_on_turf_s: 0.5
 min_on_turf_share: 0.5
 ball_height_m: 0.11  # the ball's centre above the turf (a size 5 ball; 0.10 for a size 4)
+# A ball in the air, placed as if on the turf, lands too far from the camera: past the boards
+# (by more than ball_margin_m), over the horizon, or rushing away faster than ball_max_speed_mps
+# (a hard amateur shot is about 25 m/s). Stretches in the air less than ball_air_merge_s apart
+# are one; across one of at most ball_bridge_max_s, the ball is shown on the straight line from
+# where it left the turf to where it came back.
+ball_margin_m: 0.5
+ball_max_speed_mps: 35
+ball_air_merge_s: 0.3
+ball_bridge_max_s: 4.0
+# Each track's positions are smoothed over time (a Kalman smoother): a position counts by how
+# precise it is, smooth_box_px pixels of its feet (or head) row at that spot, plus
+# smooth_head_share of the distance for a head, at least smooth_min_m. A player's velocity
+# wanders by about smooth_velocity_mps per second. A position more than smooth_outlier_sigma
+# off the smoothed path counts less, over smooth_iterations passes. Chosen on 2026-11-11 and
+# 2026-12-02 (2026-12-22) with 1 frame in 5 hidden in blocks of 10 and predicted: px 1-4 and
+# m/s 2-8 all came within ~1 cm (median 11-14 cm, p90 43-51 cm); this has the best p90 and the
+# fewest steps faster than 10 m/s (9.4% raw on 2026-11-11, 0.5% smoothed). Hiding single
+# frames instead favours no smoothing: the boxes' noise lasts a few frames.
+smooth_box_px: 1.0
+smooth_min_m: 0.05
+smooth_head_share: 0.1
+smooth_velocity_mps: 2.0
+smooth_outlier_sigma: 3.0
+smooth_iterations: 3
 # Visibility: how often each part of the pitch is in the picture, per square of coverage_cell_m,
 # on every coverage_every_n_frames-th frame (coverage.png).
 coverage_cell_m: 1.0

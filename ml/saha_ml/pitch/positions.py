@@ -47,6 +47,7 @@ import json
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -79,6 +80,16 @@ class PositionsConfig(ConfigModel):
     min_on_turf_s: float = Field(ge=0)
     min_on_turf_share: float = Field(ge=0, le=1)
     ball_height_m: float = Field(ge=0)
+    ball_margin_m: float = Field(ge=0)
+    ball_max_speed_mps: float = Field(gt=0)
+    ball_air_merge_s: float = Field(ge=0)
+    ball_bridge_max_s: float = Field(ge=0)
+    smooth_box_px: float = Field(gt=0)
+    smooth_min_m: float = Field(gt=0)
+    smooth_head_share: float = Field(ge=0)
+    smooth_velocity_mps: float = Field(gt=0)
+    smooth_outlier_sigma: float = Field(gt=0)
+    smooth_iterations: int = Field(ge=1)
     coverage_cell_m: float = Field(gt=0)
     coverage_every_n_frames: int = Field(ge=1)
 
@@ -152,6 +163,187 @@ def box_status(
         by_feet = st == on_turf
         xy[rows[by_feet]] = feet[by_feet]
     return xy, status, over_turf
+
+
+def place_sigma(
+    frame: np.ndarray,
+    boxes: np.ndarray,
+    status: np.ndarray,
+    xy: np.ndarray,
+    fit: Any,
+    cfg: PositionsConfig,
+) -> np.ndarray:
+    """How uncertain each placed position is (m): `smooth_box_px` pixels of the row it was
+    placed from (the feet, or the head) at that spot on the pitch; for a head, also
+    `smooth_head_share` of the distance from the camera (people aren't all `head_height_m`
+    tall); at least `smooth_min_m`. Far from the camera a pixel is a lot of pitch."""
+    from saha_ml.pitch.geometry import to_pitch
+
+    sigma = np.full(len(frame), np.nan)
+    which = np.where(frame < len(fit.which), fit.which[np.minimum(frame, len(fit.which) - 1)], -1)
+    middle = (boxes[:, 0] + boxes[:, 2]) / 2
+    by_feet = status == STATUSES.index("on_turf")
+    for mi, m in enumerate(fit.mountings):
+        for feet in (True, False):
+            rows = np.flatnonzero((which == mi) & np.isfinite(xy[:, 0]) & (by_feet == feet))
+            if not len(rows):
+                continue
+            z = 0.0 if feet else cfg.head_height_m
+            v = boxes[rows, 3] if feet else boxes[rows, 1]
+            params = fit.params[frame[rows]]
+            a, ha = to_pitch(np.column_stack([middle[rows], v])[:, None], params, m, z=z)
+            b, hb = to_pitch(np.column_stack([middle[rows], v + 1])[:, None], params, m, z=z)
+            per_px = np.where(ha[:, 0] & hb[:, 0], np.hypot(*(b - a)[:, 0].T), 1e3)
+            s = cfg.smooth_box_px * per_px
+            if not feet:
+                dist = np.hypot(*(xy[rows] - np.asarray(m.position[:2])).T)
+                s = np.hypot(s, cfg.smooth_head_share * dist)
+            sigma[rows] = np.hypot(s, cfg.smooth_min_m)
+    return sigma
+
+
+def _rts(
+    starts: np.ndarray,
+    lengths: np.ndarray,
+    t: np.ndarray,
+    z: np.ndarray,
+    r: np.ndarray,
+    q: float,
+    v0: float,
+) -> tuple[np.ndarray, np.ndarray]:
+    """A constant-velocity Kalman filter and Rauch-Tung-Striebel smoother over many tracks at
+    once: observations z (M, 2) at times t (M,) with variances r (M,), each track a run
+    [start, start + length) of them. The velocity wanders by sqrt(q) m/s per second (white
+    acceleration, the same on both axes). Returns smoothed positions and velocities (M, 2)."""
+    n = len(t)
+    mf = np.zeros((n, 2, 2))  # filtered (axis, [position, velocity])
+    pf = np.zeros((n, 2, 2))  # its covariance ([position, velocity]^2), shared by both axes
+    mp = np.zeros((n, 2, 2))  # predicted
+    pp = np.zeros((n, 2, 2))
+    dts = np.zeros(n)
+    for k in range(int(lengths.max(initial=0))):
+        i = starts[lengths > k] + k
+        if k == 0:
+            mp[i, :, 0], mp[i, :, 1] = z[i], 0.0
+            pp[i] = [[1e6, 0.0], [0.0, v0**2]]
+        else:
+            dt = t[i] - t[i - 1]
+            dts[i] = dt
+            m0, p0 = mf[i - 1], pf[i - 1]
+            mp[i, :, 0] = m0[:, :, 0] + dt[:, None] * m0[:, :, 1]
+            mp[i, :, 1] = m0[:, :, 1]
+            a, b, d = p0[:, 0, 0], p0[:, 0, 1], p0[:, 1, 1]
+            pp[i, 0, 0] = a + 2 * dt * b + dt**2 * d + q * dt**3 / 3
+            pp[i, 0, 1] = pp[i, 1, 0] = b + dt * d + q * dt**2 / 2
+            pp[i, 1, 1] = d + q * dt
+        s = pp[i, 0, 0] + r[i]
+        gain = pp[i, :, 0] / s[:, None]  # (k, 2)
+        innov = z[i] - mp[i, :, 0]  # (k, 2 axes)
+        mf[i] = mp[i] + innov[:, :, None] * gain[:, None, :]
+        pf[i] = pp[i] - gain[:, :, None] * gain[:, None, :] * s[:, None, None]
+    ms = mf.copy()
+    for k in range(int(lengths.max(initial=0)) - 2, -1, -1):
+        i = starts[lengths > k + 1] + k
+        nx = i + 1
+        dt = dts[nx]
+        p, q2 = pf[i], pp[nx]
+        # G = P F^T inv(Pp), F = [[1, dt], [0, 1]]
+        pft = np.stack([p[:, :, 0] + dt[:, None] * p[:, :, 1], p[:, :, 1]], -1)  # (k, 2, 2): P F^T
+        det = q2[:, 0, 0] * q2[:, 1, 1] - q2[:, 0, 1] ** 2
+        inv = (
+            np.stack(
+                [
+                    np.stack([q2[:, 1, 1], -q2[:, 0, 1]], -1),
+                    np.stack([-q2[:, 1, 0], q2[:, 0, 0]], -1),
+                ],
+                1,
+            )
+            / det[:, None, None]
+        )
+        gain = pft @ inv
+        ms[i] = mf[i] + np.einsum("kij,kaj->kai", gain, ms[nx] - mp[nx])
+    return ms[:, :, 0], ms[:, :, 1]
+
+
+def smooth_tracks(
+    track: np.ndarray,
+    frame: np.ndarray,
+    xy: np.ndarray,
+    sigma: np.ndarray,
+    fps: float,
+    cfg: PositionsConfig,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Each track's positions smoothed over time (N, 2; nan where not placed) and its speed
+    (m/s): `_rts` with each position's uncertainty `sigma`, robustly, `smooth_iterations` times:
+    a position far from the smoothed path (`smooth_outlier_sigma`) counts less (Cauchy), so a
+    one-frame jump (a foot lifted, someone in front) is ignored."""
+    out = np.full((len(track), 2), np.nan)
+    speed = np.full(len(track), np.nan)
+    have = np.isfinite(xy[:, 0]) & np.isfinite(sigma)
+    order = np.lexsort((frame, track))
+    order = order[have[order]]
+    if not len(order):
+        return out, speed
+    starts = np.r_[0, np.flatnonzero(np.diff(track[order])) + 1]
+    lengths = np.diff(np.r_[starts, len(order)])
+    t = frame[order] / fps
+    z = xy[order]
+    r = sigma[order] ** 2
+    w = np.ones(len(order))
+    q = cfg.smooth_velocity_mps**2
+    for _ in range(cfg.smooth_iterations):
+        pos, vel = _rts(starts, lengths, t, z, r / w, q, cfg.smooth_velocity_mps)
+        d2 = ((z - pos) ** 2).sum(1) / (2 * r)
+        w = 1 / (1 + d2 / cfg.smooth_outlier_sigma**2)
+    out[order] = pos
+    speed[order] = np.hypot(*vel.T)
+    return out, speed
+
+
+def ball_in_air(
+    frames: np.ndarray,
+    xy: np.ndarray,
+    fps: float,
+    cfg: PositionsConfig,
+    length: float,
+    width: float,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Which of the ball's positions (placed as if on the turf) are of a ball in the air, and
+    where to show the ball: its place where it's on the turf, and across a stretch in the air
+    of at most `ball_bridge_max_s`, the straight line from where it left the turf to where it
+    came back (nan beyond that). A ball in the air is placed too far from the camera: past the
+    boards (`ball_margin_m`), over the horizon, or rushing away faster than `ball_max_speed_mps`.
+    Stretches in the air less than `ball_air_merge_s` apart are one."""
+    n = len(frames)
+    shown = xy.copy()
+    air = np.zeros(n, bool)
+    if not n:
+        return air, shown
+    mg = cfg.ball_margin_m
+    x, y = xy[:, 0], xy[:, 1]
+    with np.errstate(invalid="ignore"):
+        air = ~np.isfinite(x) | (x < -mg) | (x > length + mg) | (y < -mg) | (y > width + mg)
+        gap = np.diff(frames) / fps
+        fast = np.hypot(*np.diff(xy, axis=0).T) / gap > cfg.ball_max_speed_mps
+    near = gap <= cfg.ball_air_merge_s
+    air[1:] |= fast & near
+    air[:-1] |= fast & near
+    # join stretches in the air that are close in time
+    idx = np.flatnonzero(air)
+    for a, b in pairwise(idx):
+        if b - a > 1 and (frames[b] - frames[a]) / fps < cfg.ball_air_merge_s:
+            air[a:b] = True
+    shown[air] = np.nan
+    runs = np.split(np.flatnonzero(air), np.flatnonzero(np.diff(np.flatnonzero(air)) > 1) + 1)
+    for run in runs:
+        if not len(run):
+            continue
+        a, b = run[0] - 1, run[-1] + 1
+        if a < 0 or b >= n or (frames[b] - frames[a]) / fps > cfg.ball_bridge_max_s:
+            continue
+        w = ((frames[run] - frames[a]) / (frames[b] - frames[a]))[:, None]
+        shown[run] = (1 - w) * xy[a] + w * xy[b]
+    return air, shown
 
 
 def keep_boxes(
@@ -344,14 +536,20 @@ def run_positions(
     xy, status, kept = place_people(
         frame, boxes, track, fit, video.height, fps, cfg, pitch.length, pitch.width
     )
+    sigma = place_sigma(frame, boxes, status, xy, fit, cfg)
+    smooth_xy, speed = smooth_tracks(track, frame, xy, sigma, fps, cfg)
     at = np.where(frame < len(fit.confidence), frame, len(fit.confidence))
     people = pa.table(
         {
             "frame": pa.array(frame, pa.int32()),
             "track_id": t["track_id"],
             "role": t["role"],
-            "x_m": pa.array(np.round(xy[:, 0], 3), pa.float32()),
-            "y_m": pa.array(np.round(xy[:, 1], 3), pa.float32()),
+            "x_m": pa.array(np.round(smooth_xy[:, 0], 3), pa.float32()),
+            "y_m": pa.array(np.round(smooth_xy[:, 1], 3), pa.float32()),
+            "speed_mps": pa.array(np.round(speed, 2), pa.float32()),
+            "raw_x_m": pa.array(np.round(xy[:, 0], 3), pa.float32()),
+            "raw_y_m": pa.array(np.round(xy[:, 1], 3), pa.float32()),
+            "sigma_m": pa.array(np.round(sigma, 3), pa.float32()),
             "status": pa.array([STATUSES[s] for s in status]).dictionary_encode(),
             "kept": pa.array(kept),
             "camera_confidence": pa.array(np.round(conf_all[at], 3), pa.float32()),
@@ -374,11 +572,15 @@ def run_positions(
             g, h = to_pitch(pix[rows, None, :], fit.params[bf[rows]], m, z=cfg.ball_height_m)
             bxy[rows[h[:, 0]]] = g[h[:, 0], 0]
     bat = np.where(bf < len(fit.confidence), bf, len(fit.confidence))
+    in_air, shown = ball_in_air(bf, bxy, fps, cfg, pitch.length, pitch.width)
     ball = pa.table(
         {
             "frame": pa.array(bf, pa.int32()),
-            "x_m": pa.array(np.round(bxy[:, 0], 3), pa.float32()),
-            "y_m": pa.array(np.round(bxy[:, 1], 3), pa.float32()),
+            "x_m": pa.array(np.round(shown[:, 0], 3), pa.float32()),
+            "y_m": pa.array(np.round(shown[:, 1], 3), pa.float32()),
+            "in_air": pa.array(in_air),
+            "raw_x_m": pa.array(np.round(bxy[:, 0], 3), pa.float32()),
+            "raw_y_m": pa.array(np.round(bxy[:, 1], 3), pa.float32()),
             "interpolated": pa.array(np.array(b["interpolated"], bool)[has]),
             "camera_confidence": pa.array(np.round(conf_all[bat], 3), pa.float32()),
             "camera_flagged": pa.array(flag_all[bat]),
@@ -416,6 +618,8 @@ def run_positions(
         "kept_per_frame_median": float(np.median(kept_per_frame)) if len(frames_with) else None,
         "ball_frames": len(bf),
         "ball_placed": int(np.isfinite(bxy[:, 0]).sum()),
+        "ball_in_air": int(in_air.sum()),
+        "ball_shown": int(np.isfinite(shown[:, 0]).sum()),
         "visibility": {
             **seen,
             "pitch_in_picture": coverage["pitch_in_picture"],

@@ -6,12 +6,14 @@ people the track stage kept: boxes coloured by role if the positions stage keeps
 turf, grey if it drops them. Below, the pitch from above:
 
 - the turf the camera sees (lighter), and the camera at the near boards;
-- each person kept on the turf as a dot coloured by role, with their track number: filled where
+- each person kept on the turf as a dot coloured by role, with their track number, where the
+  smoothed track puts them (positions stage): filled where
   placed by the feet, hollow where placed by the head (rough: feet at the near boards or out of
   frame);
 - each person dropped as a small grey cross where they were placed (behind the boards, in the
   stands);
-- the ball (yellow; hollow where filled in across a gap) with its last second.
+- the ball (yellow; hollow where filled in across a gap) with its last second; in the air, a
+  big yellow ring on the straight line from where it left the turf to where it came back.
 
 Written to data/matches/<id>/review/minimap[_<start>s].mp4, at `render.width` pixels wide
 (configs/track.yaml). Needs the camera-fit and positions stages."""
@@ -60,7 +62,7 @@ class Minimap:
         cv2.putText(
             self.base,
             "dot: placed by the feet   ring: by the head (rough)   grey x: dropped (not on the "
-            "turf)   yellow: the ball   light: what the camera sees   triangle: the camera",
+            "turf)   yellow: the ball (big ring: in the air)   light: what the camera sees",
             (6, self.height - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (200, 200, 200), 1, cv2.LINE_AA,
         )  # fmt: skip
         self.lines = [self.px(line) for line in pitch.markings()]
@@ -155,9 +157,12 @@ def render_minimap(
             }
         )
     b = pq.read_table(positions_dir(match_id) / BALL_FILE).to_pydict()
+    air = b.get("in_air") or [False] * len(b["frame"])
     balls = {
-        f: (x, y, filled)
-        for f, x, y, filled in zip(b["frame"], b["x_m"], b["y_m"], b["interpolated"], strict=True)
+        f: (x, y, filled, up)
+        for f, x, y, filled, up in zip(
+            b["frame"], b["x_m"], b["y_m"], b["interpolated"], air, strict=True
+        )
         if first - fps <= f < last and x is not None and np.isfinite(x)
     }
 
@@ -250,14 +255,17 @@ def render_minimap(
                     )  # fmt: skip
                 path = [balls[f] for f in range(frame - trail, frame + 1) if f in balls]
                 if len(path) > 1:
-                    pts = mini.px(np.array([(x, y) for x, y, _ in path]))
+                    pts = mini.px(np.array([(x, y) for x, y, *_ in path]))
                     cv2.polylines(board, [pts], False, BALL, 1, cv2.LINE_AA)
                 if frame in balls:
-                    x, y, filled = balls[frame]
-                    cv2.circle(
-                        board, mini.px((x, y)), 5, FILLED if filled else BALL,
-                        1 if filled else -1, cv2.LINE_AA,
-                    )  # fmt: skip
+                    x, y, filled, up = balls[frame]
+                    if up:  # in the air: on the line from where it left the turf to where it landed
+                        cv2.circle(board, mini.px((x, y)), 8, BALL, 2, cv2.LINE_AA)
+                    else:
+                        cv2.circle(
+                            board, mini.px((x, y)), 5, FILLED if filled else BALL,
+                            1 if filled else -1, cv2.LINE_AA,
+                        )  # fmt: skip
                 conf = float(fit.confidence[frame])
                 text = (
                     f"{_clock(frame / fps)}  frame {frame}  camera confidence {conf:.2f}"

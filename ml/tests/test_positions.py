@@ -36,6 +36,16 @@ CFG = ps.PositionsConfig(
     min_on_turf_s=0.5,  # 15 frames at 30 fps
     min_on_turf_share=0.5,
     ball_height_m=0.11,
+    ball_margin_m=0.5,
+    ball_max_speed_mps=35,
+    ball_air_merge_s=0.3,
+    ball_bridge_max_s=4.0,
+    smooth_box_px=1.0,
+    smooth_min_m=0.05,
+    smooth_head_share=0.1,
+    smooth_velocity_mps=2.0,
+    smooth_outlier_sigma=3.0,
+    smooth_iterations=3,
     coverage_cell_m=1.0,
     coverage_every_n_frames=1,
 )
@@ -196,3 +206,36 @@ def test_the_minimap_draws_what_the_camera_sees() -> None:
     polygon = seen.astype(np.float32).reshape(-1, 1, 2)
     assert cv2.pointPolygonTest(polygon, tuple(map(float, middle[0])), False) > 0
     assert cv2.pointPolygonTest(polygon, (5.0, 20.0), False) < 0  # the far left: behind it
+
+
+def test_tracks_are_smoothed_and_a_jump_is_ignored() -> None:
+    rng = np.random.default_rng(1)
+    n = 90  # 3 s at 30 fps, walking at 2 m/s along the pitch
+    frame = np.r_[np.arange(n), np.arange(n)]
+    track = np.r_[np.full(n, 1), np.full(n, 2)]
+    truth = np.column_stack([10 + 2 * np.arange(n) / 30, np.full(n, 12.0)])
+    xy = np.r_[truth, truth + np.array([0, 5])] + rng.normal(0, 0.15, (2 * n, 2))
+    xy[40] += [0, 3]  # a foot hidden for a frame: 3 m off
+    xy[n + 10] = np.nan  # not placed
+    sigma = np.full(2 * n, 0.15)
+    smooth, speed = ps.smooth_tracks(track, frame, xy, sigma, 30.0, CFG)
+    err = np.hypot(*(smooth[:n] - truth).T)
+    assert err.max() < 0.15 and err[40] < 0.1  # the jump is ignored
+    assert np.abs(speed[5 : n - 5] - 2).max() < 0.5
+    assert np.isnan(smooth[n + 10]).all() and np.isfinite(smooth[n + 11]).all()
+    assert np.abs(smooth[n:, 1][np.isfinite(smooth[n:, 1])] - 17).max() < 0.15  # tracks apart
+
+
+def test_a_ball_in_the_air_is_shown_between_where_it_left_and_landed() -> None:
+    fps = 30.0
+    frame = np.arange(120)
+    xy = np.column_stack([10 + 5 * frame / fps, np.full(120, 8.0)])  # rolling at 5 m/s
+    up = slice(40, 70)  # a cross: placed as if on the turf, it flies past the far boards
+    xy[up, 1] = 8 + np.linspace(0, 40, 30)
+    xy[55] = np.nan  # over the horizon
+    air, shown = ps.ball_in_air(frame, xy, fps, CFG, PITCH.length, PITCH.width)
+    assert air[up].all() and not air[:39].any() and not air[71:].any()
+    assert np.allclose(shown[~air], xy[~air])
+    a, b = np.flatnonzero(air)[[0, -1]] + [-1, 1]
+    w = (frame[up] - a) / (b - a)
+    assert np.allclose(shown[up], (1 - w)[:, None] * xy[a] + w[:, None] * xy[b])
