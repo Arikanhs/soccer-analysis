@@ -41,8 +41,8 @@ Video analytics for our amateur 6v6 (halı saha) team. An offline ML pipeline (`
   - It trains on 768×432 crops of the frame shrunk to 1280 wide, since a whole frame doesn't fit a GPU's memory, and is watched on whole frames.
   - Trained in Colab (`notebooks/colab/train_keypoints.ipynb`): on the Colab disk, and only the finished run (`best.pt` ≈ 100 MB, `train.json`) goes to Drive, as Drive has about 1 GB free (2026-12-21).
   - **`kp-r50-1280/2026-12-22_v1`** (Colab, 150 epochs, 22.5 min; weights on the Mac and in Drive): its own validation F1 94.1, median error 2.9 px (best epoch 96, threshold 0.20).
-  - Golden frames (`saha pitch eval`), a dry run before the jobs were marked completed: recall 91.8, precision 92.2, median error 2.3 px; every frame has at least 4 right keypoints.
-  - A check that uses no model found 4 golden points and 4 training points with the wrong side's name (docs/evaluation.md). Once the captain fixes them and marks jobs 126–128 completed: pull task 17 again, then `saha pitch eval` for the recorded score.
+  - Golden frames (`saha pitch eval`, recorded 2026-12-22): recall 92.2, precision 92.7, median error 2.3 px; every frame has at least 4 right keypoints. Occluded points are the weak spot (59% found).
+  - A check that uses no model found 4 golden points and 4 training points with the wrong side's name (docs/evaluation.md). They were renamed in CVAT (tasks 16 and 17, re-pulled 2026-12-22) and jobs 126–128 marked completed. The next training run gets the fixed v1-flags labels.
   - Next: the camera fit.
 
 ### M2 results (merged 2026-12-14)

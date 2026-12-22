@@ -27,6 +27,14 @@ Labeled: ball in 172 of 287 frames.
 | 2026-12-14 | ball path | **93.0** | 87.4 | **90.1** | 0.1 | the same ball step with the detector alone, rebuilt now; the same 2 times |
 | 2026-12-14 | wasb-1024/2026-12-13_v3 | 80.2 | **94.5** | 86.8 | 1.1 | the model's most confident dot per frame, at its threshold 0.4; the same 2 times |
 
+### 2026-10-21 (2026-12-21_pitch-golden): pitch keypoints
+
+Labeled: 426 keypoints, 48 frames.
+
+| Date | Model | Recall % | Precision % | F1 % | Error px | Median error px | Frames with 2+ found % | Frames with 4+ found % | Threshold | Notes |
+|---|---|--:|--:|--:|--:|--:|--:|--:|--:|---|
+| 2026-12-22 | kp-r50-1280 (`kp-r50-1280/2026-12-22_v1`) | 92.2 | 92.7 | 92.5 | 3.8 | 2.3 | 100.0 | 100.0 | 0.20 | at the threshold from its own validation; labels pre-filled by hand, not by a model, then checked by the captain |
+
 ## Detector
 
 `saha detect bakeoff` on labeled frames no model trained on (configs/detect.yaml, `bakeoff` and `eval`). Recall and precision are at the operating score.
