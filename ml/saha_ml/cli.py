@@ -847,3 +847,26 @@ def pitch_train(
     except (RuntimeError, ValueError, FileNotFoundError) as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from exc
+
+
+@pitch_app.command("eval")
+def pitch_eval(
+    model: Annotated[
+        str, typer.Argument(help="A trained keypoint model: <run>/<folder> under models/")
+    ],
+    match: Annotated[
+        str | None, typer.Option("--match", help="One golden match (default: every one labeled)")
+    ] = None,
+    device: Annotated[
+        str | None, typer.Option("--device", help="cuda, mps or cpu (default: the fastest)")
+    ] = None,
+) -> None:
+    """Score a keypoint model on the golden match's pitch keypoints (configs/golden.yaml,
+    `eval.pitch`) at the threshold it chose in training; report in data/reports/pitch/."""
+    from saha_ml.pitch.evaluate import run_pitch_eval
+
+    try:
+        run_pitch_eval(model, match_id=match, device=device, log=typer.echo)
+    except (RuntimeError, ValueError, FileNotFoundError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc

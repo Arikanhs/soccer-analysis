@@ -56,6 +56,15 @@ The report says the labels were pre-filled and by which detector. Identities, po
 - **What that costs.** A point the review leaves slightly off stays off, so the labels may lean towards where the pre-fill put them. Most rough points are within about 10 px; the snapping does nothing on frames whose points all sit on the halfway line.
 - Review every frame in full: move each point onto its spot, add keypoints that were left out, and mark hidden ones occluded (docs/labeling.md, "Pitch keypoints").
 
+### Scoring a keypoint model on them (`saha pitch eval`, 2026-12-22)
+
+- `saha pitch eval <run>/<folder>` runs a trained keypoint model on every labeled frame (`eval.pitch` in `configs/golden.yaml`), whole, as its own validation sees frames. It keeps keypoints at the threshold the model chose on its own validation frames, so nothing is chosen on the golden frames.
+- A keypoint is found within `match_px` (configs/keypoints.yaml, 20 px of the 1920×1080 video) of its label. Farther, it is both wrong and missed; one placed where nothing is labeled is wrong.
+- It reports recall, precision, F1 and the error of the found points, for visible and occluded points apart, per keypoint and per frame. It also reports the frames with at least 2 and at least 4 right keypoints: the camera fit needs 2 once the mounting is known, and a free homography needs 4.
+- Every frame is drawn with its labels and the model's points (`data/reports/pitch/<match>_<time>/overlays/`).
+- Like `saha eval`, it refuses labels pulled before every CVAT job was marked completed, and refuses a model that trained on any frame of a golden or test match. Results go to the golden section of the accuracy history. Positions in meters (the reprojection error) come with the camera fit.
+- **Wrong names found after the first scoring (2026-12-22).** A check that uses no model: per frame, a homography fitted to the frame's other labels predicts each label. Four golden points added during the review had the wrong side's name: `fwline_l_far` for `fwline_r_far` in f055800, f070200 and f077400, and `post_l_far` for `post_r_far` in f064800. Under the right name each fits within 4–8 px. Four training points in `2026-12-15_pitch-v1-flags` had the same kind of slip. Every frame was checked the same way, so the fix doesn't favour the model, though the first model scored had named those points right.
+
 ## Test matches
 
 A test match gives held-out labels only: no model trains on it, so a held-out set can measure a match no model has seen. Unlike a golden match, it isn't labeled end to end. Test matches are listed under `test_matches` in `ml/configs/golden.yaml`.

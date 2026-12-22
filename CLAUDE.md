@@ -40,7 +40,10 @@ Video analytics for our amateur 6v6 (halı saha) team. An offline ML pipeline (`
   - A heatmap and an offset per keypoint, on an ImageNet-pretrained ResNet-50 from torchvision with a small feature pyramid; no new library.
   - It trains on 768×432 crops of the frame shrunk to 1280 wide, since a whole frame doesn't fit a GPU's memory, and is watched on whole frames.
   - Trained in Colab (`notebooks/colab/train_keypoints.ipynb`): on the Colab disk, and only the finished run (`best.pt` ≈ 100 MB, `train.json`) goes to Drive, as Drive has about 1 GB free (2026-12-21).
-  - Next: a timing run, the full run, then scoring on the golden frames and the camera fit.
+  - **`kp-r50-1280/2026-12-22_v1`** (Colab, 150 epochs, 22.5 min; weights on the Mac and in Drive): its own validation F1 94.1, median error 2.9 px (best epoch 96, threshold 0.20).
+  - Golden frames (`saha pitch eval`), a dry run before the jobs were marked completed: recall 91.8, precision 92.2, median error 2.3 px; every frame has at least 4 right keypoints.
+  - A check that uses no model found 4 golden points and 4 training points with the wrong side's name (docs/evaluation.md). Once the captain fixes them and marks jobs 126–128 completed: pull task 17 again, then `saha pitch eval` for the recorded score.
+  - Next: the camera fit.
 
 ### M2 results (merged 2026-12-14)
 
@@ -116,6 +119,7 @@ Update this section when a phase starts and when it ends.
 | `cd ml && uv run saha detect bakeoff [--only <name>]` | Scores the detectors in `configs/detect.yaml`, pretrained and fine-tuned, on the trial and held-out frames; report in `data/reports/detect/` |
 | `cd ml && uv run saha detect train <run>` | Fine-tunes a detector on the labeled batch (`train` in `configs/detect.yaml`); weights in `models/<run>/<date>_<tag>/`. Runs in Colab with `notebooks/colab/train_detector.ipynb` |
 | `cd ml && uv run saha pitch train <run> [--epochs N] [--resume <run>/<folder>]` | Trains the pitch keypoint model (`train` in `configs/keypoints.yaml`) on the labeled keypoint frames, never golden ones; weights in `models/<run>/<date>_<tag>/`. Runs in Colab with `notebooks/colab/train_keypoints.ipynb` |
+| `cd ml && uv run saha pitch eval <run>/<folder> [--match <id>]` | Scores a trained keypoint model on the golden match's pitch keypoints (`eval.pitch` in `configs/golden.yaml`) at the threshold it chose in training: recall, precision, error, frames with 2+ and 4+ right keypoints, and every frame drawn. Report in `data/reports/pitch/`, results in the accuracy history. Needs every CVAT job of the task marked completed before `saha cvat pull` |
 | `cd ml && uv run saha detect prefill <dataset>` | Pre-fills a dataset's boxes and roles with the detector, to correct in CVAT; refuses held-out frames, and golden ones unless `--allow-golden`. Boxes clearly outside the boards are dropped; `saha detect drop-outside <dataset>` does that for a task already in CVAT |
 | `cd ml && uv run saha progress` | Adds every measured result on disk (reports, training runs in `models/`, tracking runs) to the accuracy history and rewrites [docs/metrics.md](docs/metrics.md). Bakeoffs, `saha ball eval` and tracking runs do it themselves when they finish |
 | `cd ml && uv run saha --help` | Shows the pipeline CLI |

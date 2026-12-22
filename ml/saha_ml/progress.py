@@ -21,7 +21,9 @@ Training runs (in Colab) are picked up from models/ the next time it runs on the
   pitch keypoint model);
 - data/matches/*/track/track.json (`run`): tracking runs. No labels: counts, not accuracy;
 - data/reports/eval/*/results.json (area `golden`, `test`): `saha eval` on a golden match,
-  the detectors and what the track stage keeps (people, the ball per frame).
+  the detectors and what the track stage keeps (people, the ball per frame);
+- data/reports/pitch/*/results.json (area `golden`, `test`): `saha pitch eval`, a pitch keypoint
+  model on a golden match's keypoints.
 
 A few early results came from one-off checks, entered once by hand with their source (`check`).
 """
@@ -410,6 +412,41 @@ def from_golden(path: Path) -> list[Entry]:
     return out
 
 
+def from_pitch_eval(path: Path) -> list[Entry]:
+    """A `saha pitch eval` results.json: a keypoint model on a golden match's keypoints. A run
+    whose labels weren't checked as reviewed (a dry run) adds nothing."""
+    r = json.loads(path.read_text())
+    if not r.get("jobs"):
+        return []
+    s = r["score"]
+    n = r["frames"]
+    found = s["frames_with_found"]
+    notes = ["at the threshold from its own validation"]
+    if r.get("prefill"):
+        notes.append("labels pre-filled by hand, not by a model, then checked by the captain")
+    return [
+        entry(
+            area="golden",
+            kind="test",
+            benchmark=f"{r['match_id']} ({r['dataset']}): pitch keypoints",
+            subject=r["run"],
+            weights=r["model"],
+            date=r["created_at"],
+            source=_source(path),
+            git_commit=r.get("git_commit"),
+            metrics={
+                **{k: s.get(k) for k in ("recall", "precision", "f1", "error_px")},
+                "error_px_median": s.get("error_px_median"),
+                "frames_2_share": found["2"] / n if n else None,
+                "frames_4_share": found["4"] / n if n else None,
+                "threshold": r.get("threshold"),
+            },
+            labeled={"keypoints": s["labeled"], "frames": n},
+            notes=notes,
+        )
+    ]
+
+
 def collect(log: Callable[[str], None] = print) -> list[Entry]:
     """Every result in the reports and training records on disk now."""
     from saha_ml.ingest.sampler import golden_matches
@@ -422,6 +459,7 @@ def collect(log: Callable[[str], None] = print) -> list[Entry]:
         *((p, from_ball_eval) for p in sorted((reports / "ball").glob("valid_*.json"))),
         *((p, from_training) for p in sorted(models_dir().glob("*/*/train.json"))),
         *((p, from_golden) for p in sorted((reports / "eval").glob("*/results.json"))),
+        *((p, from_pitch_eval) for p in sorted((reports / "pitch").glob("*/results.json"))),
         *(
             (p, lambda q: from_track(q, golden))
             for p in sorted((data_dir() / "matches").glob("*/track/track.json"))
@@ -506,6 +544,10 @@ COLUMNS: dict[tuple[str, str], list[Col]] = {
         _pct("ball_recall", "Ball recall %"),
         _pct("ball_precision", "Ball precision %"),
         *BALL_TEST[:4],
+        Col("error_px_median", "Median error px", "px", "low"),  # pitch keypoints
+        _pct("frames_2_share", "Frames with 2+ found %"),
+        _pct("frames_4_share", "Frames with 4+ found %"),
+        Col("threshold", "Threshold", "num2", None),
     ],
     ("detector", "test"): [
         _pct("ball_ap", "Ball AP %"),
@@ -558,7 +600,9 @@ SECTIONS = [
         "test",
         "Golden match, end to end",
         "The whole pipeline against the captain's labels of a match it never trained on "
-        "(`saha eval`, configs/golden.yaml).",
+        "(`saha eval`, and `saha pitch eval` for the pitch keypoints; configs/golden.yaml). Pitch "
+        "keypoints are found within `match_px` (configs/keypoints.yaml) of their label; the "
+        "camera fit needs 2 right ones in a frame once the mounting is known, 4 without it.",
     ),
     (
         "detector",

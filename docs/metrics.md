@@ -4,7 +4,7 @@ Every measured result, oldest first. Numbers only compare within one table: each
 
 ## Golden match, end to end
 
-The whole pipeline against the captain's labels of a match it never trained on (`saha eval`, configs/golden.yaml).
+The whole pipeline against the captain's labels of a match it never trained on (`saha eval`, and `saha pitch eval` for the pitch keypoints; configs/golden.yaml). Pitch keypoints are found within `match_px` (configs/keypoints.yaml) of their label; the camera fit needs 2 right ones in a frame once the mounting is known, 4 without it.
 
 ### 2026-10-21 (2026-12-06_golden-boxes): detection
 
@@ -263,7 +263,8 @@ Each `saha pitch train` run's score on frames set aside from its own training la
 | Date | Model | Labeled | Recall % | Precision % | F1 % | Error px | Median error px | Threshold | Notes |
 |---|---|---|--:|--:|--:|--:|--:|--:|---|
 | 2026-12-22 | kp-r50-1280 (`kp-r50-1280/2026-12-21_smoke`) | 27 keypoints, 3 frames | 0.0 | – | 0.0 | – | – | 0.05 | stopped after 2 of 150 epochs; a quick check, limited to 16 |
-| 2026-12-22 | kp-r50-1280 (`kp-r50-1280/2026-12-21_learn`) | 51 keypoints, 6 frames | **82.3** | 95.5 | **88.4** | 3.6 | 3.2 | 0.30 | stopped after 40 of 150 epochs; a quick check, limited to 32 |
+| 2026-12-22 | kp-r50-1280 (`kp-r50-1280/2026-12-21_learn`) | 51 keypoints, 6 frames | 82.3 | **95.5** | 88.4 | **3.6** | 3.2 | 0.30 | stopped after 40 of 150 epochs; a quick check, limited to 32 |
+| 2026-12-22 | kp-r50-1280 (`kp-r50-1280/2026-12-22_v1`) | 135 keypoints, 16 frames | **94.1** | 94.1 | **94.1** | 4.4 | **2.9** | 0.20 |  |
 
 ## Tracking runs
 

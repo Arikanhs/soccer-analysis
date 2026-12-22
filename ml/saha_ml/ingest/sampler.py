@@ -62,12 +62,14 @@ class SamplerConfig(ConfigModel):
 
 
 class GoldenEval(ConfigModel):
-    """`saha eval` (saha_ml/evaluation/golden.py)."""
+    """`saha eval` (saha_ml/evaluation/golden.py) and `saha pitch eval` (pitch/evaluate.py)."""
 
     boxes: dict[str, str]  # golden match -> its dataset of labeled boxes (data/datasets/)
     baselines: list[str]  # detect.yaml candidates scored beside the pipeline's own detector
+    # golden match -> its dataset of labeled pitch keypoints
+    pitch: dict[str, str] = Field(default_factory=dict)
 
-    @field_validator("boxes", mode="before")
+    @field_validator("boxes", "pitch", mode="before")
     @classmethod
     def _date_keys(cls, value: Any) -> Any:
         if isinstance(value, dict):
