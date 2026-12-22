@@ -35,6 +35,14 @@ Labeled: 426 keypoints, 48 frames.
 |---|---|--:|--:|--:|--:|--:|--:|--:|--:|---|
 | 2026-12-22 | kp-r50-1280 (`kp-r50-1280/2026-12-22_v1`) | 92.2 | 92.7 | 92.5 | 3.8 | 2.3 | 100.0 | 100.0 | 0.20 | at the threshold from its own validation; labels pre-filled by hand, not by a model, then checked by the captain |
 
+### 2026-10-21 (2026-12-21_pitch-golden): positions on the pitch
+
+Labeled: 426 keypoints, 48 frames.
+
+| Date | Model | Median error px | Median position error m | 90th percentile position error m | Floor: median m | Match frames fit on their own keypoints % | Match frames flagged % | Notes |
+|---|---|--:|--:|--:|--:|--:|--:|---|
+| 2026-12-22 | camera fit | 3.3 | 0.18 | 0.61 | 0.21 | 29.6 | 0.3 | keypoints from kp-r50-1280/2026-12-22_v1; pitch home_arena_v3 (paced) |
+
 ## Detector
 
 `saha detect bakeoff` on labeled frames no model trained on (configs/detect.yaml, `bakeoff` and `eval`). Recall and precision are at the operating score.
@@ -273,6 +281,18 @@ Each `saha pitch train` run's score on frames set aside from its own training la
 | 2026-12-22 | kp-r50-1280 (`kp-r50-1280/2026-12-21_smoke`) | 27 keypoints, 3 frames | 0.0 | – | 0.0 | – | – | 0.05 | stopped after 2 of 150 epochs; a quick check, limited to 16 |
 | 2026-12-22 | kp-r50-1280 (`kp-r50-1280/2026-12-21_learn`) | 51 keypoints, 6 frames | 82.3 | **95.5** | 88.4 | **3.6** | 3.2 | 0.30 | stopped after 40 of 150 epochs; a quick check, limited to 32 |
 | 2026-12-22 | kp-r50-1280 (`kp-r50-1280/2026-12-22_v1`) | 135 keypoints, 16 frames | **94.1** | 94.1 | **94.1** | 4.4 | **2.9** | 0.20 |  |
+
+## Camera fit on labeled training frames: a development check
+
+`saha pitch eval-fit <match> --dataset <labeled frames>` on a training match, where the camera fit's settings are chosen. Position error: a label's pixel through the fitted camera onto the turf, against its pitch spot. Floor: the same with the camera refitted to the frame's other labels. The keypoint model trained on some of these frames: a guide, not a test.
+
+### 2026-11-11 (2026-12-15_pitch-v1-other): positions on the pitch
+
+Labeled: 337 keypoints, 40 frames.
+
+| Date | Model | Median position error m | 90th percentile position error m | Floor: median m | Match frames fit on their own keypoints % | Match frames flagged % | Notes |
+|---|---|--:|--:|--:|--:|--:|---|
+| 2026-12-22 | camera fit | 0.20 | 0.57 | 0.24 | 26.6 | 0.6 | keypoints from kp-r50-1280/2026-12-22_v1; pitch home_arena_v3 (paced); the keypoint model trained on some of these frames: a guide only |
 
 ## Tracking runs
 

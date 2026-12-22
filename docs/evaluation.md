@@ -65,6 +65,36 @@ The report says the labels were pre-filled and by which detector. Identities, po
 - Like `saha eval`, it refuses labels pulled before every CVAT job was marked completed, and refuses a model that trained on any frame of a golden or test match. Results go to the golden section of the accuracy history. Positions in meters (the reprojection error) come with the camera fit.
 - **Wrong names found after the first scoring (2026-12-22).** A check that uses no model: per frame, a homography fitted to the frame's other labels predicts each label. Four golden points added during the review had the wrong side's name: `fwline_l_far` for `fwline_r_far` in f055800, f070200 and f077400, and `post_l_far` for `post_r_far` in f064800. Under the right name each fits within 4–8 px. Four training points in `2026-12-15_pitch-v1-flags` had the same kind of slip. Every frame was checked the same way, so the fix doesn't favour the model, though the first model scored had named those points right. At the captain's request, Claude renamed all eight in CVAT and marked the golden jobs completed (2026-12-22). The score was recorded after that; a dry run on the uncorrected labels gave recall 91.8 and precision 92.2.
 
+### The camera fit on them (`saha pitch eval-fit`, 2026-12-22)
+
+- The camera-fit stage (`saha run-match <id> --stage pitch-keypoints --stage camera-fit`, `configs/camera_fit.yaml`) gives every frame a camera from the keypoint model's points and the measured camera movement, never from these labels.
+- `saha pitch eval-fit <match>` scores it on the golden keypoints, in two ways:
+  - **Position error (m):** each label's pixel, through the frame's fitted camera onto the turf, against its pitch spot. That's how far off a player standing there would be placed.
+  - **Reprojection error (px):** each labeled keypoint's pitch spot, through the camera, against its label.
+- It also reports a floor: each label measured with the camera refitted to the frame's other labels, the mounting kept. What remains there comes from the camera model and the paced dimensions, not from the keypoint model.
+- It splits the error by near and far half, and by frames flagged as unsure. Every labeled frame is drawn with the fitted pitch lines (`data/reports/camera_fit/<match>_<time>/overlays/`).
+- **Where the camera sees a keypoint.** The phone stands behind the near boards, so they hide a strip of turf along them. A line that meets the near boards seems to end where it passes behind their top edge, and that's where the labels and the keypoint model put `fwline_l_near`, `fwline_r_near` and `halfway_near`. The strip is the same width all along the boards. On 2026-11-11 those points back-projected to 1.03–1.12 m in from the boards at every x, and they were about 120 px from a camera that took them as on the boards. So each mounting fits the strip, and scoring places those keypoints at that strip. Likewise the far square's side (`boundary_inset_m`), a placeholder in the pitch config, is fitted per mounting (`mounting.fitted_dims`) and reported in `camera_fit.json`.
+- **The camera fit's settings are chosen on a training match, never on the golden one.** On 2026-11-11 (same pitch) that means two checks: its labeled training frames (`--dataset 2026-12-15_pitch-v1-other`, which flatter it, since the keypoint model trained on them), and blocks of keypoint frames held back to see how fast a carried camera drifts. The golden match is fitted and scored once, with the settings as they stand.
+- **Results (2026-12-22)**, keypoints from `kp-r50-1280/2026-12-22_v1` (run on every 3rd frame), pitch `home_arena_v3` (paced):
+
+  | | Labeled keypoints | Position error, median | p90 | Reprojection, median | Floor, median | Frames flagged |
+  |---|--:|--:|--:|--:|--:|--:|
+  | Golden `2026-10-21` (once, settings fixed) | 426 in 48 frames | 0.18 m | 0.61 m | 3.3 px | 0.21 m | 0.3% |
+  | Training `2026-11-11`, v1-other (development) | 337 in 40 frames | 0.20 m | 0.57 m | 3.4 px | 0.24 m | 0.6% |
+
+  - On golden, the near half comes out at 0.12 m and the far half at 0.21 m. No labeled golden frame was flagged.
+  - Each match fitted as one mounting: the camera about 0.6–0.8 m behind the near boards, 2.8–3.1 m up, at the halfway line. The near boards hide 1.10–1.14 m of turf. The far square's side came out 1.77 m (golden) and 1.96 m (2026-11-11) in from the far boards; the pitch config's placeholder says 0.5 m.
+  - Dimension check: with the width held, every paced proportion agrees with the footage within 1.4% (golden) and 0.2% (2026-11-11).
+  - About 30% of frames fit on their own keypoints: the keypoint model runs on every 3rd frame, and 99.6% of those have 4 or more keypoints. The rest are carried by the camera movement over a third of a second at most.
+- **A carried camera drifts** (`2026-11-11`, with 6 s of keypoints held back every 20 s). This sets `confidence.carry_scale_s`: frames are flagged from about 1 s carried.
+
+  | Seconds carried | under 0.25 | 0.25–0.5 | 0.5–1 | 1–1.5 | 1.5–2 | 2–2.5 | 2.5–3.1 |
+  |---|--:|--:|--:|--:|--:|--:|--:|
+  | Position error, median (m) | 0.25 | 0.33 | 0.45 | 0.63 | 0.79 | 0.89 | 1.01 |
+  | p90 (m) | 0.53 | 0.71 | 1.08 | 1.69 | 2.02 | 2.25 | 2.38 |
+
+  The smoother's `motion_deg` made no difference between 0.04 and 0.16. The drift comes from the measured camera movement itself (about 6 px per second carried).
+
 ## Test matches
 
 A test match gives held-out labels only: no model trains on it, so a held-out set can measure a match no model has seen. Unlike a golden match, it isn't labeled end to end. Test matches are listed under `test_matches` in `ml/configs/golden.yaml`.

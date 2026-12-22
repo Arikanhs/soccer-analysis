@@ -27,7 +27,7 @@ Video analytics for our amateur 6v6 (halı saha) team. An offline ML pipeline (`
   - a square at the far boards around the halfway line, with a short white line between it and the boards. The square is yellow on the flags pitch and white on the other (captain, 2026-12-15), and its crossing with the halfway line is `yellow_halfway_far` on both.
   - The flags pitch also has a yellow rectangle by the near boards at the bench end.
   - Open: what the dashes and the other yellow marks are.
-  - The pitch isn't taped yet. The captain paced it heel to toe (2026-12-17): about 56 × 25 m, not the venue's 130×60 ft. The labeled frames agree. See `configs/pitch/home_arena.yaml`.
+  - The captain paced it heel to toe (2026-12-17): about 56 × 25 m, not the venue's 130×60 ft. The labeled frames agree. **These paced counts are what we use: no taping for now** (captain, 2026-12-22). See `configs/pitch/home_arena.yaml`.
 - **Keypoint labels:**
   - The CVAT project **Pitch keypoints (M3)** has one point label per keypoint of `home_arena.yaml`. Rules are in docs/labeling.md, "Pitch keypoints".
   - `saha sample-frames --pitch` marks a dataset's kind, so push and pull go to that project.
@@ -43,7 +43,13 @@ Video analytics for our amateur 6v6 (halı saha) team. An offline ML pipeline (`
   - **`kp-r50-1280/2026-12-22_v1`** (Colab, 150 epochs, 22.5 min; weights on the Mac and in Drive): its own validation F1 94.1, median error 2.9 px (best epoch 96, threshold 0.20).
   - Golden frames (`saha pitch eval`, recorded 2026-12-22): recall 92.2, precision 92.7, median error 2.3 px; every frame has at least 4 right keypoints. Occluded points are the weak spot (59% found).
   - A check that uses no model found 4 golden points and 4 training points with the wrong side's name (docs/evaluation.md). They were renamed in CVAT (tasks 16 and 17, re-pulled 2026-12-22) and jobs 126–128 marked completed. The next training run gets the fixed v1-flags labels.
-  - Next: the camera fit.
+- **Camera fit** (`--stage pitch-keypoints --stage camera-fit`, `saha pitch eval-fit`; docs/evaluation.md):
+  - Per mounting: the camera's position, its lens and the strip of turf the near boards hide (about 1.1 m). Lines meeting the near boards seem to end there, and the labels mark that spot.
+  - Per frame: pan, tilt, roll and zoom. Where keypoints are few, the measured camera movement carries the camera, and frames carried over about 1 s are flagged.
+  - Settings chosen on `2026-11-11`.
+  - Golden (recorded 2026-12-22): position error median 0.18 m (p90 0.61), reprojection 3.3 px, 0.3% of frames flagged. Every paced proportion agrees with the footage within 1.4%.
+  - The far square's side is fitted at 1.8–2.0 m from the far boards. The pitch config's `boundary_inset_m` is still the 0.5 placeholder.
+  - Next: the minimap video, per-player visibility % and the on-turf filter.
 
 ### M2 results (merged 2026-12-14)
 
@@ -82,7 +88,7 @@ Video analytics for our amateur 6v6 (halı saha) team. An offline ML pipeline (`
   - Subs are rolling.
   - A team 3 goals behind gets one extra player (at most 7 a side), and a blue card sends a player off for 2 minutes. So tracking takes everyone on the turf, never a fixed 6.
   - Penalties come only in tied playoff games, and aren't tracked.
-  - The pitch is about 56 × 25 m (paced, 2026-12-17; docs/project-facts.md); the captain will tape it.
+  - The pitch is about 56 × 25 m (paced, 2026-12-17; docs/project-facts.md). No taping for now (captain, 2026-12-22), so meter-based stats stay "estimated scale".
   - **Both pitches are the same size** (captain, 2026-12-11, again 2026-12-17). One pitch config serves both; never treat them as different sizes.
 - **Matches:**
   - Five are ingested: `2026-12-02`, `2026-11-26`, `2026-11-11` and `2026-12-09` for training, and `2026-10-21`, the golden match (`ml/configs/golden.yaml`).
@@ -120,6 +126,8 @@ Update this section when a phase starts and when it ends.
 | `cd ml && uv run saha detect train <run>` | Fine-tunes a detector on the labeled batch (`train` in `configs/detect.yaml`); weights in `models/<run>/<date>_<tag>/`. Runs in Colab with `notebooks/colab/train_detector.ipynb` |
 | `cd ml && uv run saha pitch train <run> [--epochs N] [--resume <run>/<folder>]` | Trains the pitch keypoint model (`train` in `configs/keypoints.yaml`) on the labeled keypoint frames, never golden ones; weights in `models/<run>/<date>_<tag>/`. Runs in Colab with `notebooks/colab/train_keypoints.ipynb` |
 | `cd ml && uv run saha pitch eval <run>/<folder> [--match <id>]` | Scores a trained keypoint model on the golden match's pitch keypoints (`eval.pitch` in `configs/golden.yaml`) at the threshold it chose in training: recall, precision, error, frames with 2+ and 4+ right keypoints, and every frame drawn. Report in `data/reports/pitch/`, results in the accuracy history. Needs every CVAT job of the task marked completed before `saha cvat pull` |
+| `cd ml && uv run saha run-match <id> --stage pitch-keypoints --stage camera-fit [--start S --duration D]` | Runs the keypoint model in `keypoints.yaml` (`run`) over a match, every 3rd frame, saved per minute and resumable (about 50 min a match on the Mac), then fits every frame's camera (`configs/camera_fit.yaml`): position, lens and the strip the near boards hide, per mounting; pan, tilt, roll and zoom per frame, carried by the measured camera movement where keypoints are few; a confidence and a flag per frame. Output in `data/matches/<id>/pitch_keypoints/` and `camera_fit/` |
+| `cd ml && uv run saha pitch eval-fit <match> [--dataset <name>]` | Scores a match's camera fit on labeled keypoint frames: the golden match's own, or a training dataset as a development check. Position error in meters, reprojection error in pixels, a floor from refitting each frame to its other labels, every frame drawn. Report in `data/reports/camera_fit/`, results in the accuracy history |
 | `cd ml && uv run saha detect prefill <dataset>` | Pre-fills a dataset's boxes and roles with the detector, to correct in CVAT; refuses held-out frames, and golden ones unless `--allow-golden`. Boxes clearly outside the boards are dropped; `saha detect drop-outside <dataset>` does that for a task already in CVAT |
 | `cd ml && uv run saha progress` | Adds every measured result on disk (reports, training runs in `models/`, tracking runs) to the accuracy history and rewrites [docs/metrics.md](docs/metrics.md). Bakeoffs, `saha ball eval` and tracking runs do it themselves when they finish |
 | `cd ml && uv run saha --help` | Shows the pipeline CLI |
