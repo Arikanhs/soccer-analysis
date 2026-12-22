@@ -125,7 +125,7 @@ They're labeled in the CVAT project **Pitch keypoints (M3)**. There is one label
 
 **Where each point goes.** Where two lines meet, put the point where their middles cross. Where a line meets the boards, put it where the middle of the line meets the bottom of the boards. A line painted alongside the boards doesn't change that: the point goes at the boards, not where the line crosses it.
 
-The near boards are seen from behind, so their bottom is hidden. Where a full-width line runs into a red padded post on the near boards, `fwline_l_near` and `fwline_r_near` go on the middle of the line, at the post's edge on the turf side (as in the captain's trial labels, 2026-12-15). Mark them occluded only when someone covers that spot.
+The near boards are seen from behind, so their bottom is hidden. Where a full-width line runs into a red padded post on the near boards, `fwline_l_near` and `fwline_r_near` go on the middle of the line, at the post's edge on the turf side (as in the captain's trial labels, 2026-12-15). Mark them occluded only when someone covers that spot. That spot is the last point where the line shows, not the boards' outer face. It lies about 1.1 m in from the foot of the boards, because the boards hide the turf right behind them from the phone. The camera fit measures that distance for each mounting (docs/evaluation.md), so keep marking the last visible point.
 
 | Label | The spot |
 |---|---|
