@@ -164,7 +164,7 @@ The report says the labels were pre-filled and by which detector. Identities, po
   - three ways: gravity (one camera can't measure height, but gravity fixes it given the take-off), the same flight's horizontal part only, and the direction from the camera alone with a steady speed;
   - checked on the training matches' high balls whose landing was seen, against where the ball came down to a player (that player's position; the first sighting back on the turf is within 1.6–2.4 m of it, median).
 
-  Every way did worse than leaving the ball where it was kicked: median 9–12 m from the first half of the sightings (as when the camera stops following), against 7.6–8.9 m. Using every sighting up to the landing, it was 7.6–9.6 m against 6.6–7.8 m. Clean lofted balls (take-off and landing 2 m or more inside the boards) were no better. The camera turns and zooms to follow the ball, so a few tenths of a degree of error in a frame is metres at 20–40 m, and a flight is seen for under a second. What is accurate is the direction from the camera to the ball.
+  Every way did worse than leaving the ball where it was kicked: median 9.6–17 m from the first half of the sightings (as when the camera stops following), against 7.6–9.2 m. Using every sighting up to the landing, it was 7.6–12.6 m against 6.6–8.1 m. Clean lofted balls (take-off and landing 2 m or more inside the boards) were no better. The camera turns and zooms to follow the ball, so a few tenths of a degree of error in a frame is metres at 20–40 m, and a flight is seen for under a second. What is accurate is the direction from the camera to the ball.
 
 ### Rounded corners (the positions stage, 2026-12-22)
 
