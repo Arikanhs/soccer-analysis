@@ -160,3 +160,18 @@ def test_with_a_models_dots_gaps_are_filled_only_inside_one_track() -> None:
     assert len(chosen) == 3
     assert across[22]["interpolated"] and inside[22]["in_gap"]
     assert across[51]["interpolated"] and inside[51]["interpolated"]
+
+
+def test_a_track_running_on_past_a_kick_is_cut_where_the_next_one_starts() -> None:
+    # the ball at a player's feet, then kicked away; a shoe keeps the old track going 4 frames
+    by_frame = {f: [_ball(500, 500, 0.9)] for f in range(20)}
+    by_frame.update({f: [_ball(560 + 60 * (f - 20), 500, 0.9)] for f in range(20, 40)})
+    for f in range(20, 24):
+        by_frame[f].append(_ball(505, 502, 0.2))
+    dets = MatchDetections(list(range(40)), by_frame, every_n=1, fps=FPS)
+    tracks = ball.link(ball.candidates(dets, STAGE), STAGE, FPS)
+    assert len(tracks) == 2 and tracks[0].frames[-1] == 23 and tracks[1].frames[0] == 20
+    chosen = ball.chain(tracks, STAGE)
+    assert [(t.frames[0], t.frames[-1]) for t in chosen.tracks] == [(0, 19), (20, 39)]
+    rows = ball.ball_rows(chosen.tracks, dets.frames, FPS, STAGE)
+    assert [r["img_x"] for r in rows[18:22]] == [500, 500, 560, 620]

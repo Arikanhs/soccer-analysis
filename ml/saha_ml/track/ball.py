@@ -32,6 +32,7 @@ coordinates come with the homography (Phase M3).
 
 from __future__ import annotations
 
+from bisect import bisect_left
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from itertools import pairwise
@@ -205,32 +206,55 @@ class Chosen:
     dropped_off_path: int
 
 
-def _can_follow(a: BallTrack, b: BallTrack, max_speed_px: float) -> bool:
-    if a.last >= b.frames[0]:
-        return False
-    pa, pb = a.points[-1], b.points[0]
-    return bool(np.hypot(pb.x - pa.x, pb.y - pa.y) <= max_speed_px * (b.frames[0] - a.last))
+def _join(a: BallTrack, b: BallTrack, stage: BallStage) -> int | None:
+    """How many of a's last sightings to drop so that b can follow a on the path, or None if it
+    can't: the ball must be able to get from where a was last to where b starts
+    (`max_speed_px`). Around a kick, the old track may pick up a few more sightings after the
+    new one starts (a shoe, or a model dot apart from the detector's box): then a ends where b
+    starts, if enough of it is left to be a track (`min_frames`). Dropping them all would lose
+    seconds of ball on one side of the kick."""
+    keep = bisect_left(a.frames, b.frames[0])
+    if keep < min(len(a.frames), stage.min_frames):
+        return None
+    pa, pb = a.points[keep - 1], b.points[0]
+    if np.hypot(pb.x - pa.x, pb.y - pa.y) > stage.max_speed_px * (b.frames[0] - a.frames[keep - 1]):
+        return None
+    return len(a.frames) - keep
 
 
 def chain(tracks: list[BallTrack], stage: BallStage) -> Chosen:
     """The path of tracks with the most evidence (a longest path over tracks in time order).
-    After a gap long enough for the ball to cross the picture, any track can follow."""
+    After a gap long enough for the ball to cross the picture, any track can follow. A track
+    that runs on past the start of the next one is cut there (`_join`)."""
     long = sorted(
         (t for t in tracks if len(t.frames) >= stage.min_frames), key=lambda t: t.frames[0]
     )
     best: list[float] = []
     before: list[int | None] = []
+    cut: list[int] = []  # how many of the previous track's last sightings the path drops
     for i, t in enumerate(long):
-        score, prev = 0.0, None
+        score, prev, drop = 0.0, None, 0
         for j in range(i):
-            if best[j] > score and _can_follow(long[j], t, stage.max_speed_px):
-                score, prev = best[j], j
+            if best[j] <= score:
+                continue
+            d = _join(long[j], t, stage)
+            if d is None:
+                continue
+            s = best[j] - sum(p.score for p in long[j].points[len(long[j].points) - d :])
+            if s > score:
+                score, prev, drop = s, j, d
         best.append(score + t.evidence)
         before.append(prev)
+        cut.append(drop)
     path: list[BallTrack] = []
     i = int(np.argmax(best)) if best else None
+    drop = 0
     while i is not None:
-        path.append(long[i])
+        t = long[i]
+        if drop:
+            t = BallTrack(t.frames[:-drop], t.points[:-drop], t.kalman)
+        path.append(t)
+        drop = cut[i]
         i = before[i]
     path.reverse()
     return Chosen(path, len(tracks) - len(long), len(long) - len(path))
