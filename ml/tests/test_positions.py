@@ -49,6 +49,7 @@ CFG = ps.PositionsConfig(
     smooth_velocity_mps=2.0,
     smooth_outlier_sigma=3.0,
     smooth_iterations=3,
+    smooth_hidden_m=2.0,
     split_speed_mps=10.0,
     split_min_m=3.0,
     split_window_s=0.5,
@@ -339,3 +340,20 @@ def test_a_track_is_cut_where_the_tracker_swapped_two_people() -> None:
     assert not piece[track == 2].any()  # but its head stays: not cut
     one = piece[track == 1]
     assert (one[:40] == 0).all() and (one[50:] == 1).all()
+
+
+def test_feet_maybe_hidden_behind_someone_nearer_count_less() -> None:
+    # in pixels: a far player whose feet fall inside a nearer player's box, and one apart
+    frame = np.array([0, 0, 0, 1])
+    boxes = np.array(
+        [[100, 100, 150, 220], [110, 150, 170, 330], [400, 100, 450, 220], [100, 100, 150, 220]],
+        float,
+    )
+    assert ps.feet_hidden(frame, boxes).tolist() == [True, False, False, False]
+    # placed by the feet, a flagged position is smooth_hidden_m more uncertain
+    feet = _pixel(36, 12, 0)
+    box = np.array([_box(feet[0], _pixel(36, 12, 1.75)[1], feet[1])] * 2)
+    status = np.full(2, ps.STATUSES.index("on_turf"))
+    xy = np.array([[36.0, 12.0]] * 2)
+    sigma = ps.place_sigma(np.array([0, 1]), box, status, xy, FIT, CFG, np.array([True, False]))
+    assert sigma[1] < 0.5 and sigma[0] >= CFG.smooth_hidden_m

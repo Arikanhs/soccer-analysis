@@ -197,6 +197,40 @@ On the golden excerpt at 4:50 (the captain, 2026-12-23), track 283 walks towards
 
   Both wait for M4's identities.
 
+### Feet hidden behind someone nearer (the positions stage, 2026-12-23)
+
+When two players stand one behind the other as the camera sees them, the far one's feet can be hidden. Their box then ends above the feet, and the player is placed metres too far for a moment. The captain saw this on the minimap, and it inflates running distance and speed (M6).
+
+- **Which boxes:** a box whose feet (the middle of its bottom edge) fall inside the box of someone nearer the camera in the same frame (`feet_hidden` in `people.parquet`): 9.5–11.6% of the kept boxes. By eye about half of them really are hidden (above); the rest are two players close together.
+- **What they did** (training matches, before this change): those boxes carried 17.7% of the distance on `2026-11-11` (14.0% on `2026-12-02`), and 6.3% (5.4%) of them were faster than 7 m/s, against 0.3–0.4% of the others. If they moved like everyone else, distance was up to 7% (5%) too high.
+- **The change:** a flagged position counts as `smooth_hidden_m` more uncertain, so the smoother leans on the frames around it. Nothing is moved: a flag on two players who are only close together costs little. Chosen on `2026-11-11` and `2026-12-02` from 0, 0.5, 1, 2 and 4 m:
+
+  | `smooth_hidden_m` | Held out, feet showing: p90 (cm) | Flagged boxes over 7 m/s | Distance too high, at most | Dot vs head, worst 10% (m) |
+  |---|--:|--:|--:|--:|
+  | 0 | 35.1 / 33.4 | 7.05% / 6.13% | 7.1% / 5.2% | 1.80 / 1.74 |
+  | 1 | 35.0 / 33.1 | 2.48% / 2.61% | 3.5% / 2.9% | 1.62 / 1.54 |
+  | **2** | 35.0 / 33.1 | 1.29% / 1.84% | 2.3% / 2.1% | 1.53 / 1.46 |
+  | 4 | 35.0 / 33.0 | 0.87% / 1.32% | 1.5% / 1.6% | 1.47 / 1.39 |
+
+  (`2026-11-11` / `2026-12-02`.)
+
+  - **Held out:** blocks of 10 frames of boxes whose feet show, 1 in 5, hidden and predicted from the rest. Within 1 s of a flagged box, the p90 goes from 45.9 to 45.0 cm and from 45.0 to 43.4.
+  - **Dot vs head:** how far the dot is from the head-placed position, which hidden feet don't move, beyond the same player's usual gap.
+  - **The cost:** where the head moves faster than 3 m/s, the dot's speed falls by 1.5–3.4% at 2 m and 2.7–5.9% at 4 m. Some of that is false speed removed, some may be real movement in a duel. 2 m takes most of the gain. It is also about how far a player 20 m from the camera (2.8 m up) is placed too far when the bottom 25 cm of the legs are hidden.
+- **Swaps are still found on the plain smoothing.** With hidden feet weighed down, some real swaps were smoothed under 10 m/s: on `2026-12-02`, 2 of the 7 swaps checked above were no longer cut, while 2 of the 3 needless cuts went away too. A missed swap costs more than a needless cut, so the cuts are found as before, and each piece is then smoothed with the new weighting. Cut counts are unchanged (75, 75, 54, 40 and 67), and golden track 283 is still cut at frame 12266.
+- **Results** (all five matches):
+
+  | Match | Speeds over 10 m/s | 99.9th percentile (m/s) | Flagged boxes over 7 m/s | Other boxes over 7 m/s |
+  |---|--:|--:|--:|--:|
+  | `2026-10-21` (golden) | 0.04% | 8.2 | 0.96% | 0.16% |
+  | `2026-11-11` | 0.08% (was 0.39%) | 9.4 (was 14.9) | 0.95% | 0.26% |
+  | `2026-11-26` | 0.04% | 8.2 | 1.00% | 0.15% |
+  | `2026-12-02` | 0.08% (was 0.27%) | 9.5 (was 12.8) | 1.29% | 0.31% |
+  | `2026-12-09` | 0.13% | 10.8 | 1.15% | 0.42% |
+
+  The total distance of everyone kept falls by about 6% on `2026-11-11` and 4% on `2026-12-02`.
+- **Not fixed:** a player hidden for long, behind a group, is still smoothed from where their feet seem to be. And touches in a crowd are decided in the picture (M5), not from these positions.
+
 ### What the camera sees (the positions stage, no labels)
 
 The brief's distance (4.3) depends on how much of the time each player is on screen. Per player needs identities (M4). Until then the positions stage measures the average over the players, which is the same number averaged: each frame's players and goalkeepers kept on the turf, at most the 12 on the pitch, over 12, averaged over the frames with a camera. It also measures how often each square metre of the pitch is in the picture (`positions/coverage.png`). The numbers are in the accuracy history ("What the camera sees").
