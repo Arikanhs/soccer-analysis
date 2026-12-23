@@ -357,3 +357,25 @@ def test_feet_maybe_hidden_behind_someone_nearer_count_less() -> None:
     xy = np.array([[36.0, 12.0]] * 2)
     sigma = ps.place_sigma(np.array([0, 1]), box, status, xy, FIT, CFG, np.array([True, False]))
     assert sigma[1] < 0.5 and sigma[0] >= CFG.smooth_hidden_m
+
+
+def test_a_ball_in_the_air_that_cant_be_placed_gets_its_line_of_sight() -> None:
+    z = CFG.ball_height_m
+    # balls 3 m and 0.5 m up over (36, 12), and one on the turf at (33, 8), not asked for
+    pix = np.array([_pixel(36, 12, 3.0), _pixel(36, 12, 0.5), _pixel(33, 8, z)])
+    line = ps.sight_lines(np.arange(3), pix, np.array([True, True, False]), FIT, CFG, PITCH)
+    assert np.isnan(line[2]).all()
+    ground, hit = g.to_pitch(pix[:2, None], P, M, z=z)
+    for i in range(2):
+        a, b = line[i, :2], line[i, 2:]
+        # the ball is on it, seen from above, and it runs over the pitch only
+        t = np.clip(np.dot([36, 12] - a, b - a) / np.dot(b - a, b - a), 0, 1)
+        assert np.hypot(*(a + t * (b - a) - [36, 12])) < 0.1
+        assert PITCH.past_boards(*a) <= 0.05 and PITCH.past_boards(*b) <= 0.05
+        # it ends where the line of sight meets the turf, or at the boards if that's past them
+        on_turf = hit[i, 0] and PITCH.past_boards(*ground[i, 0]) <= 0
+        assert on_turf == (i == 1)
+        if on_turf:
+            assert np.allclose(b, ground[i, 0], atol=0.1)
+        else:
+            assert abs(PITCH.past_boards(*b)) < 0.06

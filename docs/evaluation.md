@@ -166,6 +166,8 @@ The report says the labels were pre-filled and by which detector. Identities, po
 
   Every way did worse than leaving the ball where it was kicked: median 9.6–17 m from the first half of the sightings (as when the camera stops following), against 7.6–9.2 m. Using every sighting up to the landing, it was 7.6–12.6 m against 6.6–8.1 m. Clean lofted balls (take-off and landing 2 m or more inside the boards) were no better. The camera turns and zooms to follow the ball, so a few tenths of a degree of error in a frame is metres at 20–40 m, and a flight is seen for under a second. What is accurate is the direction from the camera to the ball.
 
+  So the minimap draws that instead: while a ball in the air can't be drawn, its line of sight from the camera, dashed, over the pitch only, and no farther than where it meets the turf (`sight_*` in `ball.parquet`). The ball is somewhere on it. That's 1.5–5.8% of each match's frames (golden 5.8%, `2026-11-11` 3.5%, `2026-11-26` 1.9%, `2026-12-02` 1.5%, `2026-12-09` 4.0%).
+
 ### Rounded corners (the positions stage, 2026-12-22)
 
 The pitch's corners are quarter circles (`corner_radius_m`, paced at about 7.8 m: the end boards start to curve about 8 foot-lengths past the post). Until now the positions stage and the minimap treated the pitch as a rectangle, so a corner looked like turf where there are boards, and movement along the curved boards looked odd on the minimap (the captain, 2026-12-22). At the diagonal, a 7.8 m corner's boards are 3.2 m in from where a square corner would be.

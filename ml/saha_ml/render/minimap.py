@@ -13,7 +13,9 @@ turf, grey if it drops them. Below, the pitch from above:
 - each person dropped as a small grey cross where they were placed (behind the boards, in the
   stands);
 - the ball (yellow; hollow where filled in across a gap) with its last second; in the air, a
-  big yellow ring on the straight line from where it left the turf to where it came back.
+  big yellow ring on the straight line from where it left the turf to where it came back, or,
+  where its landing wasn't seen, the camera's line of sight to it, dashed (it is somewhere on
+  that line); a big grey ring where it wasn't seen, between sightings.
 
 Written to data/matches/<id>/review/minimap[_<start>s].mp4, at `render.width` pixels wide
 (configs/track.yaml). Needs the camera-fit and positions stages."""
@@ -26,6 +28,7 @@ import time
 from collections import defaultdict
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import cv2
 import numpy as np
@@ -53,9 +56,21 @@ LEGEND = (
     "people: dot placed by the feet   ring: by the head (rough)   grey x: dropped (not on the "
     "turf)   light: what the camera sees",
     "ball: yellow dot on the turf   white ring: filled in by the tracker   big yellow ring: in "
-    "the air   big grey ring: not seen (on the line from where it was last seen to where it "
-    "was next)",
+    "the air   dashed line: in the air, somewhere on it (camera's line of sight)   big grey "
+    "ring: not seen (between sightings)",
 )
+
+
+def _dashed(
+    img: np.ndarray, a: Any, b: Any, colour: tuple[int, int, int], dash: int = 7, gap: int = 5
+) -> None:
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    n = float(np.hypot(*(b - a)))
+    for s in np.arange(0.0, n, dash + gap):
+        p = a + (b - a) * s / max(n, 1e-9)
+        q = a + (b - a) * min(s + dash, n) / max(n, 1e-9)
+        ends = [tuple(np.round(e).astype(int).tolist()) for e in (p, q)]
+        cv2.line(img, ends[0], ends[1], colour, 1, cv2.LINE_AA)
 
 
 class Minimap:
@@ -181,6 +196,14 @@ def render_minimap(
         )
         if first - fps <= f < last and x is not None and np.isfinite(x)
     }  # fmt: skip
+    sights = {
+        f: line
+        for f, *line in zip(
+            b["frame"], *(b.get(f"sight_{c}_m") or [None] * len(b["frame"])
+                          for c in ("x0", "y0", "x1", "y1")), strict=True,
+        )
+        if first <= f < last and line[0] is not None and np.isfinite(line[0])
+    }  # fmt: skip
 
     w = load_track_config().render.width
     scale = w / size[0]
@@ -274,6 +297,9 @@ def render_minimap(
                 if len(path) > 1:
                     pts = mini.px(np.array([(x, y) for x, y, *_ in path]))
                     cv2.polylines(board, [pts], False, BALL, 1, cv2.LINE_AA)
+                if frame in sights:  # in the air, can't be placed: somewhere on this line
+                    x0, y0, x1, y1 = sights[frame]
+                    _dashed(board, mini.px((x0, y0)), mini.px((x1, y1)), BALL)
                 if frame in balls:
                     x, y, filled, up, lost = balls[frame]
                     if lost:  # not seen: somewhere near the line between where it was last and next

@@ -53,7 +53,8 @@ data/matches/<match_id>/positions/
     ball.parquet     one row per frame: frame, x_m, y_m (where to show the ball: smoothed,
                      or bridged; nan when unknown), seen (a trusted sighting), weak (a sighting
                      not trusted), in_air, raw_x_m, raw_y_m (as if on the turf, every
-                     sighting), interpolated, camera confidence and flag
+                     sighting), interpolated, sight_x0_m .. sight_y1_m (a ball in the air
+                     not shown: its line of sight over the pitch), camera confidence and flag
     positions.json   counts per status, visibility, the settings, the inputs
     coverage.png     how often each part of the pitch is in the picture
 """
@@ -504,6 +505,49 @@ def place_ball(
     }
 
 
+def sight_lines(
+    frames: np.ndarray,
+    pix: np.ndarray,
+    show: np.ndarray,
+    fit: Any,
+    cfg: PositionsConfig,
+    pitch: Any,
+    step_m: float = 0.05,
+    reach_m: float = 120.0,
+) -> np.ndarray:
+    """For each row with `show`, the camera's line of sight to the ball over the pitch, seen
+    from above (n, 4: x0, y0, x1, y1 m; nan elsewhere): from where it enters the turf's outline
+    to where it leaves it, or meets the turf (`ball_height_m` up) if that is sooner. One camera
+    knows the direction to a ball in the air, not how far or how high it is: it is somewhere on
+    this line. Working out where failed (docs/evaluation.md)."""
+    from saha_ml.pitch.geometry import rays, to_pitch
+
+    out = np.full((len(frames), 4), np.nan)
+    which = np.where(frames < len(fit.which), fit.which[np.minimum(frames, len(fit.which) - 1)], -1)
+    s = np.arange(0.0, reach_m, step_m)
+    for mi, m in enumerate(fit.mountings):
+        rows = np.flatnonzero((which == mi) & show & np.isfinite(pix[:, 0]))
+        if not len(rows):
+            continue
+        params = fit.params[frames[rows]]
+        d = rays(pix[rows, None, :], params, m)[:, 0, :2]
+        u = d / np.linalg.norm(d, axis=1, keepdims=True)
+        c = np.asarray(m.position[:2], float)
+        g, hit = to_pitch(pix[rows, None, :], params, m, z=cfg.ball_height_m)
+        far = np.where(hit[:, 0], np.hypot(*(g[:, 0] - c).T), reach_m)
+        px = c[0] + s[None, :] * u[:, :1]
+        py = c[1] + s[None, :] * u[:, 1:]
+        inside = (pitch.past_boards(px, py) <= 0) & (s[None, :] <= far[:, None])
+        ok = inside.any(1)
+        first = np.argmax(inside, 1)
+        last = inside.shape[1] - 1 - np.argmax(inside[:, ::-1], 1)
+        k = np.flatnonzero(ok)
+        out[rows[k]] = np.column_stack(
+            [px[k, first[k]], py[k, first[k]], px[k, last[k]], py[k, last[k]]]
+        )
+    return out
+
+
 def keep_boxes(
     status: np.ndarray,
     over_turf: np.ndarray,
@@ -807,6 +851,9 @@ def run_positions(
     binterp = np.array(b["interpolated"], bool)
     placed = place_ball(bf, pix, binterp, bconf, fit, fps, cfg, pitch)
     bxy, shown, seen_ball = placed["raw"], placed["shown"], placed["seen"]
+    # a ball in the air that can't be drawn (no landing seen to bridge to): its line of sight
+    unplaced = placed["in_air"] & ~np.isfinite(shown[:, 0])
+    sight = sight_lines(bf, pix, unplaced, fit, cfg, pitch)
     bat = np.where(bf < len(fit.confidence), bf, len(fit.confidence))
     ball = pa.table(
         {
@@ -819,6 +866,10 @@ def run_positions(
             "raw_x_m": pa.array(np.round(bxy[:, 0], 3), pa.float32()),
             "raw_y_m": pa.array(np.round(bxy[:, 1], 3), pa.float32()),
             "interpolated": pa.array(binterp),
+            **{
+                f"sight_{c}_m": pa.array(np.round(sight[:, i], 3), pa.float32())
+                for i, c in enumerate(("x0", "y0", "x1", "y1"))
+            },
             "camera_confidence": pa.array(np.round(conf_all[bat], 3), pa.float32()),
             "camera_flagged": pa.array(flag_all[bat]),
         }
@@ -863,6 +914,7 @@ def run_positions(
         "ball_in_air": int(in_air.sum()),
         "ball_shown": int(np.isfinite(shown[:, 0]).sum()),
         "ball_shown_lost": int((np.isfinite(shown[:, 0]) & ~seen_ball).sum()),
+        "ball_sight_lines": int(np.isfinite(sight[:, 0]).sum()),
         "visibility": {
             **seen,
             "pitch_in_picture": coverage["pitch_in_picture"],

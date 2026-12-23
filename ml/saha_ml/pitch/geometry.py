@@ -260,16 +260,22 @@ def project(points: np.ndarray, params: np.ndarray, m: Mounting) -> tuple[np.nda
     return f * _distort(xy, m.k1, m.k2) + np.asarray(m.centre), seen
 
 
+def rays(pixels: np.ndarray, params: np.ndarray, m: Mounting) -> np.ndarray:
+    """Pixels (..., n, 2) seen by cameras `params` (..., 4) -> the directions (..., n, 3) of
+    their rays from the camera's position, in pitch axes (not of unit length)."""
+    f = np.exp(params[..., 3])[..., None, None]
+    xy = _undistort((pixels - np.asarray(m.centre)) / f, m.k1, m.k2)
+    ray = np.concatenate([xy, np.ones_like(xy[..., :1])], -1)
+    r = rotation(params[..., 0], params[..., 1], params[..., 2])
+    return np.einsum("...ji,...nj->...ni", r, ray)  # R^T @ ray
+
+
 def to_pitch(
     pixels: np.ndarray, params: np.ndarray, m: Mounting, z: float = 0.0
 ) -> tuple[np.ndarray, np.ndarray]:
     """Pixels (..., n, 2) -> where their rays meet the turf (or the level `z` m above it),
     (..., n, 2) meters, and whether they do (in front of the camera, going down)."""
-    f = np.exp(params[..., 3])[..., None, None]
-    xy = _undistort((pixels - np.asarray(m.centre)) / f, m.k1, m.k2)
-    ray = np.concatenate([xy, np.ones_like(xy[..., :1])], -1)
-    r = rotation(params[..., 0], params[..., 1], params[..., 2])
-    world = np.einsum("...ji,...nj->...ni", r, ray)  # R^T @ ray
+    world = rays(pixels, params, m)
     c = np.asarray(m.position)
     hits = world[..., 2] < -1e-6
     t = (z - c[2]) / np.where(hits, world[..., 2], -1.0)
