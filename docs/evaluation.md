@@ -138,6 +138,18 @@ The report says the labels were pre-filled and by which detector. Identities, po
   | `2026-12-09` | 47% | 55.2% | 11.3% |
 
   On the golden excerpt, the ball is shown in 74% of frames, up from 60%. Every stretch still without it is over 4 s, the longest 23 s: the camera lost the ball for long, or play stopped.
+- **A ball where there is none, and a bouncing ball** (2026-12-23, the captain on the golden excerpt). At 2:09–2:14 the minimap followed a ball across the pitch while none was in the picture. The camera had lost the ball, and the track stage's ball path picked up a ball in the stands, a shoe and a painted spot on the turf for a few frames each, at low confidence; the bridging then joined them into a flight. And the ball's dot jumped about: 3–5 cm from frame to frame typically, up to about 20 cm (p90), with 3% of steps faster than 20 m/s.
+  - **Only a confident stretch of sightings is trusted** (`ball_min_median_conf`: frames in a row with a ball, the median confidence of their detections at least 0.5). The real ball comes in long confident stretches (median 0.83–0.92 around that moment); the junk in short or weak ones (0.26–0.44, and the painted spot's 1.4 s at 0.35). A weak stretch counts as lost: not shown, and never an end of a bridge. Chosen on the labeled ball clips of the training matches (6,760 frames; not the held-out sets, not where the ball model trained on them): balls shown with none in the frame fell from 184 to 109, precision 89.5 to 91.7, recall 75.5 to 72.9.
+  - **The ball on the turf is smoothed** like a player, with a velocity that can change far faster (a kick). Chosen like the players' by hiding blocks of 10 frames on `2026-11-11` and `2026-12-02`: the wiggle from frame to frame (p90) goes from 17–21 cm to 4.5 cm, and steps faster than 20 m/s from 3.1% to 0.7–1.3% (some are real shots).
+  - On golden, 2:09–2:14 now shows no ball. Per match:
+
+  | Match | Sighted by the track stage | Not trusted | Shown | Lost and bridged |
+  |---|--:|--:|--:|--:|
+  | `2026-10-21` (golden) | 64.0% | 3.0% | 65.5% | 10.3% |
+  | `2026-11-11` | 60.0% | 1.7% | 69.5% | 14.8% |
+  | `2026-11-26` | 61.8% | 2.8% | 67.1% | 10.1% |
+  | `2026-12-02` | 49.3% | 3.7% | 56.6% | 12.5% |
+  | `2026-12-09` | 47.9% | 1.9% | 51.3% | 9.2% |
 
 ### Rounded corners (the positions stage, 2026-12-22)
 

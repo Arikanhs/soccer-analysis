@@ -40,6 +40,9 @@ CFG = ps.PositionsConfig(
     ball_max_speed_mps=35,
     ball_air_merge_s=0.3,
     ball_bridge_max_s=4.0,
+    ball_min_median_conf=0.5,
+    ball_smooth_px=1.0,
+    ball_smooth_velocity_mps=20.0,
     smooth_box_px=1.0,
     smooth_min_m=0.05,
     smooth_head_share=0.1,
@@ -162,10 +165,11 @@ def test_the_stage_writes_people_and_the_ball(
     pq.write_table(
         pa.table(
             {
-                "frame": pa.array([0, 1, 2], pa.int32()),
-                "img_x": pa.array([float(ball[0]), None, float(ball[0])], pa.float32()),
-                "img_y": pa.array([float(ball[1]), None, float(ball[1])], pa.float32()),
-                "interpolated": pa.array([False, False, True]),
+                "frame": pa.array([0, 1, 2, 3], pa.int32()),
+                "img_x": pa.array([float(ball[0]), None, *[float(ball[0])] * 2], pa.float32()),
+                "img_y": pa.array([float(ball[1]), None, *[float(ball[1])] * 2], pa.float32()),
+                "conf": pa.array([0.9, None, 0.8, None], pa.float32()),
+                "interpolated": pa.array([False, False, False, True]),
             }
         ),
         match / "track" / "ball.parquet",
@@ -176,15 +180,15 @@ def test_the_stage_writes_people_and_the_ball(
     assert sum(people["kept"]) == int((np.isin(track, [1, 3, 4, 6]) & (frame < N)).sum())
     assert people["camera_flagged"][-1] and not people["camera_flagged"][0]
     b = pq.read_table(folder / ps.BALL).to_pydict()
-    assert b["frame"] == [0, 1, 2] and b["interpolated"] == [False, False, True]
-    assert b["seen"] == [True, False, True] and not any(b["in_air"])
+    assert b["frame"] == [0, 1, 2, 3] and b["interpolated"] == [False, False, False, True]
+    assert b["seen"] == [True, False, True, True] and not any(b["in_air"] + b["weak"])
     # the lost frame is shown on the line between its neighbours
     assert np.allclose(np.column_stack([b["x_m"], b["y_m"]]), [38, 9], atol=0.01)
     assert np.isnan(b["raw_x_m"][1])
     info = json.loads((folder / ps.INFO).read_text())
     assert info["status"]["near_boards"] == 2 * N and info["status"]["no_camera"] == 1
-    assert info["ball_placed"] == 2 and info["ball_seen"] == 2
-    assert info["ball_shown"] == 3 and info["ball_shown_lost"] == 1
+    assert info["ball_placed"] == 3 and info["ball_seen"] == 3 and info["ball_detected"] == 3
+    assert info["ball_shown"] == 4 and info["ball_shown_lost"] == 1
     seen = info["visibility"]
     # players 1, 3, 4 and 6 (the first 5 frames) of 12 on the pitch, at the 40 frames with a camera
     assert seen["player_visibility"] == pytest.approx((3 * N + 5) / (12 * N))
@@ -274,3 +278,40 @@ def test_the_corners_are_rounded() -> None:
     assert list(np.array(ps.STATUSES)[status]) == ["on_turf", "outside"]
     air, _ = ps.ball_in_air(np.array([0, 30]), spots, 30.0, CFG, PITCH)
     assert list(air) == [False, True]
+
+
+def test_only_a_confident_stretch_of_ball_sightings_is_trusted() -> None:
+    seen = np.zeros(14, bool)
+    seen[[0, 1, 2, 3, 4, 7, 8, 9, 12]] = True
+    interpolated = np.zeros(14, bool)
+    interpolated[[2, 12]] = True
+    conf = np.full(14, np.nan)
+    conf[[0, 1, 3, 4]] = [0.9, 0.8, 0.4, 0.95]  # the match ball, one weak frame among them
+    conf[[7, 8, 9]] = [0.3, 0.6, 0.35]  # a painted spot: weak on the whole
+    trusted = ps.trusted_ball(interpolated, conf, seen, CFG)
+    assert trusted[:5].all() and not trusted[7:10].any()
+    assert not trusted[12]  # filled in by the tracker, never detected
+    assert not trusted[[5, 6, 10, 11, 13]].any()
+
+
+def test_the_ball_on_the_turf_is_smoothed_and_a_weak_sighting_is_bridged() -> None:
+    rng = np.random.default_rng(3)
+    frames = np.arange(N)
+    xs = 32 + 6 * frames / 30  # rolling at 6 m/s along y = 9
+    pix = np.array([_pixel(x, 9, 0.11) for x in xs]) + rng.normal(0, 1.5, (N, 2))
+    conf = np.full(N, 0.9)
+    conf[20:24] = 0.3  # a stretch of weak sightings (a shoe), apart from the rest
+    pix[[19, 24]] = np.nan
+    conf[[19, 24]] = np.nan
+    ball = ps.place_ball(frames, pix, np.zeros(N, bool), conf, FIT, 30.0, CFG, PITCH)
+    assert not ball["seen"][19:25].any() and ball["seen"][:19].all() and ball["seen"][25:].all()
+    truth = np.column_stack([xs, np.full(N, 9.0)])
+    raw_err = np.hypot(*(ball["raw"] - truth)[ball["seen"]].T).mean()
+    err = np.hypot(*(ball["shown"] - truth).T)
+    assert err[ball["seen"]].mean() < raw_err
+
+    def wiggle(xy: np.ndarray) -> float:  # off the line between its neighbours, on average
+        return float(np.hypot(*(xy[1:-1] - (xy[2:] + xy[:-2]) / 2).T).mean())
+
+    assert wiggle(ball["shown"][:19]) < wiggle(ball["raw"][:19]) / 2
+    assert err[19:25].max() < 0.3  # bridged on the line between the trusted ends

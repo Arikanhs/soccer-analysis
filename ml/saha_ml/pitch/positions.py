@@ -23,10 +23,11 @@ near, by about 10% of their distance from the camera per 0.17 m. Each box gets a
 - `no_camera`: the frame has no fitted camera. Not placed, not kept.
 
 The ball is placed with its centre `ball_height_m` above the turf: exact on the ground; a ball
-in the air is placed too far from the camera. So across a stretch in the air, and across one
-where the ball was lost (often a high ball the camera didn't follow), the ball is shown on the
-straight line from where it was last on the turf to where it was next, for up to
-`ball_bridge_max_s`.
+in the air is placed too far from the camera. Only a confident stretch of the track stage's
+sightings is trusted (`ball_min_median_conf`); a weak one (a shoe, a painted spot) counts as
+lost. On the turf the ball is smoothed over time like a player. Across a stretch in the air or
+lost (often a high ball the camera didn't follow), it is shown on the straight line from where
+it was last on the turf to where it was next, for up to `ball_bridge_max_s`.
 
 Visibility (the brief's 4.3: how much running the camera can see). Per-player visibility needs
 to know who is who (M4); until then the stage measures the average over the players, which is
@@ -39,9 +40,10 @@ the share of the pitch in the picture: per square of `coverage_cell_m`, on every
 data/matches/<match_id>/positions/
     people.parquet   one row per box the track stage kept: frame, track_id, role, x_m, y_m (null
                      when not placed), status, kept (on the turf), camera confidence and flag
-    ball.parquet     one row per frame: frame, x_m, y_m (where to show the ball, nan when
-                     unknown), seen (the track stage had the ball), in_air, raw_x_m, raw_y_m (as
-                     if on the turf), interpolated, camera confidence and flag
+    ball.parquet     one row per frame: frame, x_m, y_m (where to show the ball: smoothed,
+                     or bridged; nan when unknown), seen (a trusted sighting), weak (a sighting
+                     not trusted), in_air, raw_x_m, raw_y_m (as if on the turf, every
+                     sighting), interpolated, camera confidence and flag
     positions.json   counts per status, visibility, the settings, the inputs
     coverage.png     how often each part of the pitch is in the picture
 """
@@ -89,6 +91,9 @@ class PositionsConfig(ConfigModel):
     ball_max_speed_mps: float = Field(gt=0)
     ball_air_merge_s: float = Field(ge=0)
     ball_bridge_max_s: float = Field(ge=0)
+    ball_min_median_conf: float = Field(ge=0, le=1)
+    ball_smooth_px: float = Field(gt=0)
+    ball_smooth_velocity_mps: float = Field(gt=0)
     smooth_box_px: float = Field(gt=0)
     smooth_min_m: float = Field(gt=0)
     smooth_head_share: float = Field(ge=0)
@@ -281,11 +286,13 @@ def smooth_tracks(
     sigma: np.ndarray,
     fps: float,
     cfg: PositionsConfig,
+    velocity_mps: float | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Each track's positions smoothed over time (N, 2; nan where not placed) and its speed
     (m/s): `_rts` with each position's uncertainty `sigma`, robustly, `smooth_iterations` times:
     a position far from the smoothed path (`smooth_outlier_sigma`) counts less (Cauchy), so a
-    one-frame jump (a foot lifted, someone in front) is ignored."""
+    one-frame jump (a foot lifted, someone in front) is ignored. The velocity wanders by
+    `velocity_mps` per second (default: a player's, `smooth_velocity_mps`)."""
     out = np.full((len(track), 2), np.nan)
     speed = np.full(len(track), np.nan)
     have = np.isfinite(xy[:, 0]) & np.isfinite(sigma)
@@ -299,9 +306,9 @@ def smooth_tracks(
     z = xy[order]
     r = sigma[order] ** 2
     w = np.ones(len(order))
-    q = cfg.smooth_velocity_mps**2
+    v = cfg.smooth_velocity_mps if velocity_mps is None else velocity_mps
     for _ in range(cfg.smooth_iterations):
-        pos, vel = _rts(starts, lengths, t, z, r / w, q, cfg.smooth_velocity_mps)
+        pos, vel = _rts(starts, lengths, t, z, r / w, v**2, v)
         d2 = ((z - pos) ** 2).sum(1) / (2 * r)
         w = 1 / (1 + d2 / cfg.smooth_outlier_sigma**2)
     out[order] = pos
@@ -309,25 +316,33 @@ def smooth_tracks(
     return out, speed
 
 
-def ball_in_air(
-    frames: np.ndarray,
-    xy: np.ndarray,
-    fps: float,
-    cfg: PositionsConfig,
-    pitch: Any,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Which of the ball's positions (placed as if on the turf) are of a ball in the air, and
-    where to show the ball: its place where it's on the turf, and across a stretch in the air
-    or lost (nan in `xy`) of at most `ball_bridge_max_s`, the straight line from where it left
-    the turf to where it came back (nan beyond that). A ball in the air is placed too far from
-    the camera: past the boards (`ball_margin_m`), over the horizon, or rushing away faster than
-    `ball_max_speed_mps`. Stretches less than `ball_air_merge_s` apart are one. A lost frame
-    comes back as in the air here: the caller knows which frames had no ball at all."""
+def trusted_ball(
+    interpolated: np.ndarray, conf: np.ndarray, seen: np.ndarray, cfg: PositionsConfig
+) -> np.ndarray:
+    """Which of the track stage's ball sightings to trust: those in a stretch (frames in a row
+    with a ball) whose detections have a median confidence of at least `ball_min_median_conf`.
+    The real ball comes in long confident stretches; a shoe, a painted spot or a ball in the
+    stands, in short or weak ones."""
+    out = np.zeros(len(seen), bool)
+    idx = np.flatnonzero(seen)
+    for run in np.split(idx, np.flatnonzero(np.diff(idx) > 1) + 1):
+        if not len(run):
+            continue
+        c = conf[run][~interpolated[run] & np.isfinite(conf[run])]
+        out[run] = len(c) > 0 and float(np.median(c)) >= cfg.ball_min_median_conf
+    return out
+
+
+def ball_air(
+    frames: np.ndarray, xy: np.ndarray, fps: float, cfg: PositionsConfig, pitch: Any
+) -> np.ndarray:
+    """Which of the ball's positions (placed as if on the turf) are of a ball in the air, or
+    unknown (nan). A ball in the air is placed too far from the camera: past the boards
+    (`ball_margin_m`), over the horizon, or rushing away faster than `ball_max_speed_mps`.
+    Stretches less than `ball_air_merge_s` apart are one."""
     n = len(frames)
-    shown = xy.copy()
-    air = np.zeros(n, bool)
     if not n:
-        return air, shown
+        return np.zeros(0, bool)
     x, y = xy[:, 0], xy[:, 1]
     with np.errstate(invalid="ignore"):
         air = ~np.isfinite(x) | (pitch.past_boards(x, y) > cfg.ball_margin_m)
@@ -343,17 +358,107 @@ def ball_in_air(
     for a, b in pairwise(idx):
         if b - a > 1 and (frames[b] - frames[a]) / fps < cfg.ball_air_merge_s:
             air[a:b] = True
-    shown[air] = np.nan
-    runs = np.split(np.flatnonzero(air), np.flatnonzero(np.diff(np.flatnonzero(air)) > 1) + 1)
-    for run in runs:
+    return air
+
+
+def bridge_gaps(frames: np.ndarray, xy: np.ndarray, fps: float, max_s: float) -> np.ndarray:
+    """`xy` with each stretch of unknown (nan) positions of at most `max_s` between two known
+    ones filled in on the straight line between them."""
+    shown = xy.copy()
+    gone = np.flatnonzero(~np.isfinite(xy[:, 0]))
+    for run in np.split(gone, np.flatnonzero(np.diff(gone) > 1) + 1):
         if not len(run):
             continue
         a, b = run[0] - 1, run[-1] + 1
-        if a < 0 or b >= n or (frames[b] - frames[a]) / fps > cfg.ball_bridge_max_s:
+        if a < 0 or b >= len(frames) or (frames[b] - frames[a]) / fps > max_s:
             continue
         w = ((frames[run] - frames[a]) / (frames[b] - frames[a]))[:, None]
         shown[run] = (1 - w) * xy[a] + w * xy[b]
-    return air, shown
+    return shown
+
+
+def ball_in_air(
+    frames: np.ndarray,
+    xy: np.ndarray,
+    fps: float,
+    cfg: PositionsConfig,
+    pitch: Any,
+) -> tuple[np.ndarray, np.ndarray]:
+    """`ball_air`, and where to show the ball: its place on the turf, and across a stretch in
+    the air or lost of at most `ball_bridge_max_s`, the straight line from where it was last on
+    the turf to where it was next (nan beyond that). A lost frame comes back as in the air: the
+    caller knows which frames had no ball at all."""
+    air = ball_air(frames, xy, fps, cfg, pitch)
+    ground = xy.copy()
+    ground[air] = np.nan
+    return air, bridge_gaps(frames, ground, fps, cfg.ball_bridge_max_s)
+
+
+def ball_sigma(frames: np.ndarray, pix: np.ndarray, fit: Any, cfg: PositionsConfig) -> np.ndarray:
+    """How uncertain each ball position is (m): `ball_smooth_px` pixels of its row at that spot
+    on the pitch, at least `smooth_min_m`."""
+    from saha_ml.pitch.geometry import to_pitch
+
+    sigma = np.full(len(frames), np.nan)
+    which = np.where(frames < len(fit.which), fit.which[np.minimum(frames, len(fit.which) - 1)], -1)
+    for mi, m in enumerate(fit.mountings):
+        rows = np.flatnonzero((which == mi) & np.isfinite(pix[:, 0]))
+        if not len(rows):
+            continue
+        params = fit.params[frames[rows]]
+        z = cfg.ball_height_m
+        a, ha = to_pitch(pix[rows, None, :], params, m, z=z)
+        b, hb = to_pitch((pix[rows] + [0.0, 1.0])[:, None, :], params, m, z=z)
+        per_px = np.where(ha[:, 0] & hb[:, 0], np.hypot(*(b - a)[:, 0].T), np.nan)
+        sigma[rows] = np.maximum(cfg.ball_smooth_px * per_px, cfg.smooth_min_m)
+    return sigma
+
+
+def place_ball(
+    frames: np.ndarray,
+    pix: np.ndarray,
+    interpolated: np.ndarray,
+    conf: np.ndarray,
+    fit: Any,
+    fps: float,
+    cfg: PositionsConfig,
+    pitch: Any,
+) -> dict[str, np.ndarray]:
+    """The ball on the pitch, frame by frame (rows of the track stage's ball path, pixels nan
+    where it has none): placed as if on the turf (`raw`); `seen` where its sighting is trusted
+    (`trusted_ball`); in the air (`ball_air`); smoothed on the turf (each stretch on the turf
+    its own track, the ball's velocity wandering by `ball_smooth_velocity_mps` per second); and
+    `shown`: that, with stretches in the air, lost or not trusted of at most
+    `ball_bridge_max_s` bridged (`bridge_gaps`)."""
+    from saha_ml.pitch.geometry import to_pitch
+
+    has = np.isfinite(pix[:, 0])
+    raw = np.full((len(frames), 2), np.nan)
+    which = np.where(frames < len(fit.which), fit.which[np.minimum(frames, len(fit.which) - 1)], -1)
+    for mi, m in enumerate(fit.mountings):
+        rows = np.flatnonzero((which == mi) & has)
+        if len(rows):
+            g, h = to_pitch(pix[rows, None, :], fit.params[frames[rows]], m, z=cfg.ball_height_m)
+            raw[rows[h[:, 0]]] = g[h[:, 0], 0]
+    seen = trusted_ball(interpolated, conf, has, cfg)
+    trusted = np.where(seen[:, None], raw, np.nan)
+    air = ball_air(frames, trusted, fps, cfg, pitch)
+    ground = seen & ~air & np.isfinite(trusted[:, 0])
+    stretch = np.cumsum(np.r_[True, np.diff(ground.astype(int)) != 0])
+    smooth = np.full_like(raw, np.nan)
+    if ground.any():
+        sigma = ball_sigma(frames[ground], pix[ground], fit, cfg)
+        smooth[ground], _ = smooth_tracks(
+            stretch[ground], frames[ground], trusted[ground], sigma, fps, cfg,
+            cfg.ball_smooth_velocity_mps,
+        )  # fmt: skip
+    return {
+        "raw": raw,
+        "seen": seen,
+        "in_air": air & seen,
+        "smooth": smooth,
+        "shown": bridge_gaps(frames, smooth, fps, cfg.ball_bridge_max_s),
+    }
 
 
 def keep_boxes(
@@ -524,7 +629,7 @@ def run_positions(
     from saha_ml.ingest.pipeline import load_ingested
     from saha_ml.pitch.fit import INFO as FIT_INFO
     from saha_ml.pitch.fit import camera_fit_dir, load_camera_fit
-    from saha_ml.pitch.geometry import load_pitch_geometry, to_pitch
+    from saha_ml.pitch.geometry import load_pitch_geometry
     from saha_ml.track.tracking import track_dir
 
     started = time.monotonic()
@@ -570,36 +675,35 @@ def run_positions(
 
     b = pq.read_table(track_dir(match_id) / "ball.parquet").to_pydict()
     bf = np.array(b["frame"], np.int64)
-    seen_ball = np.array([v is not None for v in b["img_x"]])
-    pix = np.column_stack(
-        [np.array(b["img_x"], object)[seen_ball], np.array(b["img_y"], object)[seen_ball]]
-    ).astype(float)
-    bxy = np.full((len(bf), 2), np.nan)
-    at = np.flatnonzero(seen_ball)
-    which = np.where(bf[at] < len(fit.which), fit.which[np.minimum(bf[at], len(fit.which) - 1)], -1)
-    for mi, m in enumerate(fit.mountings):
-        rows = np.flatnonzero(which == mi)
-        if len(rows):
-            g, h = to_pitch(pix[rows, None, :], fit.params[bf[at[rows]]], m, z=cfg.ball_height_m)
-            bxy[at[rows[h[:, 0]]]] = g[h[:, 0], 0]
+    detected = np.array([v is not None for v in b["img_x"]])
+    pix = np.array(
+        [
+            [np.nan, np.nan] if u is None else [u, v]
+            for u, v in zip(b["img_x"], b["img_y"], strict=True)
+        ],
+        float,
+    ).reshape(-1, 2)
+    bconf = np.array([np.nan if c is None else c for c in b["conf"]], float)
+    binterp = np.array(b["interpolated"], bool)
+    placed = place_ball(bf, pix, binterp, bconf, fit, fps, cfg, pitch)
+    bxy, shown, seen_ball = placed["raw"], placed["shown"], placed["seen"]
     bat = np.where(bf < len(fit.confidence), bf, len(fit.confidence))
-    # lost frames are bridged like a ball in the air, but only a ball that was seen is "in the air"
-    air, shown = ball_in_air(bf, bxy, fps, cfg, pitch)
-    in_air = air & seen_ball
     ball = pa.table(
         {
             "frame": pa.array(bf, pa.int32()),
             "x_m": pa.array(np.round(shown[:, 0], 3), pa.float32()),
             "y_m": pa.array(np.round(shown[:, 1], 3), pa.float32()),
             "seen": pa.array(seen_ball),
-            "in_air": pa.array(in_air),
+            "weak": pa.array(detected & ~seen_ball),
+            "in_air": pa.array(placed["in_air"]),
             "raw_x_m": pa.array(np.round(bxy[:, 0], 3), pa.float32()),
             "raw_y_m": pa.array(np.round(bxy[:, 1], 3), pa.float32()),
-            "interpolated": pa.array(np.array(b["interpolated"], bool)),
+            "interpolated": pa.array(binterp),
             "camera_confidence": pa.array(np.round(conf_all[bat], 3), pa.float32()),
             "camera_flagged": pa.array(flag_all[bat]),
         }
     )
+    in_air = placed["in_air"]
 
     folder = positions_dir(match_id)
     folder.mkdir(parents=True, exist_ok=True)
@@ -631,6 +735,7 @@ def run_positions(
         "dropped": int((~kept).sum()),
         "kept_per_frame_median": float(np.median(kept_per_frame)) if len(frames_with) else None,
         "ball_frames": len(bf),
+        "ball_detected": int(detected.sum()),
         "ball_seen": int(seen_ball.sum()),
         "ball_placed": int(np.isfinite(bxy[:, 0]).sum()),
         "ball_in_air": int(in_air.sum()),

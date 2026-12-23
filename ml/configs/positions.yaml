@@ -33,6 +33,23 @@ ball_margin_m: 0.5
 ball_max_speed_mps: 35
 ball_air_merge_s: 0.3
 ball_bridge_max_s: 4.0
+# Which of the track stage's ball sightings to trust: a stretch of them (frames in a row with a
+# ball) whose detections have at least this median confidence. Others (a shoe, a painted spot, a
+# ball in the stands while the camera looked for the match ball) count as lost. Chosen on the
+# labeled ball clips of the training matches (6,760 frames; not the held-out sets, not where the
+# ball model trained on them; 2026-12-23): sightings shown with no ball in the frame fell from
+# 184 to 115 at 0.4 and stayed level to 0.55 (109); recall 75.5 -> 72.9 at 0.5, precision
+# 89.5 -> 91.7. 0.5 is the middle of that level stretch.
+ball_min_median_conf: 0.5
+# The ball on the turf is smoothed like a player (below): ball_smooth_px pixels of its row at
+# that spot; its velocity wanders by ball_smooth_velocity_mps per second (a kick changes it at
+# once, so far more than a player's). Chosen on 2026-11-11 and 2026-12-02 like the players' (1
+# frame in 5 hidden in blocks of 10 and predicted): from 10 up, the median came within ~1 cm of
+# the best (10-11 cm), and 2-5 lag behind a kick; 20 is the smoothest with the p90 within 2.5 cm
+# of the best (68 and 75 cm). The wiggle from frame to frame (p90) goes from 17-21 cm to 4.5 cm,
+# and steps faster than 20 m/s from 3.1% to 0.7-1.3% (some are real shots).
+ball_smooth_px: 1.0
+ball_smooth_velocity_mps: 20.0
 # Each track's positions are smoothed over time (a Kalman smoother): a position counts by how
 # precise it is, smooth_box_px pixels of its feet (or head) row at that spot, plus
 # smooth_head_share of the distance for a head, at least smooth_min_m. A player's velocity
