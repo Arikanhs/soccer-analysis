@@ -150,6 +150,15 @@ The report says the labels were pre-filled and by which detector. Identities, po
   | `2026-11-26` | 61.8% | 2.8% | 67.1% | 10.1% |
   | `2026-12-02` | 49.3% | 3.7% | 56.6% | 12.5% |
   | `2026-12-09` | 47.9% | 1.9% | 51.3% | 9.2% |
+- **A rolling ball dropped at a kick** (2026-12-23, the captain on the golden excerpt at 2:17–2:20). The track stage's ball path lost a 3 s roll that the detector and the ball model both saw, because two ball tracks overlapped by 5 frames at the kick. Fixed in the track stage (docs/ball-review.md: held-out F1 85.9 → 88.1, golden match ball 90.0 → 93.0). After re-tracking all five matches:
+
+  | Match | Sighted by the track stage | Not trusted | Shown | Lost and bridged |
+  |---|--:|--:|--:|--:|
+  | `2026-10-21` (golden) | 66.4% | 2.9% | 67.4% | 9.7% |
+  | `2026-11-11` | 62.5% | 1.6% | 71.4% | 14.1% |
+  | `2026-11-26` | 62.9% | 2.8% | 67.7% | 9.5% |
+  | `2026-12-02` | 50.3% | 3.8% | 56.8% | 11.8% |
+  | `2026-12-09` | 49.7% | 1.8% | 51.8% | 7.8% |
 
 ### Rounded corners (the positions stage, 2026-12-22)
 

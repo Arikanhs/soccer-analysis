@@ -44,6 +44,12 @@ v2's recipe, trained on 20 more clips: 15 `foot` clips (moments where v2 put its
 
 **All 26 held-out clips together** (the 14 above and these 12; 1,718 balls): the path with v3's dots 85.9 (recall 81.8, precision 90.3), v3 alone 84.1 (76.7, 93.0), the path alone 82.3, the detector alone 80.1, v2 alone 77.4, the path with v2's dots 81.9.
 
+### A fix in joining ball tracks (2026-12-23)
+
+The captain saw the golden minimap lose the ball for 3 s at 2:17–2:20 while it rolled across the pitch in plain sight; the detector (0.8–0.9) and v3 (0.87–0.98) both had it. At the kick that ended the roll, the old ball track picked up 5 more sightings after the new track started, and the path only joined tracks that don't overlap in time: it kept the longer one and dropped the roll whole. That happened 18–33 times a match (1–2.5% of the path's ball frames). Now a track that runs on past the start of the next one is cut there, if the ball could get from where it is then to where the next starts (the same rule as any join; no new setting).
+
+On all 26 held-out clips (1,718 balls; nothing chosen on them): the path with v3's dots 85.9 → **88.1** (recall 81.8 → 86.6, precision 90.3 → 89.6), the path alone 82.3 → **84.3** (76.3 → 80.2, 89.4 → 88.8). Fast balls gain most: recall with v3's dots 67.3 → 75.8 (alone 57.9 → 67.5); crowded 83.9 → 89.1. On golden's labeled frames, the match ball: 90.0 → 93.0 with v3's dots (recall 91.3 → 95.9, precision 88.7 → 90.2), 90.1 → 93.0 with the detector alone.
+
 ### wasb-1024 v2 (`wasb-1024/2026-12-12_v2`)
 
 | Clip type | Clips | Balls labeled | Found | Missed | Dots placed | Wrong dots | Recall % | Precision % | F1 % |
