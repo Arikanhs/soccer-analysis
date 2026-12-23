@@ -160,6 +160,12 @@ The report says the labels were pre-filled and by which detector. Identities, po
   | `2026-12-02` | 50.3% | 3.8% | 56.8% | 11.8% |
   | `2026-12-09` | 49.7% | 1.8% | 51.8% | 7.8% |
 
+- **A high ball whose landing isn't seen: tried and dropped** (2026-12-23, the captain on the golden excerpt at 0:57: a cross the detector and the ball model followed for 1 s at 0.6–0.77 before it left the picture, seen on the turf again 10.7 s later). Nothing is drawn while it is in the air, because a ball in the air is drawn only as a straight line to a landing seen within 4 s. We tried to work out where it is from where it left the turf and its sightings in the air, shown as a straight path seen from above:
+  - three ways: gravity (one camera can't measure height, but gravity fixes it given the take-off), the same flight's horizontal part only, and the direction from the camera alone with a steady speed;
+  - checked on the training matches' high balls whose landing was seen, against where the ball came down to a player (that player's position; the first sighting back on the turf is within 1.6–2.4 m of it, median).
+
+  Every way did worse than leaving the ball where it was kicked: median 9–12 m from the first half of the sightings (as when the camera stops following), against 7.6–8.9 m. Using every sighting up to the landing, it was 7.6–9.6 m against 6.6–7.8 m. Clean lofted balls (take-off and landing 2 m or more inside the boards) were no better. The camera turns and zooms to follow the ball, so a few tenths of a degree of error in a frame is metres at 20–40 m, and a flight is seen for under a second. What is accurate is the direction from the camera to the ball.
+
 ### Rounded corners (the positions stage, 2026-12-22)
 
 The pitch's corners are quarter circles (`corner_radius_m`, paced at about 7.8 m: the end boards start to curve about 8 foot-lengths past the post). Until now the positions stage and the minimap treated the pitch as a rectangle, so a corner looked like turf where there are boards, and movement along the curved boards looked odd on the minimap (the captain, 2026-12-22). At the diagonal, a 7.8 m corner's boards are 3.2 m in from where a square corner would be.
