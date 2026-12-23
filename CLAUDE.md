@@ -6,17 +6,17 @@ Video analytics for our amateur 6v6 (halı saha) team. An offline ML pipeline (`
 
 **M4 (teams + identity) started on 2026-12-23** on branch `phase-m4`. Phase 0, M1, W1, M2 and M3 are merged into `main` (M3 in PR #6).
 
-- **Goal:** know who is who. Each track piece gets a team (ours, the opponent's, or the referee), the goalkeepers are found, and our players get their names. For opponents, "Opponent #7 in this match" is enough (docs/project-facts.md).
+- **Goal:** know who is who. Each track piece gets a team (ours, the opponent's, or the referee), the goalkeepers are found, and our players get their names. Opponents need no names (captain, 2026-12-23): "Opponent #7 in this match" is enough.
 - **Done when** (brief): identity accuracy is reported on the golden match, and the captain can fix the remaining errors in a few minutes per match.
 - **Plan (proposed 2026-12-23; brief §7.6):**
   1. **Teams:** cluster kit colours per match on each person's shirt (turf masked) and vote per track piece. Goalkeepers by position and colour, the referee as their own colour. This fixes M2's yellow referee and M3's role flicker. OpenCV's k-means, so no new library.
-  2. **Shirt numbers,** voted per piece. First check how often a number is readable at our resolution. A recognition model may bring a license to check (ask first).
-  3. **Re-identification by look** for pieces with no number read, then a constrained assignment: each player at most once per frame, and at most 7 a side (the extra-player rule).
+  2. **Re-identification by look is the main signal** (captain, 2026-12-23): players are often far, running, or turned away, so numbers are rarely readable. Each piece gets an appearance embedding. Pieces are grouped into players per match under constraints: two pieces seen at the same time are two people, the team must match, and at most 7 a side. The captain names a group once, and a gallery carries the names to the next match. A fine-tune on confirmed pieces comes later. First, compare embedders on a free check: frames of one piece are the same person, and pieces seen together in a team are different people.
+  3. **Shirt numbers** are an extra vote where one is readable. Only 30% of player boxes are 150 px or taller (2026-11-11), and many of our shirts have no number. A recognition model may bring a license to check (ask first).
   4. **`saha review identities`:** a local page listing pieces (thumbnails, suggested name, confidence) to confirm or fix. Corrections are saved as training data.
   5. **Identity accuracy on golden:** its pieces are labeled through that tool, pre-filled for the captain to check.
 - **Needed from the captain:**
   - the roster: names and shirt numbers, kept in `data/`, never in git;
-  - whether our shirts carry numbers;
+  - who has a numbered shirt (some shirts have none, by the footage);
   - our kit in each match.
 - **Carried over from M3:**
   - per-player visibility, which needs identities;
