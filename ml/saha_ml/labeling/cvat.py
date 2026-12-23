@@ -19,11 +19,15 @@ from saha_ml.paths import dataset_dir, repo_root
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png"}
 PREFILL_FILE = "prefill.json"  # `saha detect prefill` or `saha ball prefill` writes it
+# Pitch keypoints placed for the captain to check: {"images": {image: [{"label", "xy",
+# "occluded"?}]}}. Uploaded with `saha cvat prefill-points`, a job at a time.
+POINTS_PREFILL_FILE = "prefill_points.json"
 EXPORT_FORMAT = "CVAT for images 1.1"  # what saha_ml.detect.dataset reads
 # Ball clips keep their tracks (keyframes, outside) in CVAT's video format; frames.json next
 # to the export maps the task's frame numbers to image names.
 CLIPS_EXPORT_FORMAT = "CVAT for video 1.1"
 CLIPS_KIND = "ball-clips"  # dataset.json "kind" of `saha ball sample-clips` datasets
+PITCH_KIND = "pitch-keypoints"  # dataset.json "kind" of `saha sample-frames --pitch` datasets
 
 
 class Attribute(ConfigModel):
@@ -44,6 +48,8 @@ class Label(ConfigModel):
 class ProjectSpec(ConfigModel):
     name: str
     labels: list[Label] = Field(min_length=1)
+    # Frames per CVAT job for frame datasets (None: CVAT's default, one job for the task)
+    job_size: int | None = Field(default=None, ge=1)
 
 
 class CvatConfig(ConfigModel):
@@ -170,6 +176,12 @@ def prefill_shapes(
 def dataset_info(dataset: Path) -> dict[str, Any]:
     path = dataset / "dataset.json"
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+def default_project(info: dict[str, Any]) -> str:
+    """The cvat.yaml project a dataset goes to unless --project says otherwise: ball clips to
+    `ball`, pitch-keypoint frames to `pitch`, other frames (boxes) to `detection`."""
+    return {CLIPS_KIND: "ball", PITCH_KIND: "pitch"}.get(info.get("kind", ""), "detection")
 
 
 def clip_images(dataset: Path) -> list[list[str]]:
@@ -304,12 +316,13 @@ def push(
 ) -> int:
     """Upload a dataset's images as one task, named after the dataset folder. With `prefill`,
     also upload its prefill.json (boxes, or for ball clips the ball as tracks), for the captain
-    to correct. Ball clips go to the `ball` project by default, one job per clip."""
+    to correct. The project follows the dataset's kind (`default_project`); ball clips get one
+    job per clip."""
     cfg = cfg or load_cvat_config()
     dataset = dataset_dir(dataset)
     info = dataset_info(dataset)
     clips = info.get("kind") == CLIPS_KIND
-    project = project or ("ball" if clips else "detection")
+    project = project or default_project(info)
     if project not in cfg.projects:
         raise RuntimeError(f"unknown project {project!r}; configured: {', '.join(cfg.projects)}")
     images = dataset_images(dataset)
@@ -335,6 +348,8 @@ def push(
         spec: dict[str, Any] = {"name": name, "project_id": project_id}
         if clips:
             spec["segment_size"] = info["clip_frames"]
+        elif cfg.projects[project].job_size:
+            spec["segment_size"] = cfg.projects[project].job_size
         task = client.tasks.create_from_data(
             spec=spec,
             resources=[str(p) for p in images],
@@ -357,6 +372,89 @@ def push(
             log(f"pre-filled {saved} boxes from {record['candidate']['name']}")
     log(f"open it at {cfg.host}/tasks/{task.id}")
     return int(task.id)
+
+
+def point_shapes(
+    record: dict[str, Any], frames: dict[str, int], labels: list[Any]
+) -> list[dict[str, Any]]:
+    """CVAT points for a prefill_points.json `record`, one shape per keypoint. `frames`: image
+    name -> the task's frame index; `labels`: the project's labels (id, name)."""
+    by_name = {label.name: label for label in labels}
+    shapes = []
+    for image, points in record["images"].items():
+        if image not in frames:
+            raise RuntimeError(f"{image} is not in the task")
+        for point in points:
+            label = by_name.get(point["label"])
+            if label is None:
+                raise RuntimeError(f"label {point['label']!r} is not in the CVAT project")
+            shapes.append(
+                {
+                    "type": "points",
+                    "frame": frames[image],
+                    "label_id": label.id,
+                    "points": [float(v) for v in point["xy"]],
+                    "occluded": bool(point.get("occluded", False)),
+                    "z_order": 0,
+                    "source": "auto",
+                    "attributes": [],
+                }
+            )
+    return shapes
+
+
+def _untouched(job: Any) -> bool:
+    """Nobody has started the job: still `new`, and no labels in it."""
+    state = str(getattr(job.state, "value", job.state))
+    labels = job.get_annotations()
+    return state == "new" and not (labels.shapes or labels.tags or labels.tracks)
+
+
+def prefill_points(
+    dataset: Path, *, cfg: CvatConfig | None = None, log: Callable[[str], None] = print
+) -> int:
+    """Upload a pitch dataset's prefill_points.json into its CVAT task, job by job: into each
+    job that has points in the file and that nobody has started. Jobs already pre-filled or
+    being labeled are left alone, so this can run again as more frames get pre-filled."""
+    from cvat_sdk.api_client import models
+    from cvat_sdk.core.proxies.annotations import AnnotationUpdateAction
+
+    cfg = cfg or load_cvat_config()
+    dataset = dataset_dir(dataset)
+    if dataset_info(dataset).get("kind") != PITCH_KIND:
+        raise RuntimeError(f"{dataset.name} isn't a pitch keypoint dataset (`--pitch`)")
+    path = dataset / POINTS_PREFILL_FILE
+    if not path.exists():
+        raise RuntimeError(f"{dataset.name} has no {POINTS_PREFILL_FILE}")
+    record = json.loads(path.read_text(encoding="utf-8"))
+    total = 0
+    with _client(cfg) as client:
+        project_id = ensure_project(client, cfg.projects["pitch"], log)
+        task = _task(client, dataset, project_id)
+        frames = {Path(f.name).name: i for i, f in enumerate(task.get_frames_info())}
+        shapes = point_shapes(record, frames, client.projects.retrieve(project_id).get_labels())
+        for job in sorted(task.get_jobs(), key=lambda j: j.start_frame):
+            mine = [s for s in shapes if job.start_frame <= s["frame"] <= job.stop_frame]
+            if not mine:
+                continue
+            where = f"job {job.id} (frames {job.start_frame}-{job.stop_frame})"
+            if not _untouched(job):
+                log(f"{where}: already pre-filled or started, left alone")
+                continue
+            request = [
+                models.LabeledShapeRequest(**{**s, "type": models.ShapeType(s["type"])})
+                for s in mine
+            ]
+            job.update_annotations(
+                models.PatchedLabeledDataRequest(shapes=request),
+                action=AnnotationUpdateAction.CREATE,
+            )
+            saved = len(job.get_annotations().shapes)
+            if saved != len(mine):
+                raise RuntimeError(f"{where}: uploaded {len(mine)} points but CVAT has {saved}")
+            log(f"{where}: pre-filled {saved} points")
+            total += saved
+    return total
 
 
 def export_path(dataset: Path, now: datetime | None = None, *, video: bool = False) -> Path:
@@ -451,8 +549,9 @@ def pull(
 
     cfg = cfg or load_cvat_config()
     dataset = dataset_dir(dataset)
-    clips = dataset_info(dataset).get("kind") == CLIPS_KIND
-    project = project or ("ball" if clips else "detection")
+    info = dataset_info(dataset)
+    clips = info.get("kind") == CLIPS_KIND
+    project = project or default_project(info)
     if project not in cfg.projects:
         raise RuntimeError(f"unknown project {project!r}; configured: {', '.join(cfg.projects)}")
     with _client(cfg) as client:

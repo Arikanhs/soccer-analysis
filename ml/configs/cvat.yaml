@@ -24,3 +24,34 @@ projects:
     # job; the pre-filled ball is a track, so CVAT fills in the frames between its keyframes.
     labels:
       - { name: ball, type: points, color: "#00e5ff" }
+  pitch:
+    name: "Pitch keypoints (M3)"
+    # Jobs of 20 frames, so the captain can check each part as soon as it's pre-filled
+    job_size: 20
+    # One point label per keypoint in configs/pitch/home_arena.yaml, same names, same order
+    # (docs/labeling.md, "Pitch keypoints"). Colours by marking.
+    labels:
+      - { name: halfway_near, type: points, color: "#ffffff" }
+      - { name: halfway_far, type: points, color: "#ffffff" }
+      - { name: center_spot, type: points, color: "#ffffff" }
+      - { name: circle_near, type: points, color: "#00e5ff" }
+      - { name: circle_far, type: points, color: "#00e5ff" }
+      - { name: fwline_l_near, type: points, color: "#ff7a00" }
+      - { name: fwline_l_far, type: points, color: "#ff7a00" }
+      - { name: fwline_r_near, type: points, color: "#ff7a00" }
+      - { name: fwline_r_far, type: points, color: "#ff7a00" }
+      - { name: box_l_goal_near, type: points, color: "#ff3cac" }
+      - { name: box_l_goal_far, type: points, color: "#ff3cac" }
+      - { name: box_l_front_near, type: points, color: "#ff3cac" }
+      - { name: box_l_front_far, type: points, color: "#ff3cac" }
+      - { name: box_r_goal_near, type: points, color: "#c000ff" }
+      - { name: box_r_goal_far, type: points, color: "#c000ff" }
+      - { name: box_r_front_near, type: points, color: "#c000ff" }
+      - { name: box_r_front_far, type: points, color: "#c000ff" }
+      - { name: post_l_near, type: points, color: "#ff0000" }
+      - { name: post_l_far, type: points, color: "#ff0000" }
+      - { name: post_r_near, type: points, color: "#ff0000" }
+      - { name: post_r_far, type: points, color: "#ff0000" }
+      - { name: yellow_halfway_near, type: points, color: "#ffd400" }
+      - { name: yellow_halfway_far, type: points, color: "#ffd400" }
+      - { name: unusable, type: tag, color: "#808080" }

@@ -118,7 +118,9 @@ def test_sample_frames_writes_a_dataset(
         ingest("https://youtu.be/yTW5cxUMdMc", match, downloader=downloader, log=lambda _: None)
         run_quality(match, log=lambda _: None)
 
-    out = sampler.sample_frames("trial", count=4, purpose="test", log=lambda _: None)
+    out = sampler.sample_frames(
+        "trial", count=4, purpose="test", kind="pitch-keypoints", log=lambda _: None
+    )
     rows = list(csv.DictReader((out / "manifest.csv").open()))
     assert len(rows) == 4 and {r["match_id"] for r in rows} == {"m-one", "m-two"}
     for r in rows:
@@ -127,6 +129,7 @@ def test_sample_frames_writes_a_dataset(
         assert r["youtube"].startswith("https://youtu.be/yTW5cxUMdMc?t=")
     info = json.loads((out / "dataset.json").read_text())
     assert info["n_images"] == 4 and info["golden"] is False
+    assert info["kind"] == "pitch-keypoints"  # `saha cvat push` sends it to the pitch project
     with pytest.raises(RuntimeError, match="never overwritten"):
         sampler.sample_frames("trial", count=4, log=lambda _: None)
 
@@ -134,7 +137,8 @@ def test_sample_frames_writes_a_dataset(
     with pytest.raises(RuntimeError, match="golden set"):
         sampler.sample_frames("leak", count=4, matches=["m-one", "m-two"], log=lambda _: None)
     only_training = sampler.sample_frames("train", count=2, log=lambda _: None)
-    assert json.loads((only_training / "dataset.json").read_text())["matches"] == ["m-one"]
+    plain = json.loads((only_training / "dataset.json").read_text())
+    assert plain["matches"] == ["m-one"] and "kind" not in plain  # frames for boxes
 
 
 def test_holdout_is_random_spread_over_matches_and_disjoint() -> None:
@@ -211,6 +215,19 @@ def test_golden_frames_follow_an_even_grid(
     times = sorted(float(r["t_s"]) for r in csv.DictReader((out / "manifest.csv").open()))
     assert times == pytest.approx([0.0, 10.0, 20.0, 30.0], abs=0.21)
     assert json.loads((out / "dataset.json").read_text())["golden"] is True
+
+    # Pitch keypoints: a coarser grid over the same match, on frames that already have boxes.
+    monkeypatch.setattr(
+        sampler,
+        "load_golden_config",
+        lambda: sampler.GoldenConfig(matches=["gold"], label_every_s=10, pitch_label_every_s=20),
+    )
+    pitch = sampler.sample_frames(
+        "eval-pitch", count=None, golden=True, kind="pitch-keypoints", log=lambda _: None
+    )
+    times = sorted(float(r["t_s"]) for r in csv.DictReader((pitch / "manifest.csv").open()))
+    assert times == pytest.approx([0.0, 20.0], abs=0.21)
+    assert json.loads((pitch / "dataset.json").read_text())["kind"] == "pitch-keypoints"
 
 
 def test_golden_config_reads_unquoted_dates() -> None:

@@ -9,8 +9,8 @@
     "name": "Test Rovers"
   },
   "score": {
-    "us": 5,
-    "opponent": 10,
+    "us": 2,
+    "opponent": 0,
     "verified": true
   },
   "periods": [
@@ -36,19 +36,19 @@
     "height": 1080
   },
   "pitch": {
-    "config_id": "home_arena_v2",
+    "config_id": "home_arena_v3",
     "measured": false,
-    "length_m": 39.6,
-    "width_m": 18.3,
-    "goal_width_m": 4.45,
+    "length_m": 56.16,
+    "width_m": 24.96,
+    "goal_width_m": 4.37,
     "goal_height_m": 2.3,
-    "center_circle_radius_m": 5.5,
-    "corner_radius_m": 3.0,
+    "center_circle_radius_m": 4.52,
+    "corner_radius_m": 7.8,
     "penalty_area": {
-      "depth_m": 6.0,
-      "width_m": 12.0
+      "depth_m": 7.49,
+      "width_m": 9.36
     },
-    "full_width_line_offset_m": 12.5,
+    "full_width_line_offset_m": 13.96,
     "boundary_inset_m": 0.5
   },
   "participants": [
@@ -70,28 +70,32 @@
     {"ref": "opp:u1", "team": "opponent", "player_id": null, "shirt_number": null, "role": "outfield"}
   ],
   "coverage": {
-    "coverage_pct": 88.6,
+    "coverage_pct": 86.6,
     "segments": [
-      {"period": 1, "t_start": 0.0, "t_end": 217.3, "status": "good", "confidence": 0.92},
-      {"period": 1, "t_start": 217.3, "t_end": 257.1, "status": "off_pitch", "confidence": 0.66},
-      {"period": 1, "t_start": 257.1, "t_end": 304.5, "status": "good", "confidence": 0.97},
-      {"period": 1, "t_start": 304.5, "t_end": 342.1, "status": "ball_lost", "confidence": 0.88},
-      {"period": 1, "t_start": 342.1, "t_end": 560.4, "status": "good", "confidence": 0.92},
-      {"period": 1, "t_start": 560.4, "t_end": 585.6, "status": "ball_lost", "confidence": 0.9},
-      {"period": 1, "t_start": 585.6, "t_end": 1088.9, "status": "good", "confidence": 0.98},
-      {"period": 1, "t_start": 1088.9, "t_end": 1138.6, "status": "ball_lost", "confidence": 0.82},
-      {"period": 1, "t_start": 1138.6, "t_end": 1320.0, "status": "good", "confidence": 0.94},
-      {"period": 2, "t_start": 0.0, "t_end": 98.6, "status": "good", "confidence": 0.92},
-      {"period": 2, "t_start": 98.6, "t_end": 144.2, "status": "ball_lost", "confidence": 0.85},
-      {"period": 2, "t_start": 144.2, "t_end": 246.9, "status": "good", "confidence": 0.94},
-      {"period": 2, "t_start": 246.9, "t_end": 291.0, "status": "off_pitch", "confidence": 0.79},
-      {"period": 2, "t_start": 291.0, "t_end": 726.9, "status": "good", "confidence": 0.98},
-      {"period": 2, "t_start": 726.9, "t_end": 754.2, "status": "ball_lost", "confidence": 0.91},
-      {"period": 2, "t_start": 754.2, "t_end": 859.1, "status": "good", "confidence": 0.95},
-      {"period": 2, "t_start": 859.1, "t_end": 882.1, "status": "blurry", "confidence": 0.88},
-      {"period": 2, "t_start": 882.1, "t_end": 1126.0, "status": "good", "confidence": 0.96},
-      {"period": 2, "t_start": 1126.0, "t_end": 1135.9, "status": "off_pitch", "confidence": 0.68},
-      {"period": 2, "t_start": 1135.9, "t_end": 1320.0, "status": "good", "confidence": 0.97}
+      {"period": 1, "t_start": 0.0, "t_end": 143.9, "status": "good", "confidence": 0.99},
+      {"period": 1, "t_start": 143.9, "t_end": 181.7, "status": "ball_lost", "confidence": 0.9},
+      {"period": 1, "t_start": 181.7, "t_end": 274.2, "status": "good", "confidence": 0.99},
+      {"period": 1, "t_start": 274.2, "t_end": 303.1, "status": "blurry", "confidence": 0.8},
+      {"period": 1, "t_start": 303.1, "t_end": 506.8, "status": "good", "confidence": 0.95},
+      {"period": 1, "t_start": 506.8, "t_end": 516.3, "status": "ball_lost", "confidence": 0.88},
+      {"period": 1, "t_start": 516.3, "t_end": 1029.4, "status": "good", "confidence": 0.92},
+      {"period": 1, "t_start": 1029.4, "t_end": 1070.2, "status": "off_pitch", "confidence": 0.82},
+      {"period": 1, "t_start": 1070.2, "t_end": 1147.0, "status": "good", "confidence": 0.9},
+      {"period": 1, "t_start": 1147.0, "t_end": 1175.1, "status": "off_pitch", "confidence": 0.94},
+      {"period": 1, "t_start": 1175.1, "t_end": 1320.0, "status": "good", "confidence": 0.9},
+      {"period": 2, "t_start": 0.0, "t_end": 215.7, "status": "good", "confidence": 0.99},
+      {"period": 2, "t_start": 215.7, "t_end": 236.3, "status": "blurry", "confidence": 0.78},
+      {"period": 2, "t_start": 236.3, "t_end": 467.0, "status": "good", "confidence": 0.94},
+      {"period": 2, "t_start": 467.0, "t_end": 482.9, "status": "ball_lost", "confidence": 0.75},
+      {"period": 2, "t_start": 482.9, "t_end": 615.0, "status": "good", "confidence": 0.98},
+      {"period": 2, "t_start": 615.0, "t_end": 697.7, "status": "ball_lost", "confidence": 0.64},
+      {"period": 2, "t_start": 697.7, "t_end": 1093.4, "status": "good", "confidence": 0.93},
+      {"period": 2, "t_start": 1093.4, "t_end": 1103.1, "status": "replay_or_cut", "confidence": 0.81},
+      {"period": 2, "t_start": 1103.1, "t_end": 1143.8, "status": "good", "confidence": 0.92},
+      {"period": 2, "t_start": 1143.8, "t_end": 1175.8, "status": "ball_lost", "confidence": 0.86},
+      {"period": 2, "t_start": 1175.8, "t_end": 1227.3, "status": "good", "confidence": 0.97},
+      {"period": 2, "t_start": 1227.3, "t_end": 1276.1, "status": "off_pitch", "confidence": 0.75},
+      {"period": 2, "t_start": 1276.1, "t_end": 1320.0, "status": "good", "confidence": 0.97}
     ]
   },
   "pipeline": {

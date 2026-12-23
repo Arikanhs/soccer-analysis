@@ -1,0 +1,60 @@
+# The pitch keypoint model (Phase M3, `saha pitch train`, saha_ml/pitch/): finds the keypoints of
+# configs/pitch/home_arena.yaml in a frame. One heatmap per keypoint (where it is) plus a small
+# offset per keypoint (where in its heatmap cell), on an ImageNet-pretrained ResNet from
+# torchvision with a feature pyramid down to 1/4 of the input size. Its keypoints feed the camera
+# fit (pan, tilt, roll, zoom per frame).
+
+train:
+  # The captain's keypoint labels (`saha cvat pull`). Never golden or held-out datasets: training
+  # refuses them, and any frame of a golden or test match (configs/golden.yaml).
+  datasets:
+    - 2026-12-14_pitch-trial
+    - 2026-12-15_pitch-v1-other
+    - 2026-12-15_pitch-v1-flags
+  # Frames set aside from each match to watch training on (seeded): after each epoch the model
+  # finds the keypoints in those, and the epoch with the best F1 is kept.
+  val_share: 0.15
+  seed: 7
+  device: auto  # cuda in Colab, mps on the Mac
+  workers: 2  # frame-reading processes (Colab has 2 CPUs); 0 reads in the training process
+  sigma: 2.0  # spread of each heatmap peak, in heatmap cells (4 input pixels each)
+  occluded: true  # learn points marked occluded too: their place is known, someone stands on it
+  # Training sees crops (a whole frame doesn't fit a GPU's memory at this size), placed around a
+  # random labeled keypoint this share of the time, else anywhere. Watching is on whole frames.
+  keypoint_crop_share: 0.8
+  # Augmentation. The camera zooms and turns, so each sample is the frame zoomed in by up to
+  # max_zoom at a random place, turned by up to max_rotate_deg; sometimes mirrored (left and right
+  # keypoints swap names), recoloured or blurred along a random direction (fast pans).
+  max_zoom: 0.6
+  max_rotate_deg: 3.0
+  hflip: 0.5
+  color_jitter: { p: 0.8, brightness: 0.25, contrast: 0.25, saturation: 0.25 }
+  blur: { p: 0.3, max_px: 15 }
+  # A keypoint is found when the model puts it within this many video pixels (1920x1080) of the
+  # label; farther counts as wrong and missed.
+  match_px: 20
+  runs:
+    - name: kp-r50-1280
+      backbone: resnet50  # resnet18, resnet34 or resnet50 (torchvision)
+      pretrained: true  # ImageNet weights from torchvision (docs/licenses.md)
+      input: 1280  # frames are shrunk to this width, keeping 16:9 (1280x720)
+      crop: [768, 432]  # the training crops, at input size (60% of the frame each way, unzoomed)
+      channels: 128  # width of the feature pyramid and the heads
+      epochs: 150
+      batch: 8
+      lr: 0.0005  # AdamW; warmup, then a cosine decay to lr / 100
+      weight_decay: 0.0001
+      warmup_epochs: 3
+      amp: true  # half precision on CUDA (faster); ignored on mps and cpu
+
+# `saha run-match <id> --stage pitch-keypoints`: the model over a match's video, for the camera
+# fit (saha_ml/pitch/keypoints.py). Every keypoint of every frame run is kept with its score;
+# the camera fit chooses which to trust.
+run:
+  model: kp-r50-1280/2026-12-22_v1  # <run>/<folder> under models/; golden recall 92.2, precision 92.7
+  # Every 3rd frame (10 a second at 30 fps): about 11.5 frames a second on the Mac's GPU
+  # (measured 2026-12-22), so about 40 minutes for a 48-minute match. The measured camera
+  # movement (camera/) carries the fit between them.
+  every_n_frames: 3
+  batch: 4  # frames per forward pass (8 was no faster on the Mac)
+  device: auto

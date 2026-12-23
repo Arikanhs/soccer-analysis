@@ -17,10 +17,18 @@ Training runs (in Colab) are picked up from models/ the next time it runs on the
 - data/reports/ball/valid_*.json (`validation`): `saha ball eval --on validation`, the ball
   methods on one model's own validation clips, where the ball step's settings are chosen;
 - models/*/*/train.json (`validation`): each training run's score on its own validation slice,
-  part of its training labels: a guide while training, not a test;
+  part of its training labels: a guide while training, not a test (detector, ball model and
+  pitch keypoint model);
 - data/matches/*/track/track.json (`run`): tracking runs. No labels: counts, not accuracy;
+- data/matches/*/positions/positions.json (area `visibility`, `run`): what the camera sees of
+  the players and the pitch, from the positions stage. No labels: a measure, not accuracy;
 - data/reports/eval/*/results.json (area `golden`, `test`): `saha eval` on a golden match,
-  the detectors and what the track stage keeps (people, the ball per frame).
+  the detectors and what the track stage keeps (people, the ball per frame), and the people
+  the positions stage keeps on the turf;
+- data/reports/pitch/*/results.json (area `golden`, `test`): `saha pitch eval`, a pitch keypoint
+  model on a golden match's keypoints;
+- data/reports/camera_fit/*/results.json: `saha pitch eval-fit`, a match's camera fit on labeled
+  keypoints: area `golden` (`test`) on golden labels, else `camera` (`development`).
 
 A few early results came from one-off checks, entered once by hand with their source (`check`).
 """
@@ -267,6 +275,17 @@ def from_training(path: Path) -> list[Entry]:
         "git_commit": t.get("git_commit"),
         "notes": notes,
     }
+    if t.get("task") == "pitch-keypoints":  # the pitch keypoint model (saha_ml/pitch/train.py)
+        v = t.get("valid") or {}
+        keys = ("recall", "precision", "f1", "error_px", "error_px_median")
+        return [
+            entry(
+                area="pitch",
+                metrics={**{k: v.get(k) for k in keys}, "threshold": t.get("threshold")},
+                labeled={"keypoints": v.get("labeled", 0), "frames": v.get("frames", 0)},
+                **common,
+            )
+        ]
     if "valid" in t:  # the ball model
         v = t["valid"]
         scores = {k: v.get(k) for k in ("recall", "precision", "f1", "error_px")}
@@ -383,6 +402,18 @@ def from_golden(path: Path) -> list[Entry]:
             **common,
         )
     )
+    turf = r.get("people_on_turf")
+    if turf:
+        out.append(
+            entry(
+                benchmark=detection,
+                subject="people kept on the turf (positions stage)",
+                metrics={"person_recall": turf["recall"], "person_precision": turf["precision"]},
+                labeled=counts,
+                notes=["any role; the track stage's people the M3 on-turf filter keeps"],
+                **common,
+            )
+        )
     for b in r["ball"]:
         out.append(
             entry(
@@ -398,6 +429,108 @@ def from_golden(path: Path) -> list[Entry]:
     return out
 
 
+def from_pitch_eval(path: Path) -> list[Entry]:
+    """A `saha pitch eval` results.json: a keypoint model on a golden match's keypoints. A run
+    whose labels weren't checked as reviewed (a dry run) adds nothing."""
+    r = json.loads(path.read_text())
+    if not r.get("jobs"):
+        return []
+    s = r["score"]
+    n = r["frames"]
+    found = s["frames_with_found"]
+    notes = ["at the threshold from its own validation"]
+    if r.get("prefill"):
+        notes.append("labels pre-filled by hand, not by a model, then checked by the captain")
+    return [
+        entry(
+            area="golden",
+            kind="test",
+            benchmark=f"{r['match_id']} ({r['dataset']}): pitch keypoints",
+            subject=r["run"],
+            weights=r["model"],
+            date=r["created_at"],
+            source=_source(path),
+            git_commit=r.get("git_commit"),
+            metrics={
+                **{k: s.get(k) for k in ("recall", "precision", "f1", "error_px")},
+                "error_px_median": s.get("error_px_median"),
+                "frames_2_share": found["2"] / n if n else None,
+                "frames_4_share": found["4"] / n if n else None,
+                "threshold": r.get("threshold"),
+            },
+            labeled={"keypoints": s["labeled"], "frames": n},
+            notes=notes,
+        )
+    ]
+
+
+def from_fit_eval(path: Path) -> list[Entry]:
+    """A `saha pitch eval-fit` results.json. Golden labels not checked as reviewed (a dry run)
+    add nothing."""
+    r = json.loads(path.read_text())
+    if r["golden"] and not r.get("jobs"):
+        return []
+    s, fl, match = r["score"], r["floor"], r["match"]
+    notes = [f"keypoints from {r['keypoint_model']}", f"pitch {r['pitch']} (paced)"]
+    if not r["golden"]:
+        notes.append("the keypoint model trained on some of these frames: a guide only")
+    return [
+        entry(
+            area="golden" if r["golden"] else "camera",
+            kind="test" if r["golden"] else "development",
+            benchmark=f"{r['match_id']} ({r['dataset']}): positions on the pitch",
+            subject="camera fit",
+            date=r["created_at"],
+            source=_source(path),
+            git_commit=r.get("git_commit"),
+            metrics={
+                "error_m_median": s["m"]["median"],
+                "error_m_p90": s["m"]["p90"],
+                "error_px_median": s["px"]["median"],
+                "floor_m_median": fl["m"]["median"],
+                "match_fit_share": match["status_share"]["fit"],
+                "match_flagged_share": match["flagged_share"],
+            },
+            labeled={"keypoints": s["m"]["n"], "frames": r["frames"]},
+            notes=notes,
+        )
+    ]
+
+
+def from_positions(path: Path, golden: Iterable[str] = ()) -> list[Entry]:
+    """A match's positions.json: visibility (what the camera sees), no labels."""
+    r = json.loads(path.read_text())
+    v = r.get("visibility")
+    if not v or not v.get("frames"):
+        return []
+    zones = v.get("zones") or {}
+    least = min(zones, key=zones.get) if zones else None
+    notes = ["golden match: looked at, never tuned on"] if r["match_id"] in golden else []
+    if least:
+        notes.append(f"least seen: the {least}")
+    return [
+        entry(
+            area="visibility",
+            kind="run",
+            benchmark=r["match_id"],
+            subject="positions stage",
+            date=r["created_at"],
+            source=_source(path),
+            git_commit=r.get("git_commit"),
+            metrics={
+                "player_visibility": v.get("player_visibility"),
+                "player_visibility_good_camera": v.get("player_visibility_good_camera"),
+                "pitch_in_picture": v.get("pitch_in_picture"),
+                "least_seen_zone": zones.get(least) if least else None,
+                "kept_share": r["kept"] / r["boxes"] if r.get("boxes") else None,
+                "frames_flagged_share": v.get("frames_flagged_share"),
+            },
+            labeled={"frames": v["frames"]},
+            notes=notes,
+        )
+    ]
+
+
 def collect(log: Callable[[str], None] = print) -> list[Entry]:
     """Every result in the reports and training records on disk now."""
     from saha_ml.ingest.sampler import golden_matches
@@ -410,9 +543,15 @@ def collect(log: Callable[[str], None] = print) -> list[Entry]:
         *((p, from_ball_eval) for p in sorted((reports / "ball").glob("valid_*.json"))),
         *((p, from_training) for p in sorted(models_dir().glob("*/*/train.json"))),
         *((p, from_golden) for p in sorted((reports / "eval").glob("*/results.json"))),
+        *((p, from_pitch_eval) for p in sorted((reports / "pitch").glob("*/results.json"))),
+        *((p, from_fit_eval) for p in sorted((reports / "camera_fit").glob("*/results.json"))),
         *(
             (p, lambda q: from_track(q, golden))
             for p in sorted((data_dir() / "matches").glob("*/track/track.json"))
+        ),
+        *(
+            (p, lambda q: from_positions(q, golden))
+            for p in sorted((data_dir() / "matches").glob("*/positions/positions.json"))
         ),
     ]
     out = []
@@ -481,6 +620,14 @@ BALL_TEST = [
     Col("threshold", "Threshold", "num2", None),
 ]
 
+FIT_COLUMNS = [  # the camera fit (`saha pitch eval-fit`)
+    Col("error_m_median", "Median position error m", "num2", "low"),
+    Col("error_m_p90", "90th percentile position error m", "num2", "low"),
+    Col("floor_m_median", "Floor: median m", "num2", "low"),
+    _pct("match_fit_share", "Match frames fit on their own keypoints %"),
+    _pct("match_flagged_share", "Match frames flagged %", "low"),
+]
+
 COLUMNS: dict[tuple[str, str], list[Col]] = {
     # Two tables per golden match (`from_golden`): each shows only the columns it has.
     ("golden", "test"): [
@@ -494,7 +641,13 @@ COLUMNS: dict[tuple[str, str], list[Col]] = {
         _pct("ball_recall", "Ball recall %"),
         _pct("ball_precision", "Ball precision %"),
         *BALL_TEST[:4],
+        Col("error_px_median", "Median error px", "px", "low"),  # pitch keypoints
+        _pct("frames_2_share", "Frames with 2+ found %"),
+        _pct("frames_4_share", "Frames with 4+ found %"),
+        Col("threshold", "Threshold", "num2", None),
+        *FIT_COLUMNS,
     ],
+    ("camera", "development"): FIT_COLUMNS,
     ("detector", "test"): [
         _pct("ball_ap", "Ball AP %"),
         _pct("ball_recall", "Ball recall %"),
@@ -514,6 +667,14 @@ COLUMNS: dict[tuple[str, str], list[Col]] = {
     ],
     ("ball", "validation"): [c for c in BALL_TEST if c.key in ("recall", "precision", "f1")]
     + [c for c in BALL_TEST if c.key in ("error_px", "threshold")],
+    ("pitch", "validation"): [
+        _pct("recall", "Recall %"),
+        _pct("precision", "Precision %"),
+        _pct("f1", "F1 %"),
+        Col("error_px", "Error px", "px", "low"),
+        Col("error_px_median", "Median error px", "px", "low"),
+        Col("threshold", "Threshold", "num2", None),
+    ],
     ("tracking", "run"): [
         Col("tracklets", "Tracklets", "int", None),
         Col("tracklet_median_s", "Median tracklet s", "num", None),
@@ -522,6 +683,14 @@ COLUMNS: dict[tuple[str, str], list[Col]] = {
         _pct("ball_placed_share", "Ball placed %", None),
         Col("new_tracks_still", "New tracks a second, camera still", "num2", None),
         Col("new_tracks_fast_pan", "New tracks a second, fast pan", "num2", None),
+    ],
+    ("visibility", "run"): [
+        _pct("player_visibility", "Players seen %", None),
+        _pct("player_visibility_good_camera", "Players seen, good camera %", None),
+        _pct("pitch_in_picture", "Pitch in the picture %", None),
+        _pct("least_seen_zone", "Least seen zone %", None),
+        _pct("kept_share", "People kept on the turf %", None),
+        _pct("frames_flagged_share", "Frames flagged %", None),
     ],
     ("labeling", "check"): [
         Col("dots", "Dots", "int", None),
@@ -538,7 +707,9 @@ SECTIONS = [
         "test",
         "Golden match, end to end",
         "The whole pipeline against the captain's labels of a match it never trained on "
-        "(`saha eval`, configs/golden.yaml).",
+        "(`saha eval`, and `saha pitch eval` for the pitch keypoints; configs/golden.yaml). Pitch "
+        "keypoints are found within `match_px` (configs/keypoints.yaml) of their label; the "
+        "camera fit needs 2 right ones in a frame once the mounting is known, 4 without it.",
     ),
     (
         "detector",
@@ -573,11 +744,41 @@ SECTIONS = [
         "a guide, not a test.",
     ),
     (
+        "pitch",
+        "validation",
+        "Pitch keypoint training: its own validation",
+        "Each `saha pitch train` run's score on frames set aside from its own training labels "
+        "(configs/keypoints.yaml), per keypoint in each frame, at the threshold it chose there: a "
+        "guide, not a test. A keypoint is found within `match_px` of its label.",
+    ),
+    (
+        "camera",
+        "development",
+        "Camera fit on labeled training frames: a development check",
+        "`saha pitch eval-fit <match> --dataset <labeled frames>` on a training match, where the "
+        "camera fit's settings are chosen. Position error: a label's pixel through the fitted "
+        "camera onto the turf, against its pitch spot. Floor: the same with the camera refitted "
+        "to the frame's other labels. The keypoint model trained on some of these frames: a "
+        "guide, not a test.",
+    ),
+    (
         "tracking",
         "run",
         "Tracking runs",
         "Counts from `saha run-match --stage track`. No labels are involved, so these are not "
         "accuracy: longer tracklets and more frames with a ball are only hints.",
+    ),
+    (
+        "visibility",
+        "run",
+        "What the camera sees",
+        "From the positions stage (`saha run-match --stage positions`), per match; no labels, so "
+        "a measure, not accuracy. Players seen: each frame's players and goalkeepers kept on the "
+        "turf, at most the 12 on the pitch, over 12: the average of the players' visibility "
+        "(per player needs identities, M4); with a good camera, flagged frames count as unseen. "
+        "Pitch in the picture: the share of the pitch's square metres in the picture, averaged "
+        "over frames; least seen zone: the lowest of the six (thirds x halves). Kept: the track "
+        "stage's people the stage keeps on the turf.",
     ),
     (
         "labeling",

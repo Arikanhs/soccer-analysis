@@ -36,6 +36,7 @@ from pydantic import Field, field_validator, model_validator
 
 from saha_ml.config import ConfigModel, load_config
 from saha_ml.ingest.pipeline import load_ingested, video_dir
+from saha_ml.labeling.cvat import PITCH_KIND
 from saha_ml.paths import data_dir, git_commit
 from saha_ml.quality.run import load_samples, match_dir
 from saha_ml.schemas.match import SegmentStatus
@@ -61,12 +62,14 @@ class SamplerConfig(ConfigModel):
 
 
 class GoldenEval(ConfigModel):
-    """`saha eval` (saha_ml/evaluation/golden.py)."""
+    """`saha eval` (saha_ml/evaluation/golden.py) and `saha pitch eval` (pitch/evaluate.py)."""
 
     boxes: dict[str, str]  # golden match -> its dataset of labeled boxes (data/datasets/)
     baselines: list[str]  # detect.yaml candidates scored beside the pipeline's own detector
+    # golden match -> its dataset of labeled pitch keypoints
+    pitch: dict[str, str] = Field(default_factory=dict)
 
-    @field_validator("boxes", mode="before")
+    @field_validator("boxes", "pitch", mode="before")
     @classmethod
     def _date_keys(cls, value: Any) -> Any:
         if isinstance(value, dict):
@@ -77,6 +80,9 @@ class GoldenEval(ConfigModel):
 class GoldenConfig(ConfigModel):
     matches: list[str]
     label_every_s: float = Field(gt=0)  # M2 boxes: one frame every this many seconds
+    # M3 pitch keypoints (`--pitch`): one frame every this many seconds, a multiple of
+    # label_every_s so the keypoint frames are box frames too.
+    pitch_label_every_s: float | None = Field(default=None, gt=0)
     # Matches that only give held-out labels: never trained on, so a held-out set can test a
     # match no model has seen. Unlike golden matches, they aren't labeled end to end.
     test_matches: list[str] = Field(default_factory=list)
@@ -273,10 +279,21 @@ def read_frame(capture: cv2.VideoCapture, frame: int) -> np.ndarray:
     return image
 
 
-def frames_in_datasets(root: Path) -> dict[str, list[float]]:
-    """Times (s) of the frames already in a dataset under `root`, per match."""
+_ANY_KIND = object()
+
+
+def frames_in_datasets(root: Path, kind: Any = _ANY_KIND) -> dict[str, list[float]]:
+    """Times (s) of the frames already in a dataset under `root`, per match. With `kind`, only
+    datasets of that kind count (dataset.json "kind"; None for boxes)."""
     taken: dict[str, list[float]] = {}
     for manifest in sorted(root.glob("*/manifest.csv")):
+        if kind is not _ANY_KIND:
+            info = manifest.with_name("dataset.json")
+            found = (
+                json.loads(info.read_text(encoding="utf-8")).get("kind") if info.exists() else None
+            )
+            if found != kind:
+                continue
         with manifest.open(newline="", encoding="utf-8") as f:
             for row in csv.DictReader(f):
                 taken.setdefault(row["match_id"], []).append(float(row["t_s"]))
@@ -372,12 +389,14 @@ def sample_frames(
     matches: list[str] | None = None,
     golden: bool = False,
     purpose: str = "",
+    kind: str | None = None,
     config: SamplerConfig | None = None,
     log=print,
 ) -> Path:
     """Pick `count` frames over the given (or all ingested) matches and save the dataset, plus
     `holdout` more in a sibling <name>-holdout dataset. Golden matches take every frame on
-    their grid instead, so `count` must be None."""
+    their grid instead, so `count` must be None. `kind` goes into dataset.json (e.g. pitch
+    keypoints, which `saha cvat push` sends to their own project); None means boxes."""
     cfg = config or load_sampler_config()
     gold = set(golden_matches())
     if matches is None:
@@ -399,7 +418,13 @@ def sample_frames(
                 "golden frames follow the grid in configs/golden.yaml (label_every_s): "
                 "leave out --count"
             )
-        cfg = cfg.model_copy(update={"candidate_every_s": load_golden_config().label_every_s})
+        golden_cfg = load_golden_config()
+        every = golden_cfg.label_every_s
+        if kind == PITCH_KIND:
+            if golden_cfg.pitch_label_every_s is None:
+                raise RuntimeError("configs/golden.yaml has no pitch_label_every_s")
+            every = golden_cfg.pitch_label_every_s
+        cfg = cfg.model_copy(update={"candidate_every_s": every})
     else:
         leaked = [m for m in matches if m in gold]
         if leaked:
@@ -432,7 +457,13 @@ def sample_frames(
     if not golden and count is None:
         raise ValueError("--count is needed")
 
-    taken = frames_in_datasets(datasets) if datasets.exists() else {}
+    # Golden frames skip only frames already labeled for the same thing, so keypoint frames
+    # can be box frames too; other frames keep away from every dataset's frames.
+    taken = (
+        (frames_in_datasets(datasets, kind) if golden else frames_in_datasets(datasets))
+        if datasets.exists()
+        else {}
+    )
     pool: list[Candidate] = []
     for match in matches:
         found = candidates(match, cfg)
@@ -449,7 +480,7 @@ def sample_frames(
         raise RuntimeError("no frames left to pick")
     picks, held = split_holdout(picks, holdout, cfg.seed)
 
-    common = {"golden": golden, "matches": matches}
+    common = {"golden": golden, "matches": matches, **({"kind": kind} if kind else {})}
     _write_dataset(
         out,
         picks,

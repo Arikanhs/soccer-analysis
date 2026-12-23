@@ -169,6 +169,14 @@ def test_a_golden_match_is_scored_end_to_end(
 ) -> None:
     monkeypatch.setenv("SAHA_DATA_DIR", str(tmp_path))
     _disk(tmp_path)
+    positions = tmp_path / "matches" / MATCH / "positions"
+    positions.mkdir()
+    pq.write_table(  # the third person is behind the boards
+        pa.table({"frame": [0, 300, 300], "track_id": [1, 2, 3], "kept": [True, True, False]}),
+        positions / "people.parquet",
+    )
+    settings = {"head_height_m": 1.75, "head_inside_m": 0.3}
+    (positions / "positions.json").write_text(json.dumps({"settings": settings}))
 
     def detectors(names, dataset, frames, images, log):
         assert dataset == DATASET and len(frames) == len(images) == 2
@@ -186,6 +194,7 @@ def test_a_golden_match_is_scored_end_to_end(
     assert r["labeled"] == {"people": 2, "balls": 1, "match_ball_frames": 1}
     assert r["prefill"] == "det-ft" and r["jobs"]["task"] == 4
     assert r["people"]["recall"] == 1.0 and r["people"]["precision"] == pytest.approx(2 / 3)
+    assert r["people_on_turf"]["recall"] == 1.0 and r["people_on_turf"]["precision"] == 1.0
     (path,) = r["ball"]  # tracked with the detector alone: one ball row
     assert path["name"] == "path" and path["recall"] == 1.0 and path["precision"] == 1.0
     report = (out / "report.md").read_text()
@@ -197,6 +206,8 @@ def test_a_golden_match_is_scored_end_to_end(
     assert len(benchmarks) == 2  # detection, and the ball per frame
     page = render(entries)
     assert "Golden match, end to end" in page and "people kept by the track stage" in page
+    assert "people kept on the turf (positions stage)" in page
+    assert "**People on the turf** (the positions stage, M3)" in report
 
 
 def test_unfinished_labels_stop_the_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

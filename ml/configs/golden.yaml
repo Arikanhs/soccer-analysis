@@ -17,6 +17,9 @@ test_matches: []
 # M2 boxes (docs/evaluation.md): every frame on this grid whose coverage status is sampled
 # (status_share in sampler.yaml), not a "varied" pick, so the score is that of the match as a whole.
 label_every_s: 10
+# M3 pitch keypoints (`saha sample-frames --golden --pitch`): about 50 of those frames, one
+# every this many seconds. A multiple of label_every_s, so each is a box frame too.
+pitch_label_every_s: 60
 
 # `saha eval <match>`: the pipeline against a golden match's labels. Nothing is chosen or
 # tuned on its numbers.
@@ -24,6 +27,10 @@ eval:
   # Each golden match's labeled boxes (a dataset in data/datasets/), pulled from CVAT after the
   # captain's review, with every job marked completed.
   boxes: { "2026-10-21": 2026-12-06_golden-boxes }
+  # `saha pitch eval <run>/<folder>`: each golden match's labeled pitch keypoints, pulled after
+  # the captain's review with every job marked completed. The model keeps the threshold it
+  # chose on its own validation frames.
+  pitch: { "2026-10-21": 2026-12-21_pitch-golden }
   # Detectors (candidates in detect.yaml) scored beside the pipeline's own (track.yaml,
   # `detect.candidate`): the pretrained model it was fine-tuned from, for M2's "clear
   # improvement over pretrained" (brief, Phase M2).

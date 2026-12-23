@@ -150,6 +150,21 @@ def test_training_and_tracking_runs_are_read(disk: Path, tmp_path: Path) -> None
             }
         )
     )
+    positions = disk / "matches" / "m1" / "positions" / "positions.json"
+    positions.parent.mkdir(parents=True)
+    zones = {"left third, near half": 0.4, "right third, near half": 0.2}
+    visibility = {"frames": 100, "player_visibility": 0.6, "pitch_in_picture": 0.4, "zones": zones}
+    positions.write_text(
+        json.dumps(
+            {
+                "match_id": "m1",
+                "boxes": 900,
+                "kept": 891,
+                "visibility": visibility,
+                "created_at": "2026-12-10T02:00:00+00:00",
+            }
+        )
+    )
     went_on = tmp_path / "models" / "wasb-1024" / "2026-12-11_v1c"
     went_on.mkdir(parents=True)
     (went_on / "train.json").write_text(
@@ -182,6 +197,9 @@ def test_training_and_tracking_runs_are_read(disk: Path, tmp_path: Path) -> None
         "cut off, and continued from its last epoch at epoch 25",
     ]
     assert new["tracking"]["metrics"]["ball_placed_share"] == 0.6
+    seen = new["visibility"]
+    assert seen["metrics"]["player_visibility"] == 0.6 and seen["metrics"]["kept_share"] == 0.99
+    assert seen["notes"] == ["least seen: the right third, near half"]
     text = progress.files()[1].read_text()
     assert "Processed: 100 frames." in text
     assert (

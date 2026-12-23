@@ -22,6 +22,27 @@ def test_label_spec_matches_the_labeling_guide() -> None:
         assert f"`{name}`" in guide, f"{name} is not described in docs/labeling.md"
 
 
+def test_pitch_project_labels_are_the_pitch_keypoints() -> None:
+    """One point label per keypoint of the pitch config, in its order, each explained in the
+    labeling guide, plus the `unusable` frame tag."""
+    from saha_ml.config import load_pitch
+
+    spec = cvat.label_spec(cvat.load_cvat_config().projects["pitch"])
+    points = [label["name"] for label in spec if label["type"] == "points"]
+    assert points == [kp.name for kp in load_pitch().keypoints]
+    assert [label["name"] for label in spec if label["type"] == "tag"] == ["unusable"]
+    guide = (Path(__file__).parents[2] / "docs" / "labeling.md").read_text(encoding="utf-8")
+    for name in points:
+        assert f"`{name}`" in guide, f"{name} is not described in docs/labeling.md"
+
+
+def test_a_dataset_goes_to_the_project_of_its_kind() -> None:
+    assert cvat.default_project({}) == "detection"  # frames for boxes have no kind
+    assert cvat.default_project({"kind": cvat.CLIPS_KIND}) == "ball"
+    assert cvat.default_project({"kind": cvat.PITCH_KIND}) == "pitch"
+    assert set(cvat.load_cvat_config().projects) >= {"detection", "ball", "pitch"}
+
+
 def test_credentials_come_from_env_or_dotenv(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -72,6 +93,37 @@ def test_prefill_shapes_become_cvat_rectangles() -> None:
     record["images"]["a.jpg"][0]["label"] = "coach"
     with pytest.raises(RuntimeError, match="not in the CVAT project"):
         cvat.prefill_shapes(record, {"a.jpg": 0, "b.jpg": 1}, _labels())
+
+
+def test_prefilled_pitch_points_become_cvat_points() -> None:
+    labels = [SimpleNamespace(id=7, name="halfway_far"), SimpleNamespace(id=9, name="post_l_far")]
+    record = {
+        "images": {
+            "a.jpg": [{"label": "halfway_far", "xy": [435.5, 408], "how": "eye"}],
+            "b.jpg": [{"label": "post_l_far", "xy": [827, 283.25], "occluded": True}],
+        }
+    }
+    seen, hidden = cvat.point_shapes(record, {"a.jpg": 0, "b.jpg": 5}, labels)
+    assert (seen["type"], seen["frame"], seen["label_id"]) == ("points", 0, 7)
+    assert seen["points"] == [435.5, 408.0] and seen["occluded"] is False
+    assert seen["source"] == "auto"
+    assert (hidden["frame"], hidden["label_id"], hidden["occluded"]) == (5, 9, True)
+    with pytest.raises(RuntimeError, match="not in the task"):
+        cvat.point_shapes(record, {"a.jpg": 0}, labels)
+    record["images"]["a.jpg"][0]["label"] = "circle_l"
+    with pytest.raises(RuntimeError, match="not in the CVAT project"):
+        cvat.point_shapes(record, {"a.jpg": 0, "b.jpg": 5}, labels)
+
+
+def test_only_untouched_jobs_get_prefilled_points() -> None:
+    def job(state, shapes=()):
+        labels = SimpleNamespace(shapes=list(shapes), tags=[], tracks=[])
+        return SimpleNamespace(state=state, get_annotations=lambda: labels)
+
+    assert cvat._untouched(job("new"))
+    assert not cvat._untouched(job("in progress"))  # the captain opened and edited it
+    assert not cvat._untouched(job("new", shapes=[object()]))  # already pre-filled
+    assert cvat.load_cvat_config().projects["pitch"].job_size == 20
 
 
 def test_push_with_prefill_checks_the_file_before_contacting_cvat(tmp_path: Path) -> None:

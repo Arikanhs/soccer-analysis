@@ -26,6 +26,7 @@ Licenses are taken from the installed package metadata.
 
 | Package | Version | License | Used for |
 |---|---|---|---|
+| scipy | 1.18 | BSD-3-Clause | Least squares for the camera fit (M3). It was already installed through trackers and supervision |
 | yt-dlp | 2026.11 | Unlicense | Downloading match videos. Installed **without** its `[default]` extra, which pulls in `mutagen` (GPL-2.0) that we don't need |
 | yt-dlp-ejs | 0.8 | Unlicense AND MIT AND ISC | Lets yt-dlp solve YouTube's JavaScript challenges (runs on Node or Deno) |
 | opencv-python-headless | 5.1 | Apache-2.0 (the wheel bundles FFmpeg libraries under LGPL) | Decoding video, image measures, drawing the review video |
@@ -119,6 +120,7 @@ Weights are downloaded to `models/pretrained/` (gitignored): RF-DETR from Robofl
 | YOLO26 m, l, x (COCO) | github.com/ultralytics/assets releases, v8.4.0 | AGPL-3.0 | Detector comparison, rounds 1 and 2 only (ADR 0007). No longer used |
 | RF-DETR Medium, Large (COCO) | repo.roboflow.com/rfdetr | Apache-2.0 | Detector comparison; RF-DETR Large is the starting point of our fine-tuned detector (ADR 0007) |
 | WASB soccer weights (`wasb_soccer_best.pth.tar`) | Google Drive link in github.com/nttcom/WASB-SBDT (code MIT, pinned commit `923462c`, cloned into `models/third_party/`, not into git) | Not stated for the weights | Ball model comparison (ADR 0007), and the starting point for our own ball model (`init: wasb-soccer` in `configs/ball.yaml`, captain's choice, 2026-12-09). These weights and every model trained from them stay private (Drive, never in git); publishing a ball model would mean training from scratch or asking the authors. Loaded with `weights_only=True`, checked by SHA-256 |
+| ResNet-50 ImageNet-1k weights (`IMAGENET1K_V2`; ResNet-18 and -34 likewise) | download.pytorch.org via torchvision 0.29, cached in `models/pretrained/torchvision/` and checked against the hash in the file name | torchvision is BSD-3-Clause; torchvision says its pretrained weights may carry terms from the data they were trained on (ImageNet's terms are for non-commercial research and education) | The starting backbone of the pitch keypoint model (`pretrained: true` in `configs/keypoints.yaml`, Phase M3). Our fine-tuned weights stay in `models/` and Drive, never in git; `pretrained: false` trains from scratch instead |
 
 COCO itself (the images these were trained on) is CC BY 4.0 for the annotations, with images under their Flickr terms; we don't use the dataset directly.
 

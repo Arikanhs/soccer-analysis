@@ -32,6 +32,8 @@ detect_app = typer.Typer(no_args_is_help=True, help="Detection (Phase M2).")
 app.add_typer(detect_app, name="detect")
 ball_app = typer.Typer(no_args_is_help=True, help="The multi-frame ball model (Phase M2).")
 app.add_typer(ball_app, name="ball")
+pitch_app = typer.Typer(no_args_is_help=True, help="Pitch registration (Phase M3).")
+app.add_typer(pitch_app, name="pitch")
 
 CheckOption = Annotated[
     bool, typer.Option("--check", help="Only report stale files (exit 1); write nothing.")
@@ -163,6 +165,9 @@ def config_check() -> None:
     from saha_ml.ingest.sampler import GoldenConfig, SamplerConfig
     from saha_ml.ingest.settings import IngestConfig
     from saha_ml.labeling.cvat import CvatConfig
+    from saha_ml.pitch.config import KeypointsConfig
+    from saha_ml.pitch.fit import CameraFitConfig
+    from saha_ml.pitch.positions import PositionsConfig
     from saha_ml.progress import ProgressConfig
     from saha_ml.quality.settings import QualityConfig
     from saha_ml.track.config import TrackConfig
@@ -176,6 +181,9 @@ def config_check() -> None:
         ("detect", DetectConfig),
         ("track", TrackConfig),
         ("ball", BallConfig),
+        ("keypoints", KeypointsConfig),
+        ("camera_fit", CameraFitConfig),
+        ("positions", PositionsConfig),
         ("progress", ProgressConfig),
     ):
         path = config_dir() / f"{name}.yaml"
@@ -261,11 +269,19 @@ def sample_frames(
         bool, typer.Option("--golden", help="Sample the golden matches, for evaluation labels only")
     ] = False,
     purpose: Annotated[str, typer.Option("--purpose", help="What the frames are for")] = "",
+    pitch: Annotated[
+        bool,
+        typer.Option(
+            "--pitch",
+            help="Frames for pitch keypoints (M3): `saha cvat push` sends them to the pitch project",
+        ),
+    ] = False,
 ) -> None:
     """Pick varied frames to label (golden matches: an even grid); saves them to
     data/datasets/<date>_<name>/."""
     from saha_ml.ingest.pipeline import IngestError
     from saha_ml.ingest.sampler import sample_frames as run
+    from saha_ml.labeling.cvat import PITCH_KIND
 
     try:
         run(
@@ -275,6 +291,7 @@ def sample_frames(
             matches=match,
             golden=golden,
             purpose=purpose,
+            kind=PITCH_KIND if pitch else None,
             log=typer.echo,
         )
     except (IngestError, RuntimeError, ValueError) as exc:
@@ -304,7 +321,8 @@ def cvat_push(
         str | None,
         typer.Option(
             "--project",
-            help="Project key in cvat.yaml (default: ball for ball clips, else detection)",
+            help="Project key in cvat.yaml (default: ball for ball clips, pitch for "
+            "`sample-frames --pitch` frames, else detection)",
         ),
     ] = None,
     prefill: Annotated[
@@ -325,6 +343,24 @@ def cvat_push(
         raise typer.Exit(1) from exc
 
 
+@cvat_app.command("prefill-points")
+def cvat_prefill_points(
+    dataset: Annotated[
+        Path, typer.Argument(help="Pitch dataset (its name, or its folder), pushed to CVAT")
+    ],
+) -> None:
+    """Upload a pitch dataset's prefill_points.json, for the captain to check: into every job
+    that has points in it and that nobody has started (others are left alone)."""
+    from saha_ml.labeling.cvat import prefill_points
+
+    try:
+        n = prefill_points(dataset, log=typer.echo)
+        typer.echo(f"pre-filled {n} points")
+    except Exception as exc:  # network and API errors from the SDK
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
 @cvat_app.command("pull")
 def cvat_pull(
     dataset: Annotated[
@@ -334,7 +370,8 @@ def cvat_pull(
         str | None,
         typer.Option(
             "--project",
-            help="Project key in cvat.yaml (default: ball for ball clips, else detection)",
+            help="Project key in cvat.yaml (default: ball for ball clips, pitch for "
+            "`sample-frames --pitch` frames, else detection)",
         ),
     ] = None,
 ) -> None:
@@ -349,8 +386,8 @@ def cvat_pull(
         raise typer.Exit(1) from exc
 
 
-STAGES = ("quality", "detect", "ball-model", "track")
-"""Pipeline stages in order. Pitch, identity and events join in M3-M6."""
+STAGES = ("quality", "detect", "ball-model", "track", "pitch-keypoints", "camera-fit", "positions")
+"""Pipeline stages in order. Identity and events join in M4-M6."""
 
 
 @app.command("run-match")
@@ -364,18 +401,23 @@ def run_match(
     start: Annotated[
         float | None,
         typer.Option(
-            "--start", help="detect, ball-model: start at this second (an excerpt; default 0)"
+            "--start",
+            help="detect, ball-model, pitch-keypoints: start at this second (an excerpt; "
+            "default 0)",
         ),
     ] = None,
     duration: Annotated[
         float | None,
         typer.Option(
-            "--duration", help="detect, ball-model: only this many seconds (default: to the end)"
+            "--duration",
+            help="detect, ball-model, pitch-keypoints: only this many seconds (default: to the "
+            "end)",
         ),
     ] = None,
 ) -> None:
-    """Run the pipeline stages on an ingested match. Each stage reuses cached inputs; detect
-    and ball-model save their work per minute, so a stopped run picks up where it was."""
+    """Run the pipeline stages on an ingested match. Each stage reuses cached inputs; detect,
+    ball-model and pitch-keypoints save their work per minute, so a stopped run picks up where
+    it was."""
     from saha_ml.ingest.pipeline import IngestError
 
     chosen = stage or list(STAGES)
@@ -411,6 +453,24 @@ def run_match(
                 from saha_ml.track.tracking import run_track
 
                 run_track(match, log=typer.echo)
+            elif name == "pitch-keypoints":
+                from saha_ml.pitch.config import load_keypoints_config
+                from saha_ml.pitch.keypoints import run_pitch_keypoints
+
+                if load_keypoints_config().run is None:
+                    typer.echo("configs/keypoints.yaml has no `run`: no pitch keypoints")
+                    continue
+                run_pitch_keypoints(
+                    match, start_s=start, duration_s=duration, force=force, log=typer.echo
+                )
+            elif name == "camera-fit":
+                from saha_ml.pitch.fit import run_camera_fit
+
+                run_camera_fit(match, log=typer.echo)
+            elif name == "positions":
+                from saha_ml.pitch.positions import run_positions
+
+                run_positions(match, log=typer.echo)
     except (IngestError, RuntimeError) as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from exc
@@ -430,6 +490,24 @@ def render_tracks_cmd(
 
     try:
         render_tracks(match, start_s=start, duration_s=duration, log=typer.echo)
+    except (MediaError, RuntimeError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
+@render_app.command("minimap")
+def render_minimap_cmd(
+    match: Annotated[str, typer.Argument(help="Match id")],
+    start: Annotated[float | None, typer.Option("--start", help="From this second")] = None,
+    duration: Annotated[float | None, typer.Option("--duration", help="Seconds to render")] = None,
+) -> None:
+    """Review video of pitch registration: the fitted pitch lines on the video, and the pitch
+    from above with the people on the turf and the ball (data/matches/<id>/review/minimap*.mp4)."""
+    from saha_ml.media import MediaError
+    from saha_ml.render.minimap import render_minimap
+
+    try:
+        render_minimap(match, start_s=start, duration_s=duration, log=typer.echo)
     except (MediaError, RuntimeError) as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from exc
@@ -770,3 +848,95 @@ def ball_eval(
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from exc
     _record_progress()
+
+
+@pitch_app.command("train")
+def pitch_train(
+    run: Annotated[str, typer.Argument(help="A run in configs/keypoints.yaml (train.runs)")],
+    tag: Annotated[str, typer.Option("--tag", help="Version tag for the output folder")] = "v1",
+    epochs: Annotated[
+        int | None, typer.Option("--epochs", help="Override the epochs (quick checks)")
+    ] = None,
+    limit: Annotated[
+        int | None, typer.Option("--limit", help="Use only this many frames (quick checks)")
+    ] = None,
+    device: Annotated[
+        str | None, typer.Option("--device", help="cuda, mps or cpu (default: the config's)")
+    ] = None,
+    dataset: Annotated[
+        list[str] | None,
+        typer.Option("--dataset", help="Train on this dataset instead of the config's; repeatable"),
+    ] = None,
+    resume: Annotated[
+        str | None,
+        typer.Option(
+            "--resume",
+            help="Continue a stopped run, <run>/<folder>, after its last epoch (last.pt)",
+        ),
+    ] = None,
+) -> None:
+    """Train the pitch keypoint model on the labeled frames in configs/keypoints.yaml
+    (`train`); the weights go to models/<run>/<date>_<tag>/. Runs in Colab
+    (train_keypoints.ipynb)."""
+    from saha_ml.pitch.train import train
+
+    try:
+        train(
+            run,
+            tag=tag,
+            epochs=epochs,
+            limit=limit,
+            device=device,
+            datasets=dataset,
+            resume=resume,
+            log=typer.echo,
+        )
+    except (RuntimeError, ValueError, FileNotFoundError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
+@pitch_app.command("eval-fit")
+def pitch_eval_fit(
+    match: Annotated[str, typer.Argument(help="Match id with a camera fit")],
+    dataset: Annotated[
+        str | None,
+        typer.Option(
+            "--dataset",
+            help="Labeled keypoint frames of the match to score on (default: the golden ones)",
+        ),
+    ] = None,
+) -> None:
+    """Score a match's camera fit on labeled keypoints: how far it puts them, in meters on the
+    pitch and in pixels (data/reports/camera_fit/). A golden match's result goes to the accuracy
+    history."""
+    from saha_ml.pitch.fit_eval import run_fit_eval
+
+    try:
+        run_fit_eval(match, dataset=dataset, log=typer.echo)
+    except (RuntimeError, ValueError, FileNotFoundError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
+@pitch_app.command("eval")
+def pitch_eval(
+    model: Annotated[
+        str, typer.Argument(help="A trained keypoint model: <run>/<folder> under models/")
+    ],
+    match: Annotated[
+        str | None, typer.Option("--match", help="One golden match (default: every one labeled)")
+    ] = None,
+    device: Annotated[
+        str | None, typer.Option("--device", help="cuda, mps or cpu (default: the fastest)")
+    ] = None,
+) -> None:
+    """Score a keypoint model on the golden match's pitch keypoints (configs/golden.yaml,
+    `eval.pitch`) at the threshold it chose in training; report in data/reports/pitch/."""
+    from saha_ml.pitch.evaluate import run_pitch_eval
+
+    try:
+        run_pitch_eval(model, match_id=match, device=device, log=typer.echo)
+    except (RuntimeError, ValueError, FileNotFoundError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc

@@ -49,6 +49,222 @@ It scores, on the golden frames (`configs/golden.yaml`, `eval`):
 
 The report says the labels were pre-filled and by which detector. Identities, positions in meters and events have no labels yet, and the report lists them as not measured. Results go to `data/reports/eval/` and the accuracy history (the golden section of [metrics.md](metrics.md)). Nothing is chosen on these numbers.
 
+### M3 pitch keypoints: 48 of the box frames, pre-filled by hand (2026-12-21)
+
+- `saha sample-frames --name pitch-golden --golden --pitch` takes one frame every `pitch_label_every_s` (60 s, `configs/golden.yaml`) on the same grid as the boxes, so every keypoint frame is also a box frame. For 2026-10-21 that is 48 frames (`2026-12-21_pitch-golden`, CVAT task 17, jobs 126–128).
+- **The captain chose to check pre-filled points rather than place them all** ("we don't do anything from scratch here", 2026-12-21), as for the boxes. The points were placed by hand from zoomed crops and snapped to the painted lines where the snapping could (Claude), not predicted by a keypoint model, so no model being scored started its own labels. `prefill_points.json` records this with `"golden": true`, and the reprojection-error report must say so.
+- **What that costs.** A point the review leaves slightly off stays off, so the labels may lean towards where the pre-fill put them. Most rough points are within about 10 px; the snapping does nothing on frames whose points all sit on the halfway line.
+- Review every frame in full: move each point onto its spot, add keypoints that were left out, and mark hidden ones occluded (docs/labeling.md, "Pitch keypoints").
+
+### Scoring a keypoint model on them (`saha pitch eval`, 2026-12-22)
+
+- `saha pitch eval <run>/<folder>` runs a trained keypoint model on every labeled frame (`eval.pitch` in `configs/golden.yaml`), whole, as its own validation sees frames. It keeps keypoints at the threshold the model chose on its own validation frames, so nothing is chosen on the golden frames.
+- A keypoint is found within `match_px` (configs/keypoints.yaml, 20 px of the 1920×1080 video) of its label. Farther, it is both wrong and missed; one placed where nothing is labeled is wrong.
+- It reports recall, precision, F1 and the error of the found points, for visible and occluded points apart, per keypoint and per frame. It also reports the frames with at least 2 and at least 4 right keypoints: the camera fit needs 2 once the mounting is known, and a free homography needs 4.
+- Every frame is drawn with its labels and the model's points (`data/reports/pitch/<match>_<time>/overlays/`).
+- Like `saha eval`, it refuses labels pulled before every CVAT job was marked completed, and refuses a model that trained on any frame of a golden or test match. Results go to the golden section of the accuracy history. Positions in meters (the reprojection error) come with the camera fit.
+- **Wrong names found after the first scoring (2026-12-22).** A check that uses no model: per frame, a homography fitted to the frame's other labels predicts each label. Four golden points added during the review had the wrong side's name: `fwline_l_far` for `fwline_r_far` in f055800, f070200 and f077400, and `post_l_far` for `post_r_far` in f064800. Under the right name each fits within 4–8 px. Four training points in `2026-12-15_pitch-v1-flags` had the same kind of slip. Every frame was checked the same way, so the fix doesn't favour the model, though the first model scored had named those points right. At the captain's request, Claude renamed all eight in CVAT and marked the golden jobs completed (2026-12-22). The score was recorded after that; a dry run on the uncorrected labels gave recall 91.8 and precision 92.2.
+
+### The camera fit on them (`saha pitch eval-fit`, 2026-12-22)
+
+- The camera-fit stage (`saha run-match <id> --stage pitch-keypoints --stage camera-fit`, `configs/camera_fit.yaml`) gives every frame a camera from the keypoint model's points and the measured camera movement, never from these labels.
+- `saha pitch eval-fit <match>` scores it on the golden keypoints, in two ways:
+  - **Position error (m):** each label's pixel, through the frame's fitted camera onto the turf, against its pitch spot. That's how far off a player standing there would be placed.
+  - **Reprojection error (px):** each labeled keypoint's pitch spot, through the camera, against its label.
+- It also reports a floor: each label measured with the camera refitted to the frame's other labels, the mounting kept. What remains there comes from the camera model and the paced dimensions, not from the keypoint model.
+- It splits the error by near and far half, and by frames flagged as unsure. Every labeled frame is drawn with the fitted pitch lines (`data/reports/camera_fit/<match>_<time>/overlays/`).
+- **Where the camera sees a keypoint.** The phone stands behind the near boards, so they hide a strip of turf along them. A line that meets the near boards seems to end where it passes behind their top edge, and that's where the labels and the keypoint model put `fwline_l_near`, `fwline_r_near` and `halfway_near`. The strip is the same width all along the boards. On 2026-11-11 those points back-projected to 1.03–1.12 m in from the boards at every x, and they were about 120 px from a camera that took them as on the boards. So each mounting fits the strip, and scoring places those keypoints at that strip. Likewise the far square's side (`boundary_inset_m`), a placeholder in the pitch config, is fitted per mounting (`mounting.fitted_dims`) and reported in `camera_fit.json`.
+- **The camera fit's settings are chosen on a training match, never on the golden one.** On 2026-11-11 (same pitch) that means two checks: its labeled training frames (`--dataset 2026-12-15_pitch-v1-other`, which flatter it, since the keypoint model trained on them), and blocks of keypoint frames held back to see how fast a carried camera drifts. The golden match is fitted and scored once, with the settings as they stand.
+- **Results (2026-12-22)**, keypoints from `kp-r50-1280/2026-12-22_v1` (run on every 3rd frame), pitch `home_arena_v3` (paced):
+
+  | | Labeled keypoints | Position error, median | p90 | Reprojection, median | Floor, median | Frames flagged |
+  |---|--:|--:|--:|--:|--:|--:|
+  | Golden `2026-10-21` (once, settings fixed) | 426 in 48 frames | 0.18 m | 0.61 m | 3.3 px | 0.21 m | 0.3% |
+  | Training `2026-11-11`, v1-other (development) | 337 in 40 frames | 0.20 m | 0.57 m | 3.4 px | 0.24 m | 0.6% |
+
+  - On golden, the near half comes out at 0.12 m and the far half at 0.21 m. No labeled golden frame was flagged.
+  - Each match fitted as one mounting: the camera about 0.6–0.8 m behind the near boards, 2.8–3.1 m up, at the halfway line. The near boards hide 1.10–1.14 m of turf. The far square's side came out 1.77 m (golden) and 1.96 m (2026-11-11) in from the far boards; the pitch config's placeholder says 0.5 m.
+  - Dimension check: with the width held, every paced proportion agrees with the footage within 1.4% (golden) and 0.2% (2026-11-11).
+  - About 30% of frames fit on their own keypoints: the keypoint model runs on every 3rd frame, and 99.6% of those have 4 or more keypoints. The rest are carried by the camera movement over a third of a second at most.
+- **A carried camera drifts** (`2026-11-11`, with 6 s of keypoints held back every 20 s). This sets `confidence.carry_scale_s`: frames are flagged from about 1 s carried.
+
+  | Seconds carried | under 0.25 | 0.25–0.5 | 0.5–1 | 1–1.5 | 1.5–2 | 2–2.5 | 2.5–3.1 |
+  |---|--:|--:|--:|--:|--:|--:|--:|
+  | Position error, median (m) | 0.25 | 0.33 | 0.45 | 0.63 | 0.79 | 0.89 | 1.01 |
+  | p90 (m) | 0.53 | 0.71 | 1.08 | 1.69 | 2.02 | 2.25 | 2.38 |
+
+  The smoother's `motion_deg` made no difference between 0.04 and 0.16. The drift comes from the measured camera movement itself (about 6 px per second carried).
+
+### People on the turf (the positions stage, 2026-12-22)
+
+- The positions stage (`saha run-match <id> --stage positions`, `configs/positions.yaml`) places the track stage's people on the pitch with the fitted camera and keeps those on the turf. The labels say who that is: the box labels mark only people inside the boards (docs/labeling.md), so a kept box nobody labeled is a spectator, a substitute or a wrong box.
+- **Feet or head.** A person stands where the bottom of their box meets the turf. That fails in two places:
+  - At the near boards, someone outside them, on the camera's side, has their feet right by the boards, and a player inside them has their feet hidden by the boards, which puts the bottom of the box at the edge of the strip the boards hide. Their places look the same.
+  - Close to the camera, the feet are below the picture.
+
+  In both cases the top of the box decides, taken to be a head 1.75 m up. The person is kept if that point is 0.2 m or more in from the near boards. Feet past the far or end boards are kept only in a track that is mostly on the turf: a player whose legs are hidden behind someone.
+- **Chosen on training matches' labeled detector frames,** never golden ones (the people the track stage kept at those frames, matched to the labels by IoU, as `saha eval` does). Frames where under half the labels match a tracked box are left out: a few labeled frames of 2026-11-11 are out of step with the tracks.
+
+  | Rule, on `2026-11-11` (102 frames, 813 labeled people) | Recall | Precision | Labeled people dropped | Unlabeled boxes dropped |
+  |---|--:|--:|--:|--:|
+  | Everyone the track stage keeps | 95.8 | 95.3 | | |
+  | First try: tracks mostly on the turf, by the feet only | 92.6 | 96.5 | 26 | 11 |
+  | Feet, or the head at the near boards and below the picture (chosen) | 95.7 | 96.2 | 1 | 7 |
+
+  The first try dropped players standing at the near boards for a while and players by the camera, whose feet are out of frame. By the head, the labeled people at the near boards came out 0.4–1.4 m in from the boards, and 4 of the 5 unlabeled ones 0.2–0.7 m outside them. Below the picture the two overlap (0.2–0.5 m): someone leaning over the boards puts their head over the turf.
+
+  The head's threshold was then checked on a match from the pitch with the flags, `2026-12-02` (80 frames, 635 labeled people): everyone the track stage keeps scores recall 96.9 and precision 96.2; with the head 0.3 m in, 96.1 and 96.5; with 0.2 m, 96.7 and 96.4 (chosen, the same as 0.3 on 2026-11-11). 0.0 kept 3 more people outside on 2026-11-11, and 0.4 dropped more players on both. Head heights of 1.6 and 1.9 m did no better.
+
+  Most unlabeled boxes that stay (25 on 2026-11-11, 17 on 2026-12-02) are on the turf, where no rule about the boards can help. These training matches have few people at the boards, so the filter changes little there.
+
+  On 2026-11-26 (680 labeled people) the head's threshold made no difference between 0.0 and 0.4: recall 97.4 → 96.5, precision 96.5 → 96.9. Four of the five labeled boxes it dropped are people behind the glass in the far-left corner, outside the boards (frames 15960, 34500, 57240 and 60960 of `2026-12-04_detect-v1`, checked by eye): labeling mistakes, and the filter is right about them.
+- **Golden `2026-10-21`** (`saha eval`, once, settings fixed; 2026-12-22): the people the track stage keeps score recall 97.3 and precision 94.8; those kept on the turf, recall 97.3 and precision 97.1. It lost no labeled person at those frames. The golden match has more people at the boards than the training ones: 2.3% of its boxes are at the near boards and 4.5% below the picture, and 2.3% of its boxes are dropped (0.5–0.6% on the training matches).
+- `saha render minimap <match>` draws the result for a look (`data/matches/<id>/review/`): the fitted lines on the video, and the pitch from above with the people kept, the people dropped and the ball.
+
+### Smoothed tracks and the ball in the air (the positions stage, 2026-12-22)
+
+- **Jumpy dots.** On `2026-11-11`, 9.4% of the frame-to-frame steps of the raw positions were faster than 10 m/s, which no player runs. They are each box's own, not the camera's: removing the move all dots share in a frame doesn't reduce them. Most come from far players (21% of steps for boxes under 80 px tall, 5% over 120 px), where a few pixels of the feet's edge (a foot lifted, someone in front) is half a metre. The camera and the boxes are in step: placing them with the camera of one frame earlier or later is worse.
+- So each track is smoothed over time (a Kalman smoother, `smooth_*` in `configs/positions.yaml`). Each position counts by how precise it is there: the pitch distance of 1 pixel of its feet (or head) row, more for a head. A position far off the smoothed path counts less. The smoother's settings came out within about 1 cm of each other when blocks of 10 frames were hidden and predicted (median 11–14 cm, p90 43–51 cm on `2026-11-11` and `2026-12-02`). The chosen ones leave 0.5% (`2026-11-11`) and 0.3% (`2026-12-02`) of steps faster than 10 m/s. `people.parquet` keeps the raw positions beside the smoothed ones, with each one's uncertainty and the smoothed speed.
+- **The ball in the air.** The ball is placed as if on the turf. A ball in the air is on the same line from the camera but higher, so it is placed too far away: on golden, 9.3% of its positions were past the boards. Now a ball past the boards, over the horizon, or rushing away faster than 35 m/s is marked in the air (7–14% of ball frames on the five matches). Across a stretch of at most 4 s in the air, it is shown on the straight line from where it left the turf to where it came back. That is enough for the minimap and for passes (where a pass starts and ends). The flight itself (height, where it really is above the pitch) needs a fit with gravity: later, when crosses and shots are counted.
+- **A lost ball** (2026-12-22, after the captain watched the golden excerpt). High balls were still missing from the minimap most of the time: the camera often doesn't follow a high ball, so the track stage has no ball at all. On the golden excerpt (minutes 2–7), 38% of frames had no ball. Half of those stretches sit next to a ball in the air, most under 3 s. So a stretch where the ball is lost is bridged the same way, with the same 4 s limit chosen before (not tuned on golden): the straight line from where it was last on the turf to where it was next. The minimap draws it as a grey ring ("not seen"), so it doesn't pretend to know. `ball.parquet` now has a row per frame and a `seen` column.
+  The ball is now shown in this share of each match's frames, and the share of frames that are lost and bridged:
+
+  | Match | Ball seen | Shown | Lost and bridged |
+  |---|--:|--:|--:|
+  | `2026-10-21` (golden) | 64% | 70.5% | 12.4% |
+  | `2026-11-11` | 60% | 71.6% | 15.5% |
+  | `2026-11-26` | 61% | 74.4% | 14.6% |
+  | `2026-12-02` | 49% | 63.7% | 16.2% |
+  | `2026-12-09` | 47% | 55.2% | 11.3% |
+
+  On the golden excerpt, the ball is shown in 74% of frames, up from 60%. Every stretch still without it is over 4 s, the longest 23 s: the camera lost the ball for long, or play stopped.
+- **A ball where there is none, and a bouncing ball** (2026-12-23, the captain on the golden excerpt). At 2:09–2:14 the minimap followed a ball across the pitch while none was in the picture. The camera had lost the ball, and the track stage's ball path picked up a ball in the stands, a shoe and a painted spot on the turf for a few frames each, at low confidence; the bridging then joined them into a flight. And the ball's dot jumped about: 3–5 cm from frame to frame typically, up to about 20 cm (p90), with 3% of steps faster than 20 m/s.
+  - **Only a confident stretch of sightings is trusted** (`ball_min_median_conf`: frames in a row with a ball, the median confidence of their detections at least 0.5). The real ball comes in long confident stretches (median 0.83–0.92 around that moment); the junk in short or weak ones (0.26–0.44, and the painted spot's 1.4 s at 0.35). A weak stretch counts as lost: not shown, and never an end of a bridge. Chosen on the labeled ball clips of the training matches (6,760 frames; not the held-out sets, not where the ball model trained on them): balls shown with none in the frame fell from 184 to 109, precision 89.5 to 91.7, recall 75.5 to 72.9.
+  - **The ball on the turf is smoothed** like a player, with a velocity that can change far faster (a kick). Chosen like the players' by hiding blocks of 10 frames on `2026-11-11` and `2026-12-02`: the wiggle from frame to frame (p90) goes from 17–21 cm to 4.5 cm, and steps faster than 20 m/s from 3.1% to 0.7–1.3% (some are real shots).
+  - On golden, 2:09–2:14 now shows no ball. Per match:
+
+  | Match | Sighted by the track stage | Not trusted | Shown | Lost and bridged |
+  |---|--:|--:|--:|--:|
+  | `2026-10-21` (golden) | 64.0% | 3.0% | 65.5% | 10.3% |
+  | `2026-11-11` | 60.0% | 1.7% | 69.5% | 14.8% |
+  | `2026-11-26` | 61.8% | 2.8% | 67.1% | 10.1% |
+  | `2026-12-02` | 49.3% | 3.7% | 56.6% | 12.5% |
+  | `2026-12-09` | 47.9% | 1.9% | 51.3% | 9.2% |
+- **A rolling ball dropped at a kick** (2026-12-23, the captain on the golden excerpt at 2:17–2:20). The track stage's ball path lost a 3 s roll that the detector and the ball model both saw, because two ball tracks overlapped by 5 frames at the kick. Fixed in the track stage (docs/ball-review.md: held-out F1 85.9 → 88.1, golden match ball 90.0 → 93.0). After re-tracking all five matches:
+
+  | Match | Sighted by the track stage | Not trusted | Shown | Lost and bridged |
+  |---|--:|--:|--:|--:|
+  | `2026-10-21` (golden) | 66.4% | 2.9% | 67.4% | 9.7% |
+  | `2026-11-11` | 62.5% | 1.6% | 71.4% | 14.1% |
+  | `2026-11-26` | 62.9% | 2.8% | 67.7% | 9.5% |
+  | `2026-12-02` | 50.3% | 3.8% | 56.8% | 11.8% |
+  | `2026-12-09` | 49.7% | 1.8% | 51.8% | 7.8% |
+
+- **A high ball whose landing isn't seen: tried and dropped** (2026-12-23, the captain on the golden excerpt at 0:57: a cross the detector and the ball model followed for 1 s at 0.6–0.77 before it left the picture, seen on the turf again 10.7 s later). Nothing is drawn while it is in the air, because a ball in the air is drawn only as a straight line to a landing seen within 4 s. We tried to work out where it is from where it left the turf and its sightings in the air, shown as a straight path seen from above:
+  - three ways: gravity (one camera can't measure height, but gravity fixes it given the take-off), the same flight's horizontal part only, and the direction from the camera alone with a steady speed;
+  - checked on the training matches' high balls whose landing was seen, against where the ball came down to a player (that player's position; the first sighting back on the turf is within 1.6–2.4 m of it, median).
+
+  Every way did worse than leaving the ball where it was kicked: median 9.6–17 m from the first half of the sightings (as when the camera stops following), against 7.6–9.2 m. Using every sighting up to the landing, it was 7.6–12.6 m against 6.6–8.1 m. Clean lofted balls (take-off and landing 2 m or more inside the boards) were no better. The camera turns and zooms to follow the ball, so a few tenths of a degree of error in a frame is metres at 20–40 m, and a flight is seen for under a second. What is accurate is the direction from the camera to the ball.
+
+  So the minimap draws that instead: while a ball in the air can't be drawn, its line of sight from the camera, dashed, over the pitch only, and no farther than where it meets the turf (`sight_*` in `ball.parquet`). The ball is somewhere on it. That's 1.5–5.8% of each match's frames (golden 5.8%, `2026-11-11` 3.5%, `2026-11-26` 1.9%, `2026-12-02` 1.5%, `2026-12-09` 4.0%).
+
+### Rounded corners (the positions stage, 2026-12-22)
+
+The pitch's corners are quarter circles (`corner_radius_m`, paced at about 7.8 m: the end boards start to curve about 8 foot-lengths past the post). Until now the positions stage and the minimap treated the pitch as a rectangle, so a corner looked like turf where there are boards, and movement along the curved boards looked odd on the minimap (the captain, 2026-12-22). At the diagonal, a 7.8 m corner's boards are 3.2 m in from where a square corner would be.
+
+- **The radius.** Indoor soccer arenas and hockey rinks of about this size (180 × 80 to 200 × 85 ft; ours paces at 184 × 82 ft) round their corners at 20–28 ft (6.1–8.5 m). 28 ft is the usual one: the NHL's and Hockey Canada's, and the one recommended when an indoor soccer field fits a rink. The paced 7.8 m (25.6 ft) is between the two, closer to 28 ft. A 20 ft corner would start to curve 4.2 m past the post, about 13 foot-lengths, not the 8 paced.
+- **What the footage says** (training matches only):
+  - Where the turf meets the boards in the far corners, against the curve each radius draws: the corners are clearly curved (a square corner misses by 2–4 px, the best curves by 1–2). But from the camera's spot, at the halfway line, a far corner is seen almost along its diagonal: 6.1 m and 8.5 m curves are about 4 px apart there, and the answer moved between 4 and 8 m with how the boards' foot was found. The near corners are hidden by the camera's own side (bench, posts).
+  - How close players get to each far corner, against how close they get to the straight far boards: 6.3–7.7 m on the closest corners, more where players rarely go deep. Players don't always reach the boards, so this reads high.
+  - So the footage puts it between about 6 and 9 m. The paced 7.8 m stays. Between 6 and 8.5 m, the boards at the diagonal move by at most 0.7 m.
+- **What changed:** "past the boards" now follows the rounded corners: for people (`outside`, more than `margin_m` past them; behind the near boards' straight part is still the near band's) and for the ball (in the air when more than `ball_margin_m` past them). The squares behind a corner don't count as pitch in "pitch in the picture". The minimap and the line overlay draw the rounded boards.
+- **Results.** On the labeled detector frames, people on the turf stay the same on `2026-11-11` (95.7/96.2) and `2026-11-26` (96.5/96.9), and `2026-12-02` gains one box (recall 96.7 to 96.9). 0.0–0.1% of each match's boxes are now dropped behind a corner. Golden: 97.3/97.1, unchanged. Visibility moves by at most 1 point.
+
+### A track that jumps to another player (the positions stage, 2026-12-23)
+
+On the golden excerpt at 4:50 (the captain, 2026-12-23), track 283 walks towards the right goal and then rushes left at 17–20 m/s. The tracker lost that player behind a group (the box shrank to the head) and carried the track on to a white-shirt player about 10 m nearer. The smoother then turned the jump into a run. Stats per player (M5) would count that run as distance and a sprint, and M4 would name two people as one.
+
+- **How often** (training matches only): on `2026-11-11`, 282 stretches of a track move faster than 10 m/s and end 3 m or more from where they started. By eye, on 16 picked at random, about 6–7 were swaps. The rest were the same player with hidden feet: feet behind someone, so the box ends higher and the player is placed too far away.
+- **Telling them apart: the head.** Hidden feet move the dot but not the head, which is placed from the top of the box. The head's move (median over 0.5 s before against 0.5 s after) was 1.5–24 m for the swaps, most over 3 m, and 0.3–2.9 m for the same player. On 12 more cases with the head moving 2–4.5 m, 3 of the 5 at 3 m or more were swaps, against 1–2 of the 7 below.
+- **The rule** (`split_*` in `configs/positions.yaml`, chosen on `2026-11-11`):
+  - a stretch faster than 10 m/s;
+  - the dot moves 3 m or more;
+  - the head moves 3 m or more.
+
+  The track is cut at the stretch's fastest frame and each piece is smoothed on its own. `people.parquet` keeps the tracker's number and adds a `piece` column, and the minimap names the pieces 283, 283b, 283c. M4 names pieces, not tracks.
+- **Tried and dropped:** placing a player with hidden feet by the head instead. Neither test for hidden feet held up by eye:
+  - a box shorter than 0.75 of the track's usual height: 11 of 12 were players bending, crouching or sitting;
+  - feet inside a nearer person's box: about 5 of 12 were hidden, and it flags 10.9% of boxes.
+- **Results:**
+
+  | Match | Cuts | Tracks cut |
+  |---|--:|--:|
+  | `2026-10-21` (golden) | 75 | 67 |
+  | `2026-11-11` | 75 | 63 |
+  | `2026-11-26` | 54 | 50 |
+  | `2026-12-02` | 40 | 39 |
+  | `2026-12-09` | 67 | 61 |
+
+  - Golden track 283 is cut at frame 12266. The fastest of its two pieces is 6.7 m/s.
+  - By eye on `2026-12-02`, a match not used to choose the rule, 12 cuts picked at random: 7 clear swaps, 3 the same player with hidden feet, and 2 unclear. A needless cut costs little, since M4 joins pieces by kit and identity anyway. An uncut swap mixes two people's numbers.
+  - Smoothed speeds of the people kept, after the cuts: on `2026-11-11` the 99th percentile is 7.1 m/s, the 99.9th 14.9, and 0.39% are over 10 m/s. On `2026-12-02` the figures are 6.7, 12.8 and 0.27%. Most of what is left is hidden feet.
+- **Not caught:**
+  - swaps between two players side by side, where the dot moves under 3 m;
+  - swaps where the head moves under 3 m (1–2 of the 7 such cases above).
+
+  Both wait for M4's identities.
+
+### Feet hidden behind someone nearer (the positions stage, 2026-12-23)
+
+When two players stand one behind the other as the camera sees them, the far one's feet can be hidden. Their box then ends above the feet, and the player is placed metres too far for a moment. The captain saw this on the minimap, and it inflates running distance and speed (M6).
+
+- **Which boxes:** a box whose feet (the middle of its bottom edge) fall inside the box of someone nearer the camera in the same frame (`feet_hidden` in `people.parquet`): 9.5–11.6% of the kept boxes. By eye about half of them really are hidden (above); the rest are two players close together.
+- **What they did** (training matches, before this change): those boxes carried 17.7% of the distance on `2026-11-11` (14.0% on `2026-12-02`), and 6.3% (5.4%) of them were faster than 7 m/s, against 0.3–0.4% of the others. If they moved like everyone else, distance was up to 7% (5%) too high.
+- **The change:** a flagged position counts as `smooth_hidden_m` more uncertain, so the smoother leans on the frames around it. Nothing is moved: a flag on two players who are only close together costs little. Chosen on `2026-11-11` and `2026-12-02` from 0, 0.5, 1, 2 and 4 m:
+
+  | `smooth_hidden_m` | Held out, feet showing: p90 (cm) | Flagged boxes over 7 m/s | Distance too high, at most | Dot vs head, worst 10% (m) |
+  |---|--:|--:|--:|--:|
+  | 0 | 35.1 / 33.4 | 7.05% / 6.13% | 7.1% / 5.2% | 1.80 / 1.74 |
+  | 1 | 35.0 / 33.1 | 2.48% / 2.61% | 3.5% / 2.9% | 1.62 / 1.54 |
+  | **2** | 35.0 / 33.1 | 1.29% / 1.84% | 2.3% / 2.1% | 1.53 / 1.46 |
+  | 4 | 35.0 / 33.0 | 0.87% / 1.32% | 1.5% / 1.6% | 1.47 / 1.39 |
+
+  (`2026-11-11` / `2026-12-02`.)
+
+  - **Held out:** blocks of 10 frames of boxes whose feet show, 1 in 5, hidden and predicted from the rest. Within 1 s of a flagged box, the p90 goes from 45.9 to 45.0 cm and from 45.0 to 43.4.
+  - **Dot vs head:** how far the dot is from the head-placed position, which hidden feet don't move, beyond the same player's usual gap.
+  - **The cost:** where the head moves faster than 3 m/s, the dot's speed falls by 1.5–3.4% at 2 m and 2.7–5.9% at 4 m. Some of that is false speed removed, some may be real movement in a duel. 2 m takes most of the gain. It is also about how far a player 20 m from the camera (2.8 m up) is placed too far when the bottom 25 cm of the legs are hidden.
+- **Swaps are still found on the plain smoothing.** With hidden feet weighed down, some real swaps were smoothed under 10 m/s: on `2026-12-02`, 2 of the 7 swaps checked above were no longer cut, while 2 of the 3 needless cuts went away too. A missed swap costs more than a needless cut, so the cuts are found as before, and each piece is then smoothed with the new weighting. Cut counts are unchanged (75, 75, 54, 40 and 67), and golden track 283 is still cut at frame 12266.
+- **Results** (all five matches):
+
+  | Match | Speeds over 10 m/s | 99.9th percentile (m/s) | Flagged boxes over 7 m/s | Other boxes over 7 m/s |
+  |---|--:|--:|--:|--:|
+  | `2026-10-21` (golden) | 0.04% | 8.2 | 0.96% | 0.16% |
+  | `2026-11-11` | 0.08% (was 0.39%) | 9.4 (was 14.9) | 0.95% | 0.26% |
+  | `2026-11-26` | 0.04% | 8.2 | 1.00% | 0.15% |
+  | `2026-12-02` | 0.08% (was 0.27%) | 9.5 (was 12.8) | 1.29% | 0.31% |
+  | `2026-12-09` | 0.13% | 10.8 | 1.15% | 0.42% |
+
+  The total distance of everyone kept falls by about 6% on `2026-11-11` and 4% on `2026-12-02`.
+- **Not fixed:** a player hidden for long, behind a group, is still smoothed from where their feet seem to be. And touches in a crowd are decided in the picture (M5), not from these positions.
+
+### What the camera sees (the positions stage, no labels)
+
+The brief's distance (4.3) depends on how much of the time each player is on screen. Per player needs identities (M4). Until then the positions stage measures the average over the players, which is the same number averaged: each frame's players and goalkeepers kept on the turf, at most the 12 on the pitch, over 12, averaged over the frames with a camera. It also measures how often each square metre of the pitch is in the picture (`positions/coverage.png`). The numbers are in the accuracy history ("What the camera sees").
+
+| Match (pitch) | Players seen | With a good camera | Pitch in the picture | Least seen zone | Most seen zone |
+|---|--:|--:|--:|---|---|
+| `2026-10-21` (other, golden) | 64% | 64% | 43% | left third, near half: 16% | middle third, far half: 59% |
+| `2026-11-11` (other) | 59% | 58% | 42% | right third, near half: 17% | left third, far half: 60% |
+| `2026-11-26` (flags) | 66% | 66% | 46% | left third, near half: 24% | middle third, far half: 69% |
+| `2026-12-02` (flags) | 63% | 63% | 47% | right third, near half: 27% | middle third, far half: 68% |
+| `2026-12-09` (flags) | 53% | 51% | 36% | right third, near half: 4% | middle third, far half: 60% |
+
+- About 6 in 10 players are on screen at a time, near the brief's example threshold of 60% for estimating a full match's distance. So per-player visibility will fall on both sides of it.
+- `2026-12-09` is the match where the camera lost the ball for long stretches: 6.4% of its frames are flagged and 7.9% of its boxes are past the boards (people in the stands while it looked away), against about 1% elsewhere.
+- The camera sees under half the pitch at a time. The corners on its own side are seen least: the camera stands at the halfway line and turns, so they leave the picture first.
+- Caveats: the count depends on the detector and tracker (golden recall 97.3, so slightly low) and on roles (a referee taken for a player counts, as on `2026-12-09`). With an extra player (a team 3 goals behind) 13 are on the pitch, and the 12 here overstates visibility a little. Halftime and other breaks are counted like play.
+
 ## Test matches
 
 A test match gives held-out labels only: no model trains on it, so a held-out set can measure a match no model has seen. Unlike a golden match, it isn't labeled end to end. Test matches are listed under `test_matches` in `ml/configs/golden.yaml`.

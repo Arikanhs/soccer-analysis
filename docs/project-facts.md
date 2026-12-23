@@ -17,7 +17,7 @@ The facts the build relies on: the brief's Section 3 answers, plus what has been
 | Venue | Almost always the same venue and camera spot. US-style indoor arena: artificial turf, dasher boards (plexiglass on one side), netting above | Brief §3 |
 | Shirts | Numbered. A few players wear a different T-shirt of the same colour | Brief §3 |
 | Roster | Fixed, about 10–20 people. Opponents change every game; for them "Opponent #7 in this match" is enough | Brief §2 |
-| Camera | Auto-follows the ball and sometimes loses it (brief). In the footage: low at the near-side boards, level with the halfway line, wide-angle, pans left and right. It keeps most of the pitch in view, even when it has lost the ball | Brief §2–3; footage of 3 matches, 2026-12-03 |
+| Camera | Auto-follows the ball and sometimes loses it (brief): a phone on an auto-tracking gimbal (the logo bottom right). In the footage: low at the near-side boards, level with the halfway line, wide-angle, pans left and right. It keeps most of the pitch in view, even when it has lost the ball. **It zooms in and out by itself** as it follows the ball | Brief §2–3; footage of 3 matches, 2026-12-03; zoom: captain, 2026-12-14 |
 | Camera model | A phone on an auto-tracking mount, probably an XbotGo Falcon (its logo is in the corner of every video; the mount model is to confirm) | Footage; captain, 2026-12-03 |
 | Footage | 10+ matches on YouTube, **one video per match** | Brief §3; captain, 2026-12-03 |
 | Latest match video | 2026-12-02 quarter-final, id `yTW5cxUMdMc`: public, embeddable, 1920×1080, 30 fps, 45:29 long | yt-dlp metadata, 2026-12-03 |
@@ -25,7 +25,7 @@ The facts the build relies on: the brief's Section 3 answers, plus what has been
 | Video quality | YouTube's best is H.264 1080p at 30 fps, about 3 Mbps. Its HLS and DASH copies are bit-identical, and ingest copies it without re-encoding | yt-dlp formats and a frame comparison, 2026-12-03 |
 | Original camera files | Not accessible for now, so we ingest from YouTube | Captain, 2026-12-03 |
 | Ingested so far | `2026-12-02` (45:29), `2026-11-26` (43:22; folder named after the upload date, as the title has no date) and `2026-11-11` (51:04) for training; `2026-10-21` (47:47) as the golden match. All public and embeddable | `saha ingest`, 2026-12-03 |
-| Pitches | Same building, two pitches, and we play on both. `2026-12-02` and `2026-11-26` are on the one with the flags (flags, blue-trimmed boards). `2026-11-11` is on the other (red-trimmed boards, no flags), and at halftime (about 25 minutes in) the phone was taken off the mount and put back. `2026-10-21` is on the other one too. Both are the same size, so one pitch config covers both unless their markings differ | Footage; captain, 2026-12-03 and 2026-12-11 |
+| Pitches | Same building, two pitches, and we play on both. `2026-12-02` and `2026-11-26` are on the one with the flags (flags, blue-trimmed boards). `2026-11-11` is on the other (red-trimmed boards, no flags), and at halftime (about 25 minutes in) the phone was taken off the mount and put back. `2026-10-21` is on the other one too. `2026-12-09` is on the one with the flags (footage, 2026-12-14). Both are the same size, so one pitch config covers both unless their markings differ | Footage; captain, 2026-12-03 and 2026-12-11 |
 | Second camera, GPS | None. Distance comes from the ball-following camera only | Brief §3 |
 | Compute | MacBook Pro (Apple Silicon) for development; Google Colab subscription for GPU work | Brief §3 |
 | Detection speed | The fine-tuned RF-DETR Large at 1280 px on every frame: 203–208 ms a frame on the Mac's GPU (MPS), so the 45½-minute `2026-12-02` took 4.4 hours; 272–275 ms a frame in a 2-minute Colab test (GPU model not recorded). Tracking then takes minutes, the full review video 6 minutes. `2026-11-11` (51 minutes): 213–217 ms a frame, 5.3 hours with tracking, and 7.5 minutes for the video. `2026-11-26` (43 minutes): 202–241 ms a frame (slower while other work shared the Mac), 4.6 hours in all, 6 minutes for the video. `2026-10-21` (48 minutes): 202–211 ms a frame, 4.9 hours with tracking | `saha run-match`, `saha render tracks`, 2026-12-06 to 2026-12-08 |
@@ -40,28 +40,29 @@ The facts the build relies on: the brief's Section 3 answers, plus what has been
 | UI languages | English (default) and Turkish, under `/tr`. This changes the brief, which had Turkish as the default | Captain, 2026-12-03 |
 | Team name | Given by the captain. Kept out of the public repo: the site reads it from `TEAM_NAME` in `.env` (ADR 0006). The fixtures say "Demo FC" | Captain, 2026-12-03 |
 
-## Pitch dimensions: not measured yet
+## Pitch dimensions: paced, and that's what we use
 
-Both pitches in the building are the same size (captain, 2026-12-11). Stored in `ml/configs/pitch/home_arena.yaml` (`home_arena_v2`) with `measured: false`:
+**Both pitches in the building are the same size** (captain, 2026-12-11, and again 2026-12-17: settled, one set of numbers for both). Stored in `ml/configs/pitch/home_arena.yaml` (`home_arena_v3`) with `measured: false`. The captain walked the distances heel to toe and counted foot-lengths (reported 2026-12-17), so `paced` values are a few % off:
 
 | Dimension | Value | Source |
 |---|---|---|
-| Length (between the straight boards) | 39.6 m (about 130 ft) | The venue's figure, from the captain, 2026-12-11 |
-| Width | 18.3 m (about 60 ft) | The venue's figure, from the captain, 2026-12-11 |
-| Corners | Rounded, radius unknown | Captain, 2026-12-11. To fit from the video in M3; drawn with a placeholder radius until then |
-| Goal width | 4.45 m (4.3–4.6 m) | Photo estimate |
+| Length (between the straight boards) | 56.16 m (about 184 ft) | Paced: halfway to each goal line, 90 + 90 foot-lengths |
+| Width | 24.96 m (about 82 ft) | Paced: 80 foot-lengths along the halfway line |
+| Goal width | 4.37 m | Paced: 14, inside of post to post |
 | Crossbar height | 2.3 m (2.2–2.4 m) | Photo estimate |
-| Centre circle radius | 5.5 m (5–6 m) | Photo estimate |
+| Centre circle radius | 4.52 m (4.37–4.68 m) | Paced: 14–15 from the centre spot |
+| Penalty area | 7.49 m deep, 9.36 m wide | Paced: 24 and 30. Halfway to the box (66–67) and box corner to post (about 8) agree |
+| Full-width line | 13.96 m from each goal line | Paced: 44.5–45, the middle of each half |
+| Corners | Radius about 7.8 m | Rough: the end boards curve from about 8 past the post. Where the side boards start to curve isn't paced. Standard arenas and rinks of this size (180 × 80 to 200 × 85 ft) use 20–28 ft (6.1–8.5 m), 28 ft the usual; the footage puts it between about 6 and 9 m (docs/evaluation.md) |
+| Yellow line inset | 0.5 m | Placeholder |
 
-Feet, not meters: US indoor fields are quoted in feet, and board systems for indoor soccer mostly run from 120 × 60 ft to 180 × 80 ft. The pro size is 200 × 85 ft, like a hockey rink, whose corners have a 28 ft radius; on a pitch 60 ft wide that radius is unlikely.
+The paced counts agree with each other: the goal is centred (33 + 14 + 33 = 80) and the box is 8 wider than the goal on each side. They also fit the labeled keypoints (2026-12-17, 33 frames): a homography per frame misses by a median 2.5 px, against 7–12 px with the old figures. Along each axis the frames give the same proportions within their error. A camera with square pixels gives the same length-to-width ratio on the flags pitch (median 1.01×). Detector boxes on those frames make players a median 1.76 m tall on the flags pitch. With the venue's earlier figure of about 130 × 60 ft, they came out 1.33 m, so that figure was about 30% short.
 
-The photo estimates used a crossbar of about 2.2–2.4 m as the scale. The same method had put the pitch at 50 × 29 m (46–57 by 26–33 m), 26% too long and 58% too wide, so the goal and circle estimates are doubtful too.
+Frames from the pitch without the flags fit a little worse: players come out 1.9–2.0 m, and the length-to-width check gives 0.91–0.96. The pitches are the same size, so that points at those labels (mostly an unchecked pre-fill) or the camera there, not at the pitch.
 
-The penalty area, full-width lines and yellow line are **placeholders**, not estimates. They only exist so the pitch can be drawn.
+The camera fit (2026-12-22) on two whole matches from the pitch without the flags agrees with the paced proportions within 1.4% (golden `2026-10-21`) and 0.2% (`2026-11-11`), the width held (docs/evaluation.md). It also puts the far square's side 1.77 m and 1.96 m in from the far boards. The config's `boundary_inset_m` is still a 0.5 m placeholder: the camera fit estimates it itself and leaves the config alone.
 
-The captain confirms about 130 × 60 ft and will measure with a tape at the next match (2026-12-13).
-
-**Measure before Phase M6** (when running distance goes live), for both pitches unless they turn out identical: length and width inside the boards (checks the venue's figures), centre circle radius, distance from each goal line to the full-width line in that half, penalty area shape and size, goal width and height, the yellow line's distance from the boards, and corner shape (where each rounded corner starts along the end and side boards: the corner points that separate corners from kick-ins). Every distance and speed scales with these: a pitch 10% bigger than configured reads 10% short. Counts (passes, shots, dribbles, tackles) don't depend on them.
+**No taping for now** (captain, 2026-12-22): the paced counts are what we use, and meter-based stats stay labeled "estimated scale" (brief). Should the pitch ever be measured, once is enough, since both pitches are the same size: length and width inside the boards, centre circle radius, distance from each goal line to the full-width line in that half, penalty area shape and size, goal width and height, the yellow line's distance from the boards, and corner shape (where each rounded corner starts along the end and side boards: the corner points that separate corners from kick-ins). Every distance and speed scales with these: a pitch 10% bigger than configured reads 10% short. Counts (passes, shots, dribbles, tackles) don't depend on them.
 
 ## Open questions
 
