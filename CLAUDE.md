@@ -4,62 +4,66 @@ Video analytics for our amateur 6v6 (halı saha) team. An offline ML pipeline (`
 
 ## Current phase
 
-**M3 (pitch registration + minimap) started on 2026-12-14** on branch `phase-m3`. Phase 0, M1, W1 and M2 are merged into `main` (M2 in PR #5).
+**M4 (teams + identity) started on 2026-12-23** on branch `phase-m4`. Phase 0, M1, W1, M2 and M3 are merged into `main` (M3 in PR #6).
 
-- **Goal:** place every detection on the pitch in meters, frame by frame, with a confidence. That takes:
-  - a per-frame mapping from our own pitch keypoints;
-  - a minimap video and a line-reprojection overlay;
-  - per-player visibility %;
-  - the on-turf filter, which drops spectators and people behind the boards.
-- **Done when** (brief): reprojection error and visibility % are reported, the minimap looks plausible to the captain, and low-confidence frames are flagged.
-- **Plan (proposed 2026-12-14; an ADR once the first labels confirm it):**
-  - The phone sits on an auto-tracking gimbal at a fixed spot (near boards, halfway line). It turns and **zooms by itself** as it follows the ball (captain, 2026-12-14).
-    - The camera movement shows this too: the scale holds while the camera is still and changes as it turns.
-    - An earlier reading of the same numbers as "no zoom" was wrong.
-  - So each frame's view is four numbers: three angles (pan, tilt, roll) and the zoom. Position and lens distortion are fixed per mounting: per match, and again after a halftime remount.
-  - Two keypoints fix a frame in principle; a free homography needs four.
-  - The steps: keypoint model → camera numbers → smoothing over time. Where too few points show, the measured camera movement (`camera/`, which includes the scale) carries them.
-- **Markings seen in the footage, on both pitches:**
-  - the halfway line and the centre circle;
-  - a rectangular box in front of each goal;
-  - a full-width line in each half;
-  - short white dashes across the turf by the near boards.
-  - a square at the far boards around the halfway line, with a short white line between it and the boards. The square is yellow on the flags pitch and white on the other (captain, 2026-12-15), and its crossing with the halfway line is `yellow_halfway_far` on both.
+- **Goal:** know who is who. Each track piece gets a team (ours, the opponent's, or the referee), the goalkeepers are found, and our players get their names. For opponents, "Opponent #7 in this match" is enough (docs/project-facts.md).
+- **Done when** (brief): identity accuracy is reported on the golden match, and the captain can fix the remaining errors in a few minutes per match.
+- **Plan (proposed 2026-12-23; brief §7.6):**
+  1. **Teams:** cluster kit colours per match on each person's shirt (turf masked) and vote per track piece. Goalkeepers by position and colour, the referee as their own colour. This fixes M2's yellow referee and M3's role flicker. OpenCV's k-means, so no new library.
+  2. **Shirt numbers,** voted per piece. First check how often a number is readable at our resolution. A recognition model may bring a license to check (ask first).
+  3. **Re-identification by look** for pieces with no number read, then a constrained assignment: each player at most once per frame, and at most 7 a side (the extra-player rule).
+  4. **`saha review identities`:** a local page listing pieces (thumbnails, suggested name, confidence) to confirm or fix. Corrections are saved as training data.
+  5. **Identity accuracy on golden:** its pieces are labeled through that tool, pre-filled for the captain to check.
+- **Needed from the captain:**
+  - the roster: names and shirt numbers, kept in `data/`, never in git;
+  - whether our shirts carry numbers;
+  - our kit in each match.
+- **Carried over from M3:**
+  - per-player visibility, which needs identities;
+  - swaps between players side by side;
+  - retraining the keypoint model on the 8 renamed labels;
+  - `boundary_inset_m` (row L of the measuring sheet, optional).
+
+### M3 results (merged 2026-12-23, PR #6)
+
+- **Pitch** (`configs/pitch/home_arena.yaml`):
+  - About 56 × 25 m, paced heel to toe (2026-12-17), not the venue's 130 × 60 ft. **No taping for now** (captain, 2026-12-22).
+  - Rounded corners, radius 7.8 m (paced; standard arenas use 6.1–8.5 m).
+  - Markings on both pitches:
+    - the halfway line and the centre circle;
+    - a box in front of each goal;
+    - a full-width line in each half;
+    - short dashes by the near boards;
+    - a square at the far boards on the halfway line, with a short white line to the boards. It is yellow on the flags pitch and white on the other, and its crossing with the halfway line is `yellow_halfway_far` on both.
   - The flags pitch also has a yellow rectangle by the near boards at the bench end.
   - Open: what the dashes and the other yellow marks are.
-  - The captain paced it heel to toe (2026-12-17): about 56 × 25 m, not the venue's 130×60 ft. The labeled frames agree. **These paced counts are what we use: no taping for now** (captain, 2026-12-22). See `configs/pitch/home_arena.yaml`.
 - **Keypoint labels:**
-  - The CVAT project **Pitch keypoints (M3)** has one point label per keypoint of `home_arena.yaml`. Rules are in docs/labeling.md, "Pitch keypoints".
-  - `saha sample-frames --pitch` marks a dataset's kind, so push and pull go to that project.
-  - x = 0 is the goal on the camera's left.
-  - The centre circle's left and right points were dropped (nothing marks them): 23 keypoints.
-  - First a trial of about 20 frames, as in M1 and M2, to time it and check the point list. Then the main batch (tasks 15 and 16, 80 frames, labeled by 2026-12-21), plus 48 golden frames for the reprojection error (task 17, docs/evaluation.md).
-  - **Every labeling task is pre-filled for the captain to check, golden and held-out ones included** (captain, 2026-12-21). The golden pitch frames are pre-filled by hand, not by a model.
-  - All pulled on 2026-12-21: trial 158 points, tasks 15 and 16 681, golden 426 (48 frames).
-- **Keypoint model** (`saha pitch train`, `configs/keypoints.yaml`, `saha_ml/pitch/`):
-  - A heatmap and an offset per keypoint, on an ImageNet-pretrained ResNet-50 from torchvision with a small feature pyramid; no new library.
-  - It trains on 768×432 crops of the frame shrunk to 1280 wide, since a whole frame doesn't fit a GPU's memory, and is watched on whole frames.
-  - Trained in Colab (`notebooks/colab/train_keypoints.ipynb`): on the Colab disk, and only the finished run (`best.pt` ≈ 100 MB, `train.json`) goes to Drive, as Drive has about 1 GB free (2026-12-21).
-  - **`kp-r50-1280/2026-12-22_v1`** (Colab, 150 epochs, 22.5 min; weights on the Mac and in Drive): its own validation F1 94.1, median error 2.9 px (best epoch 96, threshold 0.20).
-  - Golden frames (`saha pitch eval`, recorded 2026-12-22): recall 92.2, precision 92.7, median error 2.3 px; every frame has at least 4 right keypoints. Occluded points are the weak spot (59% found).
-  - A check that uses no model found 4 golden points and 4 training points with the wrong side's name (docs/evaluation.md). They were renamed in CVAT (tasks 16 and 17, re-pulled 2026-12-22) and jobs 126–128 marked completed. The next training run gets the fixed v1-flags labels.
-- **Camera fit** (`--stage pitch-keypoints --stage camera-fit`, `saha pitch eval-fit`; docs/evaluation.md):
-  - Per mounting: the camera's position, its lens and the strip of turf the near boards hide (about 1.1 m). Lines meeting the near boards seem to end there, and the labels mark that spot.
-  - Per frame: pan, tilt, roll and zoom. Where keypoints are few, the measured camera movement carries the camera, and frames carried over about 1 s are flagged.
-  - Settings chosen on `2026-11-11`.
-  - Golden (recorded 2026-12-22): position error median 0.18 m (p90 0.61), reprojection 3.3 px, 0.3% of frames flagged. Every paced proportion agrees with the footage within 1.4%.
-  - The far square's side is fitted at 1.7–2.0 m from the far boards. The pitch config's `boundary_inset_m` is still the 0.5 placeholder; the captain paces it (row L of the measuring sheet).
-  - Fitted on all five matches, one mounting each. On the flags pitch the near boards hide 0.7–0.85 m and the camera is 2.7–2.9 m up. `2026-12-09` (the camera often lost the ball) has 6.4% of frames flagged; the others 0–0.6%.
-  - A remount needs two windows in a row that agree on a new spot (`remounts` in `fit.py`). Before that rule, one badly solved first or last window split off a few minutes as a remount (`2026-12-09`, `2026-12-02`).
-- **Positions and the on-turf filter** (`--stage positions`, `configs/positions.yaml`; docs/evaluation.md):
-  - People are placed by their feet. Where the feet are at the near boards or below the picture, the head decides (1.75 m up, 0.2 m or more in from the near boards). Feet past the far or end boards, or behind a rounded corner (radius 7.8 m, paced; standard arenas use 6.1–8.5 m), are kept only in a track that is mostly on the turf.
-  - Chosen on the labeled detector frames of `2026-11-11` and `2026-12-02`, and checked on `2026-11-26`. Four labeled boxes of `2026-11-26` in `2026-12-04_detect-v1` are people behind the glass, outside the boards: label mistakes.
-  - Golden (`saha eval`, 2026-12-22): people kept on the turf, recall 97.3 and precision 97.1 (before the filter: 97.3 and 94.8).
-  - Each track is smoothed over time (a Kalman smoother: steps faster than 10 m/s go from 9.4% to 0.5% on `2026-11-11`). Feet inside a nearer player's box (9.5–11.6% of boxes, maybe hidden, placed too far) count 2 m more uncertain: speeds over 10 m/s 0.39% → 0.08%, and the most distance can be too high goes from 5–7% to about 2%. A track is cut where it jumps to another player (fast, and the dot and the head both move 3 m or more): 40–75 cuts a match, about 7 in 12 real swaps by eye; the rest are hidden feet. The tracker's number stays, with a `piece` (283, 283b on the minimap), and M4 names pieces. The ball is trusted only in a stretch of sightings whose median confidence is 0.5 or more (the camera looking for the ball picks up shoes and painted spots), and smoothed on the turf. A ball in the air, or lost for up to 4 s (often a high ball the camera didn't follow), is drawn on the straight line from where it was last on the turf to where it was next: a grey ring on the minimap when it wasn't seen. Where its landing isn't seen, the minimap draws the camera's line of sight to it, dashed: placing a flight from one camera was tried three ways and missed by more than leaving the ball where it was kicked (docs/evaluation.md).
-- **Ball path fix** (track stage, 2026-12-23): around a kick, two ball tracks that overlap by a few frames used to lose the shorter one whole (18–33 stretches a match; golden 2:17–2:20). The earlier one is now cut where the next starts. Held-out clips: F1 85.9 → 88.1 with v3's dots, 82.3 → 84.3 alone; golden match ball 90.0 → 93.0 (docs/ball-review.md). All five matches re-tracked; people tracks unchanged.
-- **Minimap** (`saha render minimap`): 5-minute excerpts for the captain to judge, at `data/matches/<id>/review/minimap_<start>s.mp4` for `2026-10-21` (from 120 s, with flagged frames), `2026-11-11` and `2026-12-02` (from 600 s).
-- **Visibility** (positions stage, in the accuracy history): 59–66% of the 12 players are seen at a time (53% on `2026-12-09`), and 42–47% of the pitch is in the picture. The corners on the camera's side are seen least (16–36%). Per player waits for identities (M4).
-- Next: the captain judges the minimap excerpts and paces row L. Then M3's evidence and its PR.
+  - The CVAT project **Pitch keypoints (M3)** has 23 points; rules are in docs/labeling.md, and x = 0 is the goal on the camera's left. `saha sample-frames --pitch` makes frames for it.
+  - Training frames: a trial plus tasks 15 and 16 (80 frames). Golden: 48 frames (task 17), pre-filled by hand.
+  - **Every labeling task is pre-filled for the captain to check, golden and held-out ones included** (captain, 2026-12-21).
+- **Keypoint model** `kp-r50-1280/2026-12-22_v1` (`saha pitch train`, `configs/keypoints.yaml`):
+  - ResNet-50 heatmaps from torchvision, trained in Colab in 22.5 min. The weights are on the Mac and in Drive; only finished runs go to Drive, which has about 1 GB free.
+  - Golden: recall 92.2, precision 92.7, median error 2.3 px. Occluded points are the weak spot.
+  - Not yet retrained on the 8 renamed labels (tasks 16 and 17).
+- **Camera fit** (ADR 0009, `configs/camera_fit.yaml`, `saha pitch eval-fit`):
+  - **Per mounting:** the camera's position, its lens and the strip the near boards hide (0.7–1.1 m).
+  - **Per frame:** pan, tilt, roll and zoom. The camera movement carries the camera between keypoint frames, and a frame carried about 1 s or more is flagged.
+  - **Golden:** position error median 0.18 m (p90 0.61), reprojection 3.3 px, 0.3% of frames flagged. On the training matches 0–0.6%, except `2026-12-09` at 6.4%.
+  - A remount needs two windows in a row that agree on a new spot.
+  - The far square's side is fitted at 1.7–2.0 m from the far boards; `boundary_inset_m` is still the 0.5 placeholder.
+- **Positions** (`--stage positions`, `configs/positions.yaml`, docs/evaluation.md):
+  - **Placement and the on-turf filter:** people are placed by their feet, or by their head at the near boards or with the feet out of frame. On golden, people on the turf: recall 97.3, precision 97.1 (94.8 before the filter).
+  - **Smoothing:** each track gets a robust Kalman smoother. Feet inside a nearer player's box count 2 m more uncertain, which leaves 0.08% of speeds over 10 m/s.
+  - **Track cuts:** a track is cut where it jumps to another player (fast, and the dot and the head both move 3 m or more): 40–75 cuts a match, about 7 in 12 real swaps by eye. The `piece` column (283, 283b on the minimap) holds the pieces, and **M4 names pieces, not tracks**.
+  - **The ball:**
+    - Trusted only in a stretch of sightings with median confidence 0.5 or more, and smoothed on the turf.
+    - Bridged in a straight line across up to 4 s in the air or lost, drawn as a grey ring when unseen.
+    - A ball in the air whose landing isn't seen shows the camera's line of sight to it, dashed. Placing it from one camera was tried three ways and failed.
+- **Ball path fix** (track stage): two ball tracks overlapping at a kick no longer lose one. Held-out clips F1 85.9 → 88.1, golden match ball 90.0 → 93.0 (docs/ball-review.md).
+- **Visibility** (in the accuracy history):
+  - 59–66% of the 12 players are on screen at a time (53% on `2026-12-09`).
+  - 42–47% of the pitch is in the picture, the corners on the camera's side least.
+- **Minimap** (`saha render minimap`): excerpts at `data/matches/<id>/review/minimap_<start>s.mp4` (golden from 120 s; `2026-11-11` and `2026-12-02` from 600 s). The captain's verdict: "not perfect but also not bad" (2026-12-23).
 
 ### M2 results (merged 2026-12-14)
 
