@@ -163,6 +163,40 @@ The pitch's corners are quarter circles (`corner_radius_m`, paced at about 7.8 m
 - **What changed:** "past the boards" now follows the rounded corners: for people (`outside`, more than `margin_m` past them; behind the near boards' straight part is still the near band's) and for the ball (in the air when more than `ball_margin_m` past them). The squares behind a corner don't count as pitch in "pitch in the picture". The minimap and the line overlay draw the rounded boards.
 - **Results.** On the labeled detector frames, people on the turf stay the same on `2026-11-11` (95.7/96.2) and `2026-11-26` (96.5/96.9), and `2026-12-02` gains one box (recall 96.7 to 96.9). 0.0–0.1% of each match's boxes are now dropped behind a corner. Golden: 97.3/97.1, unchanged. Visibility moves by at most 1 point.
 
+### A track that jumps to another player (the positions stage, 2026-12-23)
+
+On the golden excerpt at 4:50 (the captain, 2026-12-23), track 283 walks towards the right goal and then rushes left at 17–20 m/s. The tracker lost that player behind a group (the box shrank to the head) and carried the track on to a white-shirt player about 10 m nearer. The smoother then turned the jump into a run. Stats per player (M5) would count that run as distance and a sprint, and M4 would name two people as one.
+
+- **How often** (training matches only): on `2026-11-11`, 282 stretches of a track move faster than 10 m/s and end 3 m or more from where they started. By eye, on 16 picked at random, about 6–7 were swaps. The rest were the same player with hidden feet: feet behind someone, so the box ends higher and the player is placed too far away.
+- **Telling them apart: the head.** Hidden feet move the dot but not the head, which is placed from the top of the box. The head's move (median over 0.5 s before against 0.5 s after) was 1.5–24 m for the swaps, most over 3 m, and 0.3–2.9 m for the same player. On 12 more cases with the head moving 2–4.5 m, 3 of the 5 at 3 m or more were swaps, against 1–2 of the 7 below.
+- **The rule** (`split_*` in `configs/positions.yaml`, chosen on `2026-11-11`):
+  - a stretch faster than 10 m/s;
+  - the dot moves 3 m or more;
+  - the head moves 3 m or more.
+
+  The track is cut at the stretch's fastest frame and each piece is smoothed on its own. `people.parquet` keeps the tracker's number and adds a `piece` column, and the minimap names the pieces 283, 283b, 283c. M4 names pieces, not tracks.
+- **Tried and dropped:** placing a player with hidden feet by the head instead. Neither test for hidden feet held up by eye:
+  - a box shorter than 0.75 of the track's usual height: 11 of 12 were players bending, crouching or sitting;
+  - feet inside a nearer person's box: about 5 of 12 were hidden, and it flags 10.9% of boxes.
+- **Results:**
+
+  | Match | Cuts | Tracks cut |
+  |---|--:|--:|
+  | `2026-10-21` (golden) | 75 | 67 |
+  | `2026-11-11` | 75 | 63 |
+  | `2026-11-26` | 54 | 50 |
+  | `2026-12-02` | 40 | 39 |
+  | `2026-12-09` | 67 | 61 |
+
+  - Golden track 283 is cut at frame 12266. The fastest of its two pieces is 6.7 m/s.
+  - By eye on `2026-12-02`, a match not used to choose the rule, 12 cuts picked at random: 7 clear swaps, 3 the same player with hidden feet, and 2 unclear. A needless cut costs little, since M4 joins pieces by kit and identity anyway. An uncut swap mixes two people's numbers.
+  - Smoothed speeds of the people kept, after the cuts: on `2026-11-11` the 99th percentile is 7.1 m/s, the 99.9th 14.9, and 0.39% are over 10 m/s. On `2026-12-02` the figures are 6.7, 12.8 and 0.27%. Most of what is left is hidden feet.
+- **Not caught:**
+  - swaps between two players side by side, where the dot moves under 3 m;
+  - swaps where the head moves under 3 m (1–2 of the 7 such cases above).
+
+  Both wait for M4's identities.
+
 ### What the camera sees (the positions stage, no labels)
 
 The brief's distance (4.3) depends on how much of the time each player is on screen. Per player needs identities (M4). Until then the positions stage measures the average over the players, which is the same number averaged: each frame's players and goalkeepers kept on the turf, at most the 12 on the pitch, over 12, averaged over the frames with a camera. It also measures how often each square metre of the pitch is in the picture (`positions/coverage.png`). The numbers are in the accuracy history ("What the camera sees").

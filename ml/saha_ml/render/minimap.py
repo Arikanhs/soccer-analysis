@@ -84,6 +84,11 @@ class Minimap:
         return tuple(int(c) for c in out) if out.ndim == 1 else out
 
 
+def _name(track: int, piece: int) -> str:
+    """A track's number, with a letter for each piece after a cut: 283, 283b, 283c."""
+    return str(track) + ("" if not piece else chr(ord("a") + piece))
+
+
 def _footprint(params: np.ndarray, m, size: tuple[int, int], n: int = 24) -> np.ndarray:
     """The turf the camera sees, as a polygon in meters: the image's edge on the turf, cut at
     60 m from the camera where a ray goes over the horizon or far."""
@@ -153,10 +158,11 @@ def render_minimap(
     p = people_t.take(rows).to_pydict()
     t = tracks_t.take(rows).to_pydict()
     people: dict[int, list[dict]] = defaultdict(list)
+    pieces = p.get("piece") or [0] * len(p["frame"])  # older positions have no pieces
     for i, f in enumerate(p["frame"]):
         people[f].append(
             {
-                "track": p["track_id"][i],
+                "track": _name(p["track_id"][i], pieces[i]),
                 "role": p["role"][i],
                 "xy": (p["x_m"][i], p["y_m"][i]),
                 "status": p["status"][i],

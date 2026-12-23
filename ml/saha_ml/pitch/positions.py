@@ -22,6 +22,11 @@ near, by about 10% of their distance from the camera per 0.17 m. Each box gets a
   `min_on_turf_s` and for `min_on_turf_share` of the boxes whose feet show.
 - `no_camera`: the frame has no fitted camera. Not placed, not kept.
 
+Each track is smoothed over time. Where its dot would have to move impossibly fast, to a spot
+metres away, and the head moves as far, the tracker has swapped two people (two players
+crossing in a crowd, or one leaving the picture as another comes in): the track is cut there
+into pieces (`split_*`), and each piece is smoothed on its own. M4 names pieces, not tracks.
+
 The ball is placed with its centre `ball_height_m` above the turf: exact on the ground; a ball
 in the air is placed too far from the camera. Only a confident stretch of the track stage's
 sightings is trusted (`ball_min_median_conf`); a weak one (a shoe, a painted spot) counts as
@@ -38,8 +43,10 @@ the share of the pitch in the picture: per square of `coverage_cell_m`, on every
 `coverage_every_n_frames`-th frame, drawn in coverage.png.
 
 data/matches/<match_id>/positions/
-    people.parquet   one row per box the track stage kept: frame, track_id, role, x_m, y_m (null
-                     when not placed), status, kept (on the turf), camera confidence and flag
+    people.parquet   one row per box the track stage kept: frame, track_id, piece (0, 1, ...:
+                     the track cut where the tracker swapped two people), role, x_m, y_m
+                     (smoothed per piece; nan when not placed), speed_mps, raw_x_m, raw_y_m,
+                     sigma_m, status, kept (on the turf), camera confidence and flag
     ball.parquet     one row per frame: frame, x_m, y_m (where to show the ball: smoothed,
                      or bridged; nan when unknown), seen (a trusted sighting), weak (a sighting
                      not trusted), in_air, raw_x_m, raw_y_m (as if on the turf, every
@@ -100,6 +107,9 @@ class PositionsConfig(ConfigModel):
     smooth_velocity_mps: float = Field(gt=0)
     smooth_outlier_sigma: float = Field(gt=0)
     smooth_iterations: int = Field(ge=1)
+    split_speed_mps: float = Field(gt=0)
+    split_min_m: float = Field(ge=0)
+    split_window_s: float = Field(gt=0)
     coverage_cell_m: float = Field(gt=0)
     coverage_every_n_frames: int = Field(ge=1)
 
@@ -481,6 +491,70 @@ def keep_boxes(
     )
 
 
+def head_positions(
+    frame: np.ndarray, boxes: np.ndarray, fit: Any, cfg: PositionsConfig
+) -> np.ndarray:
+    """Where each box's person stands by the head (the top middle, `head_height_m` up): rough,
+    but it doesn't depend on the feet showing. nan where it can't be placed."""
+    from saha_ml.pitch.geometry import to_pitch
+
+    out = np.full((len(frame), 2), np.nan)
+    which = np.where(frame < len(fit.which), fit.which[np.minimum(frame, len(fit.which) - 1)], -1)
+    head_px = np.column_stack([(boxes[:, 0] + boxes[:, 2]) / 2, boxes[:, 1]])
+    for mi, m in enumerate(fit.mountings):
+        rows = np.flatnonzero(which == mi)
+        if len(rows):
+            g, h = to_pitch(head_px[rows, None, :], fit.params[frame[rows]], m, z=cfg.head_height_m)
+            out[rows[h[:, 0]]] = g[h[:, 0], 0]
+    return out
+
+
+def split_tracks(
+    track: np.ndarray,
+    frame: np.ndarray,
+    smooth: np.ndarray,
+    speed: np.ndarray,
+    head: np.ndarray,
+    fps: float,
+    cfg: PositionsConfig,
+) -> np.ndarray:
+    """A piece number per box (0, 1, ... within its track): each track is cut where the tracker
+    most likely swapped two people. There its smoothed dot moves faster than `split_speed_mps`
+    and ends at least `split_min_m` from where it was, and so does the person's head (medians
+    over `split_window_s` before and after the fast stretch). With the head, a person whose
+    feet were hidden behind someone nearer, and so placed too far for a while, isn't cut: their
+    head stays put. Two people swapped side by side aren't found here either (M4: their kits)."""
+    piece = np.zeros(len(track), np.int32)
+    w = round(cfg.split_window_s * fps)
+    order = np.lexsort((frame, track))
+    starts = np.r_[0, np.flatnonzero(np.diff(track[order])) + 1] if len(order) else []
+    ends = np.r_[starts[1:], len(order)] if len(order) else []
+    for a, b in zip(starts, ends, strict=True):
+        rows = order[a:b]
+        f, v = frame[rows], speed[rows]
+        fast = np.flatnonzero(np.isfinite(v) & (v > cfg.split_speed_mps))
+        if not len(fast):
+            continue
+        cuts = []
+        for run in np.split(fast, np.flatnonzero(np.diff(f[fast]) > 3) + 1):
+            f0, f1 = f[run[0]], f[run[-1]]
+            before = (f >= f0 - w) & (f < f0)
+            after = (f > f1) & (f <= f1 + w)
+
+            def moved(xy: np.ndarray, before=before, after=after) -> float:
+                b0 = before & np.isfinite(xy[:, 0])
+                a0 = after & np.isfinite(xy[:, 0])
+                if b0.sum() < 3 or a0.sum() < 3:
+                    return 0.0
+                return float(np.hypot(*(np.median(xy[a0], 0) - np.median(xy[b0], 0))))
+
+            if moved(smooth[rows]) >= cfg.split_min_m and moved(head[rows]) >= cfg.split_min_m:
+                cuts.append(f[run[np.argmax(v[run])]])
+        for c in cuts:
+            piece[rows[f >= c]] += 1
+    return piece
+
+
 def players_seen(
     frame: np.ndarray,
     role: np.ndarray,
@@ -654,11 +728,17 @@ def run_positions(
     xy, status, kept = place_people(frame, boxes, track, fit, video.height, fps, cfg, pitch)
     sigma = place_sigma(frame, boxes, status, xy, fit, cfg)
     smooth_xy, speed = smooth_tracks(track, frame, xy, sigma, fps, cfg)
+    head = head_positions(frame, boxes, fit, cfg)
+    piece = split_tracks(track, frame, smooth_xy, speed, head, fps, cfg)
+    if piece.any():  # each piece smoothed on its own, so a swap isn't drawn as a sprint
+        _, pieces = np.unique(np.column_stack([track, piece]), axis=0, return_inverse=True)
+        smooth_xy, speed = smooth_tracks(pieces.ravel(), frame, xy, sigma, fps, cfg)
     at = np.where(frame < len(fit.confidence), frame, len(fit.confidence))
     people = pa.table(
         {
             "frame": pa.array(frame, pa.int32()),
             "track_id": t["track_id"],
+            "piece": pa.array(piece, pa.int16()),
             "role": t["role"],
             "x_m": pa.array(np.round(smooth_xy[:, 0], 3), pa.float32()),
             "y_m": pa.array(np.round(smooth_xy[:, 1], 3), pa.float32()),
@@ -734,6 +814,8 @@ def run_positions(
         "kept": int(kept.sum()),
         "dropped": int((~kept).sum()),
         "kept_per_frame_median": float(np.median(kept_per_frame)) if len(frames_with) else None,
+        "track_cuts": int(np.count_nonzero(np.diff(piece[np.lexsort((frame, track))]) > 0)),
+        "tracks_cut": len(np.unique(track[piece > 0])),
         "ball_frames": len(bf),
         "ball_detected": int(detected.sum()),
         "ball_seen": int(seen_ball.sum()),

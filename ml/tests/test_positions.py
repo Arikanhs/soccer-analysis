@@ -49,6 +49,9 @@ CFG = ps.PositionsConfig(
     smooth_velocity_mps=2.0,
     smooth_outlier_sigma=3.0,
     smooth_iterations=3,
+    split_speed_mps=10.0,
+    split_min_m=3.0,
+    split_window_s=0.5,
     coverage_cell_m=1.0,
     coverage_every_n_frames=1,
 )
@@ -315,3 +318,24 @@ def test_the_ball_on_the_turf_is_smoothed_and_a_weak_sighting_is_bridged() -> No
 
     assert wiggle(ball["shown"][:19]) < wiggle(ball["raw"][:19]) / 2
     assert err[19:25].max() < 0.3  # bridged on the line between the trusted ends
+
+
+def test_a_track_is_cut_where_the_tracker_swapped_two_people() -> None:
+    fps, n = 30.0, 90
+    frame = np.r_[np.arange(n), np.arange(n)]
+    track = np.r_[np.full(n, 1), np.full(n, 2)]
+    # track 1 swaps from someone at x = 30 to someone at x = 38 at frame 45: dot and head jump
+    feet = np.column_stack([np.where(np.arange(n) < 45, 30.0, 38.0), np.full(n, 10.0)])
+    head = feet + np.array([0.5, 0.3])
+    # track 2: one person whose feet hide behind someone for a second, placed 5 m too far
+    feet2 = np.column_stack([np.full(n, 20.0), np.full(n, 8.0)])
+    feet2[40:70, 1] += 5
+    head2 = np.column_stack([np.full(n, 20.2), np.full(n, 8.1)])
+    xy = np.r_[feet, feet2]
+    sigma = np.full(2 * n, 0.2)
+    smooth, speed = ps.smooth_tracks(track, frame, xy, sigma, fps, CFG)
+    piece = ps.split_tracks(track, frame, smooth, speed, np.r_[head, head2], fps, CFG)
+    assert speed[track == 2].max() > CFG.split_speed_mps  # its dot moves impossibly fast too
+    assert not piece[track == 2].any()  # but its head stays: not cut
+    one = piece[track == 1]
+    assert (one[:40] == 0).all() and (one[50:] == 1).all()

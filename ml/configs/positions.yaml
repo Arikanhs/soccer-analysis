@@ -65,6 +65,18 @@ smooth_head_share: 0.1
 smooth_velocity_mps: 2.0
 smooth_outlier_sigma: 3.0
 smooth_iterations: 3
+# A track is cut where the tracker swapped two people: its smoothed dot moves faster than
+# split_speed_mps and ends at least split_min_m from where it was, and the head-placed position
+# moves as far (medians over split_window_s before and after). Smoothed players stay under
+# 7.1 m/s in 99% of boxes (2026-11-11). Chosen by eye on 2026-11-11 (2026-12-23): of 16 random
+# fast stretches whose dot moved 3 m or more, about 6-7 were swaps (head moved 1.5-24 m) and the
+# rest the same person with feet hidden behind someone nearer (head 0.3-2.9 m). Of 12 with the
+# head moving 2-4.5 m: 3 of 5 at 3 m or more were swaps, 1-2 of 7 below. Checked on 2026-12-02:
+# 7 of 12 random cuts are swaps, 3 hidden feet, 2 unclear. Swaps side by side move the head less
+# and aren't found (M4: kits). docs/evaluation.md.
+split_speed_mps: 10.0
+split_min_m: 3.0
+split_window_s: 0.5
 # Visibility: how often each part of the pitch is in the picture, per square of coverage_cell_m,
 # on every coverage_every_n_frames-th frame (coverage.png).
 coverage_cell_m: 1.0
