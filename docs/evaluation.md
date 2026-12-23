@@ -139,6 +139,18 @@ The report says the labels were pre-filled and by which detector. Identities, po
 
   On the golden excerpt, the ball is shown in 74% of frames, up from 60%. Every stretch still without it is over 4 s, the longest 23 s: the camera lost the ball for long, or play stopped.
 
+### Rounded corners (the positions stage, 2026-12-22)
+
+The pitch's corners are quarter circles (`corner_radius_m`, paced at about 7.8 m: the end boards start to curve about 8 foot-lengths past the post). Until now the positions stage and the minimap treated the pitch as a rectangle, so a corner looked like turf where there are boards, and movement along the curved boards looked odd on the minimap (the captain, 2026-12-22). At the diagonal, a 7.8 m corner's boards are 3.2 m in from where a square corner would be.
+
+- **The radius.** Indoor soccer arenas and hockey rinks of about this size (180 × 80 to 200 × 85 ft; ours paces at 184 × 82 ft) round their corners at 20–28 ft (6.1–8.5 m). 28 ft is the usual one: the NHL's and Hockey Canada's, and the one recommended when an indoor soccer field fits a rink. The paced 7.8 m (25.6 ft) is between the two, closer to 28 ft. A 20 ft corner would start to curve 4.2 m past the post, about 13 foot-lengths, not the 8 paced.
+- **What the footage says** (training matches only):
+  - Where the turf meets the boards in the far corners, against the curve each radius draws: the corners are clearly curved (a square corner misses by 2–4 px, the best curves by 1–2). But from the camera's spot, at the halfway line, a far corner is seen almost along its diagonal: 6.1 m and 8.5 m curves are about 4 px apart there, and the answer moved between 4 and 8 m with how the boards' foot was found. The near corners are hidden by the camera's own side (bench, posts).
+  - How close players get to each far corner, against how close they get to the straight far boards: 6.3–7.7 m on the closest corners, more where players rarely go deep. Players don't always reach the boards, so this reads high.
+  - So the footage puts it between about 6 and 9 m. The paced 7.8 m stays. Between 6 and 8.5 m, the boards at the diagonal move by at most 0.7 m.
+- **What changed:** "past the boards" now follows the rounded corners: for people (`outside`, more than `margin_m` past them; behind the near boards' straight part is still the near band's) and for the ball (in the air when more than `ball_margin_m` past them). The squares behind a corner don't count as pitch in "pitch in the picture". The minimap and the line overlay draw the rounded boards.
+- **Results.** On the labeled detector frames, people on the turf stay the same on `2026-11-11` (95.7/96.2) and `2026-11-26` (96.5/96.9), and `2026-12-02` gains one box (recall 96.7 to 96.9). 0.0–0.1% of each match's boxes are now dropped behind a corner. Golden: 97.3/97.1, unchanged. Visibility moves by at most 1 point.
+
 ### What the camera sees (the positions stage, no labels)
 
 The brief's distance (4.3) depends on how much of the time each player is on screen. Per player needs identities (M4). Until then the positions stage measures the average over the players, which is the same number averaged: each frame's players and goalkeepers kept on the turf, at most the 12 on the pitch, over 12, averaged over the frames with a camera. It also measures how often each square metre of the pitch is in the picture (`positions/coverage.png`). The numbers are in the accuracy history ("What the camera sees").

@@ -102,10 +102,36 @@ class Pitch:
         }
         return [d for d in self.dims if d in names]
 
+    @property
+    def corner_radius(self) -> float:
+        """The radius of the rounded corners (quarter circles), 0 for square ones."""
+        r = self.dims.get("corner_radius_m") or 0.0
+        return float(min(r, self.length / 2, self.width / 2))
+
+    def past_boards(self, x: Any, y: Any) -> np.ndarray:
+        """How far (x, y) is past the boards' foot, in meters; negative on the turf, by its
+        distance from them. The corners are rounded."""
+        r = self.corner_radius
+        qx = np.abs(np.asarray(x, float) - self.length / 2) - (self.length / 2 - r)
+        qy = np.abs(np.asarray(y, float) - self.width / 2) - (self.width / 2 - r)
+        out = np.hypot(np.maximum(qx, 0), np.maximum(qy, 0))
+        return out + np.minimum(np.maximum(qx, qy), 0) - r
+
+    def boards(self, step_m: float = 0.25) -> np.ndarray:
+        """The boards' foot, rounded corners and all, as a closed (n, 2) polyline in meters."""
+        L, W, r = self.length, self.width, self.corner_radius
+        n = max(2, int(math.pi / 2 * r / step_m) + 1)
+        parts = []
+        for cx, cy, start in ((L - r, r, -90), (L - r, W - r, 0), (r, W - r, 90), (r, r, 180)):
+            a = np.radians(np.linspace(start, start + 90, n))
+            parts.append(np.column_stack([cx + r * np.cos(a), cy + r * np.sin(a)]))
+        poly = np.concatenate([*parts, parts[0][:1]])
+        return _densify(poly, step_m)
+
     def markings(self, step_m: float = 0.25) -> list[np.ndarray]:
         """The painted lines and the boards' foot, as (n, 2) polylines in meters."""
         d, L, W = self.dims, self.length, self.width
-        lines = [np.array([[0, 0], [L, 0], [L, W], [0, W], [0, 0]], float)]  # boards (no curve)
+        lines = [self.boards(step_m)]
         lines.append(np.array([[L / 2, 0], [L / 2, W]]))
         r = d["center_circle_radius_m"]
         a = np.linspace(0, 2 * math.pi, max(16, int(2 * math.pi * r / step_m)))

@@ -15,7 +15,8 @@ near, by about 10% of their distance from the camera per 0.17 m. Each box gets a
   from the near boards).
 - `cut`: the box touches the bottom of the picture, so the feet are out of frame: a player close
   to the camera, or someone at the boards by the camera. Placed and kept as `near_boards`.
-- `outside`: the feet are more than `margin_m` past the far or end boards, or above the horizon:
+- `outside`: the feet are more than `margin_m` past the far or end boards or a rounded corner
+  (`corner_radius_m` in the pitch config), or above the horizon:
   a spectator in the stands, or a player whose feet are hidden behind someone. Placed by the
   head, and kept only in a player's track: one with its feet on the turf for at least
   `min_on_turf_s` and for `min_on_turf_share` of the boxes whose feet show.
@@ -114,12 +115,11 @@ def place_people(
     height: int,
     fps: float,
     cfg: PositionsConfig,
-    length: float,
-    width: float,
+    pitch: Any,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Boxes (N, 4: x1, y1, x2, y2) at video frames `frame` of tracks `track`: where they stand
     on the pitch (N, 2; nan where not placed), status index into STATUSES (N,), and kept (N,)."""
-    xy, status, over_turf = box_status(frame, boxes, fit, height, cfg, length, width)
+    xy, status, over_turf = box_status(frame, boxes, fit, height, cfg, pitch)
     return xy, status, keep_boxes(status, over_turf, track, fps, cfg)
 
 
@@ -129,8 +129,7 @@ def box_status(
     fit: Any,
     height: int,
     cfg: PositionsConfig,
-    length: float,
-    width: float,
+    pitch: Any,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Each box's place on the pitch (nan where not placed), status (index into STATUSES), and
     whether its head is over the turf (see the module's notes)."""
@@ -146,8 +145,14 @@ def box_status(
     feet_px = np.column_stack([middle, boxes[:, 3]])
     head_px = np.column_stack([middle, boxes[:, 1]])
 
+    r = pitch.corner_radius
+
     def inside(x: np.ndarray, y: np.ndarray) -> np.ndarray:
-        return (x >= -cfg.margin_m) & (x <= length + cfg.margin_m) & (y <= width + cfg.margin_m)
+        # at most margin_m past the boards (the corners rounded); behind the near boards' straight
+        # part is the near band's, not outside: the feet there are hidden
+        with np.errstate(invalid="ignore"):
+            near_side = (y < pitch.width / 2) & (x >= r) & (x <= pitch.length - r)
+            return (pitch.past_boards(x, y) <= cfg.margin_m) | near_side
 
     for mi, m in enumerate(fit.mountings):
         rows = np.flatnonzero(which == mi)
@@ -309,8 +314,7 @@ def ball_in_air(
     xy: np.ndarray,
     fps: float,
     cfg: PositionsConfig,
-    length: float,
-    width: float,
+    pitch: Any,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Which of the ball's positions (placed as if on the turf) are of a ball in the air, and
     where to show the ball: its place where it's on the turf, and across a stretch in the air
@@ -324,10 +328,9 @@ def ball_in_air(
     air = np.zeros(n, bool)
     if not n:
         return air, shown
-    mg = cfg.ball_margin_m
     x, y = xy[:, 0], xy[:, 1]
     with np.errstate(invalid="ignore"):
-        air = ~np.isfinite(x) | (x < -mg) | (x > length + mg) | (y < -mg) | (y > width + mg)
+        air = ~np.isfinite(x) | (pitch.past_boards(x, y) > cfg.ball_margin_m)
         # speed between placed positions, across any lost frames between them
         ok = np.flatnonzero(np.isfinite(x))
         gap = np.diff(frames[ok]) / fps
@@ -421,6 +424,7 @@ def pitch_coverage(fit: Any, pitch: Any, size: tuple[int, int], cfg: PositionsCo
     xs = np.arange(cell / 2, pitch.length, cell)
     ys = np.arange(cell / 2, pitch.width, cell)
     gx, gy = np.meshgrid(xs, ys)
+    turf = pitch.past_boards(gx, gy) <= 0  # not the squares behind a rounded corner
     points = np.column_stack([gx.ravel(), gy.ravel(), np.zeros(gx.size)])
     frames = np.flatnonzero(fit.which >= 0)[:: cfg.coverage_every_n_frames]
     seen = np.zeros(gx.size)
@@ -439,14 +443,15 @@ def pitch_coverage(fit: Any, pitch: Any, size: tuple[int, int], cfg: PositionsCo
             )
             seen += inside.sum(0)
     grid = (seen / max(len(frames), 1)).reshape(gx.shape)
+    grid[~turf] = np.nan
     zones = {}
     for name, (x0, x1, y0, y1) in zone_names(pitch.length, pitch.width):
-        mask = (gx >= x0) & (gx < x1) & (gy >= y0) & (gy < y1)
+        mask = (gx >= x0) & (gx < x1) & (gy >= y0) & (gy < y1) & turf
         zones[name] = float(grid[mask].mean())
     return {
         "cell_m": cell,
         "frames": len(frames),
-        "pitch_in_picture": float(grid.mean()),
+        "pitch_in_picture": float(np.nanmean(grid)),
         "zones": zones,
         "grid": grid,
     }
@@ -458,10 +463,11 @@ def coverage_image(coverage: dict, pitch: Any, title: str, px_per_m: int = 20) -
 
     grid = coverage["grid"]
     ramp = np.array([[int(h[i : i + 2], 16) for i in (4, 2, 0)] for h in RAMP], float)  # BGR
-    pos = np.clip(grid, 0, 1) * (len(ramp) - 1)
+    pos = np.clip(np.nan_to_num(grid), 0, 1) * (len(ramp) - 1)
     lo = np.floor(pos).astype(int)
     hi = np.minimum(lo + 1, len(ramp) - 1)
     colours = ramp[lo] + (pos - lo)[..., None] * (ramp[hi] - ramp[lo])
+    colours[~np.isfinite(grid)] = 255  # behind a rounded corner: not turf
     cell = coverage["cell_m"]
     pad, top, bottom = 30, 56, 70
     w = round(pitch.length * px_per_m) + 2 * pad
@@ -540,9 +546,7 @@ def run_positions(
     frame = t["frame"].to_numpy().astype(np.int64)
     boxes = np.column_stack([t[c].to_numpy() for c in ("x1", "y1", "x2", "y2")]).astype(float)
     track = t["track_id"].to_numpy()
-    xy, status, kept = place_people(
-        frame, boxes, track, fit, video.height, fps, cfg, pitch.length, pitch.width
-    )
+    xy, status, kept = place_people(frame, boxes, track, fit, video.height, fps, cfg, pitch)
     sigma = place_sigma(frame, boxes, status, xy, fit, cfg)
     smooth_xy, speed = smooth_tracks(track, frame, xy, sigma, fps, cfg)
     at = np.where(frame < len(fit.confidence), frame, len(fit.confidence))
@@ -580,7 +584,7 @@ def run_positions(
             bxy[at[rows[h[:, 0]]]] = g[h[:, 0], 0]
     bat = np.where(bf < len(fit.confidence), bf, len(fit.confidence))
     # lost frames are bridged like a ball in the air, but only a ball that was seen is "in the air"
-    air, shown = ball_in_air(bf, bxy, fps, cfg, pitch.length, pitch.width)
+    air, shown = ball_in_air(bf, bxy, fps, cfg, pitch)
     in_air = air & seen_ball
     ball = pa.table(
         {

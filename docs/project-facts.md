@@ -53,7 +53,7 @@ The facts the build relies on: the brief's Section 3 answers, plus what has been
 | Centre circle radius | 4.52 m (4.37–4.68 m) | Paced: 14–15 from the centre spot |
 | Penalty area | 7.49 m deep, 9.36 m wide | Paced: 24 and 30. Halfway to the box (66–67) and box corner to post (about 8) agree |
 | Full-width line | 13.96 m from each goal line | Paced: 44.5–45, the middle of each half |
-| Corners | Radius about 7.8 m | Rough: the end boards curve from about 8 past the post. Where the side boards start to curve isn't paced |
+| Corners | Radius about 7.8 m | Rough: the end boards curve from about 8 past the post. Where the side boards start to curve isn't paced. Standard arenas and rinks of this size (180 × 80 to 200 × 85 ft) use 20–28 ft (6.1–8.5 m), 28 ft the usual; the footage puts it between about 6 and 9 m (docs/evaluation.md) |
 | Yellow line inset | 0.5 m | Placeholder |
 
 The paced counts agree with each other: the goal is centred (33 + 14 + 33 = 80) and the box is 8 wider than the goal on each side. They also fit the labeled keypoints (2026-12-17, 33 frames): a homography per frame misses by a median 2.5 px, against 7–12 px with the old figures. Along each axis the frames give the same proportions within their error. A camera with square pixels gives the same length-to-width ratio on the flags pitch (median 1.01×). Detector boxes on those frames make players a median 1.76 m tall on the flags pitch. With the venue's earlier figure of about 130 × 60 ft, they came out 1.33 m, so that figure was about 30% short.

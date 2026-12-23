@@ -109,9 +109,7 @@ def _people() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
 
 def test_people_are_placed_by_the_feet_or_the_head_and_kept_on_the_turf() -> None:
     frame, track, boxes = _people()
-    xy, status, kept = ps.place_people(
-        frame, boxes, track, FIT, SIZE[1], 30.0, CFG, PITCH.length, PITCH.width
-    )
+    xy, status, kept = ps.place_people(frame, boxes, track, FIT, SIZE[1], 30.0, CFG, PITCH)
     names = np.array(ps.STATUSES)[status]
 
     def of(t: int) -> np.ndarray:
@@ -237,7 +235,7 @@ def test_a_ball_in_the_air_is_shown_between_where_it_left_and_landed() -> None:
     up = slice(40, 70)  # a cross: placed as if on the turf, it flies past the far boards
     xy[up, 1] = 8 + np.linspace(0, 40, 30)
     xy[55] = np.nan  # over the horizon
-    air, shown = ps.ball_in_air(frame, xy, fps, CFG, PITCH.length, PITCH.width)
+    air, shown = ps.ball_in_air(frame, xy, fps, CFG, PITCH)
     assert air[up].all() and not air[:39].any() and not air[71:].any()
     assert np.allclose(shown[~air], xy[~air])
     a, b = np.flatnonzero(air)[[0, -1]] + [-1, 1]
@@ -251,9 +249,28 @@ def test_a_lost_ball_is_bridged_only_over_a_short_stretch() -> None:
     xy = np.column_stack([10 + 2 * frame / fps, np.full(600, 8.0)])  # rolling at 2 m/s
     xy[40:100] = np.nan  # lost for 2 s: bridged
     xy[200:400] = np.nan  # lost for 6.7 s: too long to guess
-    air, shown = ps.ball_in_air(frame, xy, fps, CFG, PITCH.length, PITCH.width)
+    air, shown = ps.ball_in_air(frame, xy, fps, CFG, PITCH)
     assert air[40:100].all() and air[200:400].all() and not air[:40].any()
     assert np.allclose(
         shown[40:100], np.column_stack([10 + 2 * frame[40:100] / fps, np.full(60, 8)])
     )
     assert np.isnan(shown[200:400]).all() and np.allclose(shown[400:], xy[400:])
+
+
+def test_the_corners_are_rounded() -> None:
+    L, W, r = PITCH.length, PITCH.width, PITCH.corner_radius
+    assert r > 0
+    assert PITCH.past_boards(0, W) == pytest.approx(r * (np.sqrt(2) - 1))
+    assert PITCH.past_boards(L / 2, W + 1) == pytest.approx(1)
+    assert PITCH.past_boards(L / 2, W / 2) == pytest.approx(-W / 2)
+    assert np.abs(PITCH.past_boards(*PITCH.boards().T)).max() < 0.005  # chords of the arcs
+    # in the far right corner: inside the curve, and behind it (though inside the rectangle)
+    spots = np.array([(L - 3, W - 3), (L - 1, W - 1)])
+    assert PITCH.past_boards(*spots[1]) > CFG.margin_m
+    boxes = np.array(
+        [_box(_pixel(x, y, 0)[0], _pixel(x, y, 1.75)[1], _pixel(x, y, 0)[1]) for x, y in spots]
+    )
+    _, status, _ = ps.box_status(np.zeros(2, int), boxes, FIT, SIZE[1], CFG, PITCH)
+    assert list(np.array(ps.STATUSES)[status]) == ["on_turf", "outside"]
+    air, _ = ps.ball_in_air(np.array([0, 30]), spots, 30.0, CFG, PITCH)
+    assert list(air) == [False, True]

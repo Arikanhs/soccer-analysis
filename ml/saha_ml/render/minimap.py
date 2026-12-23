@@ -48,6 +48,7 @@ SEEN = (60, 115, 60)
 MARKINGS = (225, 225, 225)
 MARGIN_M = 3.0  # drawn around the pitch, so people just outside it show
 FEET = ("on_turf",)
+LEGEND_PX = 40  # under the pitch
 LEGEND = (
     "people: dot placed by the feet   ring: by the head (rough)   grey x: dropped (not on the "
     "turf)   light: what the camera sees",
@@ -64,9 +65,9 @@ class Minimap:
         self.pitch = pitch
         self.scale = width / (pitch.length + 2 * MARGIN_M)
         self.width = width
-        self.height = round((pitch.width + 2 * MARGIN_M) * self.scale / 2) * 2 + 64
+        self.height = round((pitch.width + 2 * MARGIN_M) * self.scale / 2) * 2 + 24 + LEGEND_PX
         self.base = np.full((self.height, width, 3), BACKGROUND, np.uint8)
-        cv2.rectangle(self.base, self.px((0, 0)), self.px((pitch.length, pitch.width)), TURF, -1)
+        cv2.fillPoly(self.base, [self.px(pitch.boards())], TURF, cv2.LINE_AA)
         for row, text in enumerate(LEGEND):
             cv2.putText(
                 self.base, text, (6, self.height - 24 + 16 * row),
@@ -221,6 +222,7 @@ def render_minimap(
                     m = fit.mountings[mi]
                     seen = mini.px(_footprint(params, m, size))
                     cv2.fillPoly(board, [seen], SEEN, cv2.LINE_AA)
+                    board[-LEGEND_PX:] = mini.base[-LEGEND_PX:]  # the legend stays readable
                     uv, front = project(marks_xyz, params, m)
                     colour = LINES_FLAGGED if flagged else LINES
                     for line, ok_ in zip(
