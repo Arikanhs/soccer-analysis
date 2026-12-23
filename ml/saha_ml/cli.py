@@ -170,6 +170,7 @@ def config_check() -> None:
     from saha_ml.pitch.positions import PositionsConfig
     from saha_ml.progress import ProgressConfig
     from saha_ml.quality.settings import QualityConfig
+    from saha_ml.team.config import TeamsConfig
     from saha_ml.track.config import TrackConfig
 
     for name, stage_model in (
@@ -184,6 +185,7 @@ def config_check() -> None:
         ("keypoints", KeypointsConfig),
         ("camera_fit", CameraFitConfig),
         ("positions", PositionsConfig),
+        ("teams", TeamsConfig),
         ("progress", ProgressConfig),
     ):
         path = config_dir() / f"{name}.yaml"
@@ -386,7 +388,9 @@ def cvat_pull(
         raise typer.Exit(1) from exc
 
 
-STAGES = ("quality", "detect", "ball-model", "track", "pitch-keypoints", "camera-fit", "positions")
+STAGES = (
+    "quality", "detect", "ball-model", "track", "pitch-keypoints", "camera-fit", "positions", "teams"
+)  # fmt: skip
 """Pipeline stages in order. Identity and events join in M4-M6."""
 
 
@@ -471,6 +475,10 @@ def run_match(
                 from saha_ml.pitch.positions import run_positions
 
                 run_positions(match, log=typer.echo)
+            elif name == "teams":
+                from saha_ml.team.assign import run_teams
+
+                run_teams(match, log=typer.echo)
     except (IngestError, RuntimeError) as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from exc

@@ -265,6 +265,66 @@ The brief's distance (4.3) depends on how much of the time each player is on scr
 - The camera sees under half the pitch at a time. The corners on its own side are seen least: the camera stands at the halfway line and turns, so they leave the picture first.
 - Caveats: the count depends on the detector and tracker (golden recall 97.3, so slightly low) and on roles (a referee taken for a player counts, as on `2026-12-09`). With an extra player (a team 3 goals behind) 13 are on the pitch, and the 12 here overstates visibility a little. Halftime and other breaks are counted like play.
 
+### Teams from kit colours (the teams stage, M4, 2026-12-23)
+
+M4 starts by telling the teams apart (`saha run-match <id> --stage teams`, `configs/teams.yaml`). Our kits are loose: one colour, not one shirt. On the training matches our team wore white shirts with orange numbers, plus a striped Argentina shirt, a white jacket with black stripes and plain T-shirts. The opponents wore black, black-and-gold stripes or yellow. The referee wore orange, yellow, black or neon green, and keepers wore green or a blue-and-white shirt. Settings were chosen on `2026-11-11`, `2026-12-02` and `2026-12-09`. `2026-11-26` was checked last, and its neon-green referee led to one more rule (the detector's referee calls, below). Golden was run with the settings fixed and not looked at.
+
+- **Pieces, not boxes.** K-means on single boxes split shirts by light: a white shirt in shade came out as its own grey cluster, holding 19% of the boxes on `2026-11-11`, with every role mixed in. Each piece (the positions stage's cut tracks) instead takes the median over its boxes. Within a piece, shirt lightness varies a third to a half as much as between pieces: a standard deviation of 20–22 against 45–72, on OpenCV's 0–255 scale.
+- **Palettes, not median colours.** A yellow player in front of the white boards came out white: the boards fill the shirt region around a thin or blurred player. Each match now gets a palette of 32 colours. Each box keeps a histogram of its shirt and shorts pixels over it (turf masked), and each team gets its own palette histogram. A box's team is the one whose palette best explains its pixels, so pixels both teams share, like the boards, weigh little.
+- **Kits and teams:**
+  - Pieces are grouped into 8 kits by histogram.
+  - Team A's kit is the biggest one; team B's is the biggest kit at least 30 ΔE from it in shirt colour. Every other kit goes to the nearer team.
+  - A referee kit is worn by about one person at a time (1.04–1.10 where it shows, against 1.4–2.5 for the teams' main kits), mostly near the halfway line. Either the detector mostly calls it the referee, or it is slow and far in colour from both teams. That rule found the yellow referee of `2026-12-09`, whom the detector called a player 83% of the time.
+  - Any piece the detector mostly calls the referee is also the referee. Its referee calls were nearly always right by eye. On four training matches, the 12 biggest such pieces outside a referee kit were referees on each match, except on `2026-12-09`: two pieces of a man in a jacket at the boards, and one black-and-gold player. This catches close-ups by the camera, which have no colour of their own. It also catches `2026-11-26`'s neon-green referee, who shares a kit with our light-green keeper.
+- **Halftime and keepers.** Each team plays nearer its own goal on average: team A's mean x minus team B's averages 2–6 m over a half (1-minute windows vary more). It flips sign once, at 19–24 min into the video on all five matches. A keeper is a piece the detector mostly calls the keeper, within 10 m of a goal line. It plays for the team defending that goal in that half. On the crop sheets (each team's 12 biggest keeper pieces), both keepers were on the right team on all four training matches. That includes `2026-12-02`, where both keepers' shirts are nearer white than yellow: our keeper's light green and the opponent's blue and white. A row holds 1–2 crops of an outfield player near the goal.
+
+#### Swaps the motion cut missed
+
+Along a piece, the boxes' colours showed the person changing partway. On `2026-11-11`, `2026-12-02` and `2026-12-09`, 14–15% of the pieces with 20 or more coloured boxes held runs of 10 or more boxes (about 2 s) of two teams. On 12 of them drawn over time, 9 were clear swaps: a white shirt → a black one, yellow → white, black → a white jacket. These are two players crossing side by side, under the 3 m jump the positions stage looks for. Mixed pieces would give one name to two people.
+
+- **The cut:** a running majority of the boxes' teams over 5 coloured boxes. A run of 10 or more (about 2 s) of another team starts a new piece, and the cut stays only if the parts on its two sides end up in different teams. The teams stage's `boxes.parquet` holds the new pieces, and M4 names those.
+- **What made it more precise** (by eye: 20 cuts drawn at random, 3 crops before and 3 after; "real" means another person):
+
+  | Step | `2026-11-11` | `2026-12-02` | `2026-12-09` |
+  |---|--:|--:|--:|
+  | Median colour, nearest kit | 15 of 20 | 12 of 20 (2 unclear) | — |
+  | + only boxes with feet on the turf, not squat (bent over), unsure boxes don't vote | 15 of 20 | 8 of 20 (1 unclear) | — |
+  | + palettes | — | 15 of 19 (1 unclear) | — |
+  | + keepers' boxes don't vote for the referee | 15 of 20 | — | 10 of 20 |
+  | + keepers' boxes don't vote at all; a cut stays only if its two sides differ in team | — | — | 13 of 19 (1 unclear) |
+
+  Each row is a new random draw, so rows compare only roughly. The 8 of 20 was a fresh draw too, and it showed the yellow-white problem plainly.
+- **Needless cuts left:** blurred or bent-over players, a keeper's shirt wavering between kits, our white shirts' big orange numbers seen from behind, and the ambiguous white jacket. A needless cut costs little, since identity joins pieces again. A missed swap does not get fixed later.
+
+#### Team per piece, by eye
+
+60 pieces per match, drawn in proportion to their boxes, one crop each. Crops that show two people, or no player, are left out.
+
+| Match | Kits (A / B / referee) | Right | Wrong | No team (too few coloured boxes) |
+|---|---|--:|--:|--:|
+| `2026-11-11` | white / black / orange | 50 of 52 | 1 | 1 |
+| `2026-12-02` | white / yellow / black | 57 of 59 | 1 | 1 |
+| `2026-12-09` | black and gold / white / yellow | 59 of 60 | 0 | 1 |
+
+166 of 171 are right (97%). These are training matches checked by eye, before the detector's referee calls were added (that rule changed none of the checked pieces' teams). Identity accuracy on golden, from labels the captain reviews, is M4's step 5.
+
+#### Results
+
+| Match | Cuts where the kit changes (found / kept) | Pieces | Halftime (video min) | Keeper pieces | Referee pieces from the detector | Kept boxes with a team |
+|---|--:|--:|--:|--:|--:|--:|
+| `2026-10-21` (golden) | 244 / 188 | 1,939 | 23 | 165 | 59 | 96.9% |
+| `2026-11-11` | 188 / 153 | 2,152 | 24 | 180 | 44 | 97.4% |
+| `2026-11-26` | 192 / 124 | 1,503 | 19 | 147 | 81 | 99.0% |
+| `2026-12-02` | 164 / 124 | 1,526 | 22 | 147 | 29 | 99.0% |
+| `2026-12-09` | 184 / 114 | 1,685 | 21 | 87 | 28 | 97.9% |
+
+- Teams A and B hold about the same number of boxes on every match (within 10%).
+- The crop sheet `review/teams_kits.jpg` shows each kit and each team's keepers. The minimap colours people by team in their shirt colour, with a ring round a keeper.
+- **Not done yet:**
+  - Which team is ours: the captain says, or the gallery once players have names.
+  - Swaps between two players of the same team: that needs appearance (M4's step 2).
+  - `2026-12-09` had two referees (yellow and neon). Both are "referee".
+
 ## Test matches
 
 A test match gives held-out labels only: no model trains on it, so a held-out set can measure a match no model has seen. Unlike a golden match, it isn't labeled end to end. Test matches are listed under `test_matches` in `ml/configs/golden.yaml`.

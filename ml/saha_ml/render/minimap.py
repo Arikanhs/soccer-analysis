@@ -2,12 +2,14 @@
 
 On top, the match video with the pitch lines where the fitted camera puts them (yellow; red on
 a flagged frame, where the camera was carried too long without keypoints of its own), and the
-people the track stage kept: boxes coloured by role if the positions stage keeps them on the
-turf, grey if it drops them. Below, the pitch from above:
+people the track stage kept: boxes coloured by role (by team, in its shirt colour, once the teams
+stage has run) if the positions stage keeps them on the turf, grey if it drops them. Below, the
+pitch from above:
 
 - the turf the camera sees (lighter), and the camera at the near boards;
-- each person kept on the turf as a dot coloured by role, with their track number, where the
-  smoothed track puts them (positions stage): filled where
+- each person kept on the turf as a dot coloured by role, or by team in its shirt colour with a
+  ring round a keeper, with their track number (and a letter for each piece after a cut), where
+  the smoothed track puts them (positions stage): filled where
   placed by the feet, hollow where placed by the head (rough: feet at the near boards or out of
   frame);
 - each person dropped as a small grey cross where they were placed (behind the boards, in the
@@ -18,7 +20,8 @@ turf, grey if it drops them. Below, the pitch from above:
   that line); a big grey ring where it wasn't seen, between sightings.
 
 Written to data/matches/<id>/review/minimap[_<start>s].mp4, at `render.width` pixels wide
-(configs/track.yaml). Needs the camera-fit and positions stages."""
+(configs/track.yaml). Needs the camera-fit and positions stages; uses the teams stage's if it is
+newer than the positions."""
 
 from __future__ import annotations
 
@@ -49,6 +52,7 @@ BACKGROUND = (32, 32, 32)
 TURF = (40, 70, 40)
 SEEN = (60, 115, 60)
 MARKINGS = (225, 225, 225)
+KEEPER_RING = (0, 160, 255)
 MARGIN_M = 3.0  # drawn around the pitch, so people just outside it show
 FEET = ("on_turf",)
 LEGEND_PX = 40  # under the pitch
@@ -76,18 +80,37 @@ def _dashed(
 class Minimap:
     """The pitch from above, `width` pixels wide."""
 
-    def __init__(self, pitch, width: int) -> None:
+    def __init__(
+        self, pitch, width: int, teams: dict[str, tuple[int, int, int]] | None = None
+    ) -> None:
         self.pitch = pitch
         self.scale = width / (pitch.length + 2 * MARGIN_M)
         self.width = width
-        self.height = round((pitch.width + 2 * MARGIN_M) * self.scale / 2) * 2 + 24 + LEGEND_PX
+        self.legend_px = LEGEND_PX + (18 if teams else 0)
+        self.height = round((pitch.width + 2 * MARGIN_M) * self.scale / 2) * 2 + 24 + self.legend_px
         self.base = np.full((self.height, width, 3), BACKGROUND, np.uint8)
         cv2.fillPoly(self.base, [self.px(pitch.boards())], TURF, cv2.LINE_AA)
-        for row, text in enumerate(LEGEND):
+        rows = list(LEGEND)
+        for row, text in enumerate(rows):
             cv2.putText(
-                self.base, text, (6, self.height - 24 + 16 * row),
+                self.base, text, (6, self.height - self.legend_px + 16 + 16 * row),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.42, (200, 200, 200), 1, cv2.LINE_AA,
             )  # fmt: skip
+        if teams:  # a row of swatches: each team in its shirt colour, a keeper's ring
+            y, x = self.height - 10, 6
+            for name, colour in (*teams.items(), ("keeper", None)):
+                c = (x + 6, y - 4)
+                if colour is None:
+                    cv2.circle(self.base, c, 6, (200, 200, 200), -1, cv2.LINE_AA)
+                    cv2.circle(self.base, c, 9, KEEPER_RING, 2, cv2.LINE_AA)
+                else:
+                    _dot(self.base, c, colour, True)
+                label = f"team {name}" if name in ("A", "B") else name
+                cv2.putText(
+                    self.base, label, (x + 18, y), cv2.FONT_HERSHEY_SIMPLEX, 0.42,
+                    (200, 200, 200), 1, cv2.LINE_AA,
+                )  # fmt: skip
+                x += 30 + 9 * len(label)
         self.lines = [self.px(line) for line in pitch.markings()]
 
     def px(self, xy) -> np.ndarray | tuple[int, int]:
@@ -97,6 +120,13 @@ class Minimap:
         v = 24 + (self.pitch.width + MARGIN_M - a[..., 1]) * self.scale
         out = np.round(np.stack([u, v], -1)).astype(np.int32)
         return tuple(int(c) for c in out) if out.ndim == 1 else out
+
+
+def _dot(img: np.ndarray, c: Any, colour: tuple[int, int, int], filled: bool) -> None:
+    """A person's dot, ringed in a contrasting grey so a black or a white shirt shows."""
+    light = sum(colour) > 3 * 128
+    cv2.circle(img, c, 6, colour, -1 if filled else 2, cv2.LINE_AA)
+    cv2.circle(img, c, 7, (60, 60, 60) if light else (190, 190, 190), 1, cv2.LINE_AA)
 
 
 def _name(track: int, piece: int) -> str:
@@ -147,6 +177,7 @@ def render_minimap(
     from saha_ml.pitch.geometry import load_pitch_geometry, project
     from saha_ml.pitch.positions import BALL as BALL_FILE
     from saha_ml.pitch.positions import load_people, positions_dir
+    from saha_ml.team.assign import load_teams, team_colours
     from saha_ml.track.config import load_track_config
     from saha_ml.track.tracking import track_dir
 
@@ -174,11 +205,23 @@ def render_minimap(
     t = tracks_t.take(rows).to_pydict()
     people: dict[int, list[dict]] = defaultdict(list)
     pieces = p.get("piece") or [0] * len(p["frame"])  # older positions have no pieces
+    teams = load_teams(match_id, people_t.num_rows)
+    team_bgr: dict[str, tuple[int, int, int]] | None = None
+    box_team: list[str | None] = [None] * len(p["frame"])
+    roles = p["role"]
+    if teams is not None:
+        boxes_t, info = teams
+        tb = boxes_t.take(rows).to_pydict()
+        pieces, box_team = tb["piece"], tb["team"]
+        roles = [r if q is None else q for r, q in zip(p["role"], tb["role"], strict=True)]
+        team_bgr = {name: rgb[::-1] for name, rgb in team_colours(info).items()}
+        log(f"{match_id}: people coloured by team (teams stage)")
     for i, f in enumerate(p["frame"]):
         people[f].append(
             {
                 "track": _name(p["track_id"][i], pieces[i]),
-                "role": p["role"][i],
+                "role": roles[i],
+                "team": box_team[i],
                 "xy": (p["x_m"][i], p["y_m"][i]),
                 "status": p["status"][i],
                 "kept": p["kept"][i],
@@ -208,7 +251,7 @@ def render_minimap(
     w = load_track_config().render.width
     scale = w / size[0]
     h = round(size[1] * scale / 2) * 2
-    mini = Minimap(pitch, w)
+    mini = Minimap(pitch, w, team_bgr)
     out_h = h + mini.height
     markings = pitch.markings()
     marks_xyz = np.concatenate([np.column_stack([ln, np.zeros(len(ln))]) for ln in markings])
@@ -251,7 +294,9 @@ def render_minimap(
                     m = fit.mountings[mi]
                     seen = mini.px(_footprint(params, m, size))
                     cv2.fillPoly(board, [seen], SEEN, cv2.LINE_AA)
-                    board[-LEGEND_PX:] = mini.base[-LEGEND_PX:]  # the legend stays readable
+                    board[-mini.legend_px :] = mini.base[
+                        -mini.legend_px :
+                    ]  # the legend stays readable
                     uv, front = project(marks_xyz, params, m)
                     colour = LINES_FLAGGED if flagged else LINES
                     for line, ok_ in zip(
@@ -277,7 +322,12 @@ def render_minimap(
                 for line in mini.lines:
                     cv2.polylines(board, [line], False, MARKINGS, 1, cv2.LINE_AA)
                 for r in shown:
-                    colour = ROLE_COLOURS.get(r["role"], (255, 255, 255)) if r["kept"] else DROPPED
+                    if team_bgr is not None and r["team"] in team_bgr:
+                        colour = team_bgr[r["team"]] if r["kept"] else DROPPED
+                    else:
+                        colour = (
+                            ROLE_COLOURS.get(r["role"], (255, 255, 255)) if r["kept"] else DROPPED
+                        )
                     x1, y1, x2, y2 = (round(v * scale) for v in r["box"])
                     cv2.rectangle(video, (x1, y1), (x2, y2), colour, 1 if not r["kept"] else 2)
                     x, y = r["xy"]
@@ -288,10 +338,17 @@ def render_minimap(
                         cv2.drawMarker(board, c, DROPPED, cv2.MARKER_TILTED_CROSS, 8, 1)
                         continue
                     by_feet = r["status"] in FEET
-                    cv2.circle(board, c, 6, colour, -1 if by_feet else 2, cv2.LINE_AA)
+                    if team_bgr is not None and r["team"] in team_bgr:
+                        _dot(board, c, colour, by_feet)
+                        if r["role"] == "goalkeeper":
+                            cv2.circle(board, c, 10, KEEPER_RING, 2, cv2.LINE_AA)
+                        text = (230, 230, 230)
+                    else:
+                        cv2.circle(board, c, 6, colour, -1 if by_feet else 2, cv2.LINE_AA)
+                        text = colour
                     cv2.putText(
                         board, str(r["track"]), (c[0] + 7, c[1] - 5),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.35, colour, 1, cv2.LINE_AA,
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.35, text, 1, cv2.LINE_AA,
                     )  # fmt: skip
                 path = [balls[f] for f in range(frame - trail, frame + 1) if f in balls]
                 if len(path) > 1:

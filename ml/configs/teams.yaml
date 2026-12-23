@@ -1,0 +1,62 @@
+# The teams stage (Phase M4, `saha run-match <id> --stage teams`, saha_ml/team/assign.py): which
+# team each track piece plays for, from its shirt colour; the goalkeepers and the referee.
+# Settings are chosen on training matches (2026-11-11, 2026-12-02, 2026-12-09; 2026-11-26 for
+# the referee), by eye on crops (docs/evaluation.md, "Teams from kit colours"), never golden.
+
+# Colours are read on every every_n_frames-th frame of the proxy, from boxes kept with their feet
+# on the turf (not at the near boards or cut by the picture's edge: close-ups by the camera). A
+# box overlapping another person's by more than max_overlap of its area is skipped, and so is a
+# squat one, less than min_height_to_width times as tall as wide (someone bent over: the shirt
+# region is on the shorts).
+every_n_frames: 6
+max_overlap: 0.1
+min_height_to_width: 1.4
+# Where the shirt and the shorts are in a person's box (shares of its width and height).
+shirt: {x0: 0.3, x1: 0.7, y0: 0.18, y1: 0.45}
+shorts: {x0: 0.3, x1: 0.7, y0: 0.52, y1: 0.68}
+# Turf pixels (OpenCV HSV, hue 0-180) are masked; a region needs min_pixels others, of which
+# sample_pixels are kept (evenly spread). The match's palette: palette_colours colours. Each box
+# is a histogram over the palette, so the white boards behind a thin yellow player weigh little
+# (with median colours, cuts on 2026-12-02 were 8 of 20 real swaps; with palettes, 15 of 19).
+turf: {hue: [35, 85], min_saturation: 50, min_value: 40}
+min_pixels: 6
+sample_pixels: 32
+palette_colours: 32
+# A piece needs this many boxes with a colour for a colour of its own.
+min_boxes: 5
+# Kits: pieces grouped by their palette histograms into kit_groups groups, the shorts counting
+# shorts_weight of the shirt.
+kit_groups: 8
+shorts_weight: 0.5
+# A piece changes kit where the tracker swapped two players crossing side by side (a jump is
+# cut by the positions stage; 14-15% of long pieces held two teams): each box with a colour
+# votes for the team whose palette (from its pieces) best explains its pixels, if by cut_min_llr
+# or more (mean log-likelihood per pixel; keepers' boxes don't vote). A running majority over
+# cut_window votes; a run of cut_min_samples or more (about 2 s) of another team is a new piece,
+# kept only if the two sides end up in different teams. By eye 13-15 of about 20 cuts a match
+# are real swaps; a needless one costs little (identity joins pieces again).
+cut_window: 5
+cut_min_samples: 10
+cut_min_llr: 0.3
+# Team B's kit is the biggest crowded kit at least this far (CIE76) from team A's shirt.
+team_min_delta_e: 30
+# A referee kit: worn by at most referee_max_at_once people at a time (on average, where it
+# shows; the referees 1.04-1.10, the teams' main kits 1.4-2.5), its median spot within
+# referee_max_from_halfway_m of the halfway line (the referees 2-8 m; a keeper, also alone and
+# slow, stays at a goal), and either mostly called the referee by the detector, or worn by
+# someone slow in a shirt far from both teams' (2026-12-09's yellow referee, called a player 83%
+# of the time). Any piece mostly called the referee (referee_min_votes) is the referee too.
+referee_max_at_once: 1.15
+referee_max_from_halfway_m: 12
+referee_min_votes: 0.5
+referee_max_speed_mps: 1.2
+referee_min_delta_e: 30
+# A goalkeeper: a piece mostly called the goalkeeper by the detector, its median spot within
+# gk_max_from_goal_m of a goal line.
+gk_min_votes: 0.5
+gk_max_from_goal_m: 10
+# Halftime: the two teams' mean x per side_window_s (each with side_min_boxes boxes or more),
+# searched for a flip within this share of the match.
+side_window_s: 60
+side_min_boxes: 100
+halftime_search: [0.3, 0.7]

@@ -20,9 +20,18 @@ Video analytics for our amateur 6v6 (halı saha) team. An offline ML pipeline (`
   - our kit in each match.
 - **Carried over from M3:**
   - per-player visibility, which needs identities;
-  - swaps between players side by side;
+  - swaps between players side by side (across teams: done in step 1; within a team: step 2);
   - retraining the keypoint model on the 8 renamed labels;
   - `boundary_inset_m` (row L of the measuring sheet, optional).
+- **Step 1 done (2026-12-23): the teams stage** (`--stage teams`, `configs/teams.yaml`, `saha_ml/team/`; docs/evaluation.md "Teams from kit colours"):
+  - **Kits per piece, not per box:** each box's shirt and shorts pixels go into a palette histogram, and pieces are grouped into 8 kits. Team A is the biggest kit, team B the biggest kit 30+ ΔE away, and the rest go to the nearer team.
+  - **The referee:** a kit worn by one person at a time near the halfway line, or any piece the detector mostly calls the referee.
+  - **Keepers:** a piece the detector mostly calls the keeper, near a goal. It plays for the team defending that goal in that half; halftime is found where the teams' mean x flips sign (19–24 min on all five matches).
+  - **Swaps across teams:** a piece is cut where its kit changes for about 2 s, which catches swaps the motion cut missed. 114–188 cuts a match; by eye 13–15 of about 20 are real swaps.
+  - **The unit M4 names is now the teams stage's piece** (`teams/boxes.parquet`, one row per people row).
+  - **By eye** (training matches, 60 pieces each): 166 of 171 on the right team (97%).
+  - **Review:** the minimap colours people by team, and `review/teams_kits.jpg` holds a crop sheet per kit.
+  - **Which team is ours** is not known yet: the captain says, or the gallery once players have names.
 
 ### M3 results (merged 2026-12-23, PR #6)
 
@@ -143,6 +152,7 @@ Update this section when a phase starts and when it ends.
 | `cd ml && uv run saha run-match <id> --stage pitch-keypoints --stage camera-fit [--start S --duration D]` | Runs the keypoint model in `keypoints.yaml` (`run`) over a match, every 3rd frame, saved per minute and resumable (about 50 min a match on the Mac), then fits every frame's camera (`configs/camera_fit.yaml`): position, lens and the strip the near boards hide, per mounting; pan, tilt, roll and zoom per frame, carried by the measured camera movement where keypoints are few; a confidence and a flag per frame. Output in `data/matches/<id>/pitch_keypoints/` and `camera_fit/` |
 | `cd ml && uv run saha pitch eval-fit <match> [--dataset <name>]` | Scores a match's camera fit on labeled keypoint frames: the golden match's own, or a training dataset as a development check. Position error in meters, reprojection error in pixels, a floor from refitting each frame to its other labels, every frame drawn. Report in `data/reports/camera_fit/`, results in the accuracy history |
 | `cd ml && uv run saha run-match <id> --stage positions` | Places the track stage's people and the ball on the pitch in meters with the fitted cameras (`configs/positions.yaml`; seconds). People are placed by their feet, or by their head where the feet are at the near boards or out of frame, and only those on the turf are kept. Each track is smoothed over time, and cut into pieces where it jumps to another player; a ball in the air or lost (up to 4 s) is shown between where it was last on the turf and where it was next. Also measures visibility: players seen, pitch in the picture, `coverage.png`. Output in `data/matches/<id>/positions/`; visibility goes to the accuracy history, and `saha eval` scores the people kept on a golden match |
+| `cd ml && uv run saha run-match <id> --stage teams` | Which team each track piece plays for (`configs/teams.yaml`; about 30 s a match): shirt and shorts colours read on the proxy (turf masked), a palette histogram per box, pieces grouped into kits, the kits named team A, team B or the referee; a piece cut where its kit changes (a swap across teams); keepers by the goal they defend, with halftime found from the teams' sides. Output in `data/matches/<id>/teams/` (`pieces.parquet`, `boxes.parquet`, `teams.json`) and `review/teams_kits.jpg`; the minimap then colours people by team |
 | `cd ml && uv run saha render minimap <id> [--start S --duration D]` | Review video of pitch registration: the fitted pitch lines on the video (red where flagged), and the pitch from above with the people kept (role colours), the people dropped (grey) and the ball (a grey ring where it was lost and bridged). Written to `data/matches/<id>/review/minimap*.mp4` |
 | `cd ml && uv run saha detect prefill <dataset>` | Pre-fills a dataset's boxes and roles with the detector, to correct in CVAT; refuses held-out frames, and golden ones unless `--allow-golden`. Boxes clearly outside the boards are dropped; `saha detect drop-outside <dataset>` does that for a task already in CVAT |
 | `cd ml && uv run saha progress` | Adds every measured result on disk (reports, training runs in `models/`, tracking runs) to the accuracy history and rewrites [docs/metrics.md](docs/metrics.md). Bakeoffs, `saha ball eval` and tracking runs do it themselves when they finish |
