@@ -34,6 +34,7 @@ embedders:
   colour+siglip: {kind: concat, of: [colour, siglip-base], weights: [1, 1]}
   colour2+siglip: {kind: concat, of: [colour, siglip-base], weights: [2, 1]}
   head: {kind: head, run: identity-head/2026-12-24_v1}
+  head-names: {kind: head, run: identity-head/2026-12-24_v2}
 batch_size: 64
 device: auto
 
@@ -92,20 +93,32 @@ group_check:
 # seen together may be one player, so they're never pushed apart). Leave-one-match-out on the
 # bakeoff matches first, scored with the free check on the match left out; then one head on all
 # of them, saved in models/<run>/<date>_<tag>/. An embedder of kind head uses it.
+# names: the captain's names on the training matches teach it too (never golden's): a share of
+# the batches hold names_per_batch named players of ours, pieces_per_name pieces each from any
+# of those matches; the same name is one person, two names two people. v1 (2026-12-24) had no
+# names and 3000 steps; v2 has names and 4000 steps, so it sees the free labels about as often.
+# Chosen on the two named training matches, each named from the other's names with a head that
+# never saw its names (2026-12-24): share 0.3 and 0.5 gave alike results.
 head:
   of: [colour, siglip-base]
   hidden: 512
   dim: 128
-  steps: 3000
+  steps: 4000
   pieces_per_batch: 32
   crops_per_piece: 4
   learning_rate: 0.001
   temperature: 0.1
   seed: 0
+  names:
+    share: 0.5
+    names_per_batch: 10
+    pieces_per_name: 3
 
 # Names across matches (the gallery): every match's saved names of our players, golden's too, give
-# one mean look per player per match (the head trained on all matches, so looks compare across
-# matches); a match's own labels never suggest its names. A group of our team with min_crops
+# one mean look per player per match, by `embedder` (here the head taught with the captain's names;
+# none: the stage's embedder). Looks compare in one space: the head trained on all matches, or,
+# naming a match it was trained on, its copy trained without that match, for every match; a
+# match's own labels never suggest its names. A group of our team with min_crops
 # crops or more is offered its most alike player's name if that similarity is min_similarity or
 # more and beats every other player's by min_margin; a name can go to several groups (a player
 # split by the grouping), but never to two seen together for more than max_together_share of the
@@ -116,6 +129,7 @@ head:
 # others are alike to within 0.03-0.1 (2026-11-11: one right and three wrong rows, all at 0.07-
 # 0.09), so only a margin of 0.15 or more is offered: the keeper and the distinctive shirts.
 gallery:
+  embedder: head-names
   min_crops: 6
   min_similarity: 0.85
   min_margin: 0.15

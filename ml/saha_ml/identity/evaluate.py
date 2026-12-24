@@ -78,10 +78,20 @@ def _numbers_info(match_id: str) -> dict[str, Any] | None:
     return {k: info.get(k) for k in ("created_at", "confident_reads", "crops")}
 
 
+def _naming_info() -> dict[str, Any]:
+    """The embedder whose looks name groups across matches (the gallery's)."""
+    from saha_ml.identity.config import load_identity_config
+
+    cfg = load_identity_config()
+    name = cfg.gallery.embedder or cfg.embedder
+    return {"embedder": name, "run": cfg.embedders[name].run}
+
+
 def run_eval(match_id: str, *, log: Callable[[str], None] = print) -> Path:
     from saha_ml.identity.crops import identity_dir
     from saha_ml.identity.gallery import suggest_names
     from saha_ml.identity.group import BOXES, GROUPS
+    from saha_ml.identity.roster import canonical, load_roster
     from saha_ml.ingest.sampler import golden_matches
     from saha_ml.review.identities import labels_path
 
@@ -91,6 +101,7 @@ def run_eval(match_id: str, *, log: Callable[[str], None] = print) -> Path:
             f"{match_id}: no saved identities; check them with `saha review identities`"
         )
     labels = json.loads(path.read_text())
+    roster = load_roster()
     folder = identity_dir(match_id)
     boxes = pq.read_table(folder / BOXES).to_pydict()
     info = json.loads((folder / GROUPS).read_text())
@@ -101,16 +112,13 @@ def run_eval(match_id: str, *, log: Callable[[str], None] = print) -> Path:
         if g.get("team") == MIXED:
             continue  # a piece holding two or more people: no one person to score against
         # one name, one person: our team's rows with the same name are one player
-        who = (
-            f"name:{g['name']}"
-            if g.get("name") and g.get("team") == labels.get("ours")
-            else g["id"]
-        )
+        spelled = canonical(g["name"], roster) if g.get("name") else None
+        who = f"name:{spelled}" if spelled and g.get("team") == labels.get("ours") else g["id"]
         for t, p in g["pieces"]:
             person[(t, p)] = who
             team_of[(t, p)] = g.get("team")
-            if g.get("name"):
-                name[(t, p)] = g["name"]
+            if spelled:
+                name[(t, p)] = spelled
     keys = list(zip(boxes["track_id"], boxes["piece"], strict=True))
     label = np.array([person.get((int(t), int(p))) for t, p in keys], object)
     group = np.asarray(boxes["group"], object)
@@ -151,6 +159,7 @@ def run_eval(match_id: str, *, log: Callable[[str], None] = print) -> Path:
         "labels": {"saved_at": labels.get("saved_at"), "actions": labels.get("actions", {})},
         "identity": {"created_at": info.get("created_at"), "embedder": info.get("embedder")},
         "numbers": _numbers_info(match_id),
+        "naming": _naming_info(),
         "results": result,
         "created_at": stamp.isoformat(timespec="seconds"),
         "git_commit": git_commit(),

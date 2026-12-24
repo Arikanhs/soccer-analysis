@@ -317,9 +317,11 @@ def _identity_head(path: Path, t: dict[str, Any]) -> list[Entry]:
     """`saha identity train-head`: the free check on each training match, scored by a head
     trained without it; and the joined input embeddings it starts from, on the same match."""
     weights = path.parent.relative_to(models_dir()).as_posix()
+    names = t.get("names") or {}
+    taught = f" and the captain's names on {len(names)} matches" if names else ""
     out = []
     for what, subject, w in (
-        ("held_out", f"head on {' + '.join(t['of'])}, trained without the match", weights),
+        ("held_out", f"head on {' + '.join(t['of'])}{taught}, trained without the match", weights),
         ("joined_input", f"{' + '.join(t['of'])} joined (the head's input)", None),
     ):
         res = t[what]
@@ -713,7 +715,11 @@ def from_identity_eval(path: Path) -> list[Entry]:
     if ours:
         notes.append(f"our team: {a.get('people')} people in {a.get('groups')} groups")
     if r["results"].get("named_accuracy") is not None:
-        notes.append("names by look and shirt number" if r.get("numbers") else "names by look")
+        by = (r.get("naming") or {}).get("embedder")
+        look = f"look ({by})" if by else "look"
+        notes.append(
+            f"names by {look} and shirt number" if r.get("numbers") else f"names by {look}"
+        )
     else:
         notes.append("all teams, the unchecked ones included")
     return [

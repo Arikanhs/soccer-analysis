@@ -165,14 +165,15 @@ def embed_match(
     cfg: IdentityConfig,
     *,
     log: Callable[[str], None] = print,
-    held_out: bool = True,
+    held_out: bool | str = True,
 ) -> np.ndarray:
     """The match's crop embeddings by `name`: loaded if up to date, else computed and saved.
 
-    A head trained on the free labels of several matches embeds a training match with its copy
-    trained without that match (`held_out`), as the free checks and the grouping need. Looks
-    compared across matches (the gallery) need one space for all: `held_out=False` uses the
-    head trained on all of them."""
+    A head trained on several matches embeds a training match with its copy trained without
+    that match (`held_out=True`), as the free checks and the grouping need. Looks compared across
+    matches (the gallery) need one space for all: `held_out=False` uses the head trained on all
+    of them, and a match id the copy trained without that match (the head trained on all if it
+    never saw it), so a training match is named from the others by a head that hasn't seen it."""
     import time
 
     from saha_ml.identity.crops import load_crops
@@ -192,7 +193,8 @@ def embed_match(
 
         assert spec.run
         device = pick_device(cfg.device)
-        head, meta = load_head(spec.run, device, without=match_id if held_out else None)
+        without = match_id if held_out is True else (held_out or None)
+        head, meta = load_head(spec.run, device, without=without)
         return apply(head, base_features(match_id, cfg, meta["of"]), device)
     have = load_embeddings(match_id, name)
     if have is not None:

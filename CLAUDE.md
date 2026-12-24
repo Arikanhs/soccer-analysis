@@ -17,7 +17,7 @@ Video analytics for our amateur 6v6 (halı saha) team. An offline ML pipeline (`
 - **Needed from the captain:**
   - golden: our team was checked and saved (2026-12-24). Left: about 6 small rows (1–2 pieces each) under the page's new "Maybe ours" (`cd ml && uv run saha review identities 2026-10-21`), then `saha identity eval 2026-10-21` again;
   - one rostered player wasn't found on golden: did they play, and how do they look?
-  - golden had all our players that day (captain, 2026-12-24). `2026-11-11` is checked too (11 of our players named). **The captain doesn't want to label every match** (2026-12-24): the aim is names filled automatically (numbers and looks), with only unsure rows to check. `2026-11-26` is next (`cd ml && uv run saha review identities 2026-11-26`): it opens with 8 suggested names; with it the look model can train on the same players across two training matches, and golden measures it;
+  - golden had all our players that day (captain, 2026-12-24). `2026-11-11` and `2026-11-26` are checked too (11 and 10 of our players named). **The captain doesn't want to label every match** (2026-12-24): the aim is names filled automatically (numbers and looks), with only unsure rows to check. No more full checks are asked for now; the next matches open pre-named;
   - our kit in each match (white on all five so far);
   - open on the crop sheets: is `2026-11-26` kit 6 (white, not in the captain's list) ours? And the two crops read by eye: `2026-11-26` #73 (the referee) and `2026-12-09` #73 (their keeper).
 - **Carried over from M3:**
@@ -55,6 +55,12 @@ Video analytics for our amateur 6v6 (halı saha) team. An offline ML pipeline (`
   - **The vote:** a group of our team takes its most read number with 5+ reads at confidence 0.9 and half its reads; the roster names it. A shared number (two of our players wear 10) is named by look only if one wearer clearly stands out, else the page offers the wearers as one-click choices.
   - **Names given automatically, each labelled match named from the other only** (the share of our players' boxes named right): golden 11.8% by look alone → **23.8%** with numbers (never tuned on); `2026-11-11` 15.4% → 43.2% (the vote was tuned there). Names given were right in 16 of 17 groups; the miss is a group mostly of one player holding another's pieces.
   - **Open:** more reads per player (12 crops a piece now; golden reads 2.2% of crops confidently, `2026-11-11` 3.6%), and the reader trained on our shirts with labels from names and the roster.
+- **The look model taught with names (2026-12-24;** docs/evaluation.md "A look model taught with the captain's names"):
+  - `2026-11-26` checked by the captain: our team 62.0% identity accuracy, purity 96.0%, completeness 62.0% (14 people in 29 groups).
+  - **Head v2** (`identity-head/2026-12-24_v2`, `head.names`): half its batches are named players from `2026-11-11` and `2026-11-26` (same name one person, two names two people), never golden. Free check unchanged (AUC 0.905, rank-1 81.8%).
+  - **Names use it** (`gallery.embedder: head-names`); the stage still cuts and groups with v1, so saved labels (keyed by its pieces) stay valid. A training match is named in the space of the copy trained without it, for every match.
+  - **Names given automatically,** each match from the other two labelled ones: golden 23.8% → **32.8%**; `2026-11-11` 37.7% → 46.1%; `2026-11-26` 43.0% → 57.0%. Same bars (0.85, margin 0.15): lower margins name players never taught (only on golden) wrongly.
+  - Typed names take the roster's spelling (`saha_ml/identity/roster.py`).
 
 ### M3 results (merged 2026-12-23, PR #6)
 

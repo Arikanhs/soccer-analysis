@@ -2,9 +2,12 @@
 
 Built from the captain's saved identities (data/matches/<id>/labels/identities.json): every
 named group of our team in a match gives one centroid, the mean embedding of its pieces' crops
-(the identity stage's embedder; a head trained on several matches is the one trained on all, so
-looks compare across matches). Nothing is stored apart: the gallery is rebuilt from the labels
-whenever it's needed, so it always follows the labels and the embedder in use.
+(`gallery.embedder`, else the identity stage's). Looks compare across matches in one space: a
+head trained on several matches is the one trained on all, except when naming a match it was
+trained on: then every match is embedded by its copy trained without that match, so a training
+match is named by a head that never saw it or its names. Names are spelled as in the roster.
+Nothing is stored apart: the gallery is rebuilt from the labels whenever it's needed, so it
+always follows the labels and the embedder in use.
 
 A match's groups of our team get suggested names (`gallery` in configs/identity.yaml): each
 group's similarity to each player is the best over that player's centroids. Most similar first,
@@ -34,7 +37,11 @@ def labelled_matches() -> list[str]:
     )
 
 
-def _crop_index(match_id: str) -> tuple[dict[str, list[int]], np.ndarray] | None:
+def _crop_index(
+    match_id: str, space: str | None = None
+) -> tuple[dict[str, list[int]], np.ndarray] | None:
+    """The match's crops per piece, and their embeddings in the space of the match being named
+    (`space`: the head held out for it; None: the head trained on all)."""
     from saha_ml.identity.config import load_identity_config
     from saha_ml.identity.crops import load_crops
     from saha_ml.identity.embed import embed_match
@@ -44,7 +51,8 @@ def _crop_index(match_id: str) -> tuple[dict[str, list[int]], np.ndarray] | None
     if crops is None:
         return None
     cfg = load_identity_config()
-    emb = embed_match(match_id, cfg.embedder, cfg, log=lambda _: None, held_out=False)
+    name = cfg.gallery.embedder or cfg.embedder
+    emb = embed_match(match_id, name, cfg, log=lambda _: None, held_out=space or False)
     rows: dict[str, list[int]] = {}
     for i, (t, p) in enumerate(
         zip(crops["track_id"].to_numpy(), crop_pieces(match_id, crops), strict=True)
@@ -59,7 +67,11 @@ def _centroid(emb: np.ndarray, rows: list[int]) -> np.ndarray:
 
 
 def load_gallery(exclude: str | None = None) -> dict[str, Any]:
-    """Our named players: names, and one centroid per (player, match)."""
+    """Our named players: names, and one centroid per (player, match); `exclude`, the match
+    being named, is left out and sets the space looks are compared in."""
+    from saha_ml.identity.roster import canonical, load_roster
+
+    roster = load_roster()
     names: list[str] = []
     owners: list[str] = []
     sources: list[str] = []
@@ -72,19 +84,20 @@ def load_gallery(exclude: str | None = None) -> dict[str, Any]:
         named = [g for g in labels["groups"] if g.get("name") and g.get("team") == ours]
         if not named:
             continue
-        index = _crop_index(m)
+        index = _crop_index(m, space=exclude)
         if index is None:
             continue
         rows, emb = index
         for g in named:
+            name = canonical(g["name"], roster)
             mine = [r for t, p in g["pieces"] for r in rows.get(f"{t}:{p}", [])]
             if not mine:
                 continue
             centroids.append(_centroid(emb, mine))
-            owners.append(g["name"])
+            owners.append(name)
             sources.append(m)
-            if g["name"] not in names:
-                names.append(g["name"])
+            if name not in names:
+                names.append(name)
     return {
         "players": names,
         "owners": owners,
@@ -209,7 +222,7 @@ def suggest_names(match_id: str) -> dict[str, dict[str, Any]]:
     path = identity_dir(match_id) / PIECES
     if not (gallery["players"] or roster_numbers()) or ours is None or not path.exists():
         return {}
-    index = _crop_index(match_id)
+    index = _crop_index(match_id, space=match_id)
     if index is None:
         return {}
     rows, emb = index

@@ -8,8 +8,15 @@ piece together and pushes apart only pairs known to be two people (pieces of one
 together, or of two teams): pieces never seen together may be one player, so they're left out
 of the loss (a masked supervised contrastive loss, `temperature`).
 
-First, one head per bakeoff match left out, scored with the free check on that match: the
-honest numbers, kept in train.json and the accuracy history. Then the head used from then on,
+With `names` set, the captain's names on the training matches train it too (labels/identities.json,
+our team; never golden): a `share` of the batches hold `names_per_batch` of our named players,
+`pieces_per_name` pieces each, from any of those matches, and two crops are the same person if
+they carry the same name and two people if not. That teaches the head what tells our players
+apart in one kit, and across matches, which the free labels can't: they never say that two
+pieces are one person.
+
+First, one head per bakeoff match left out (its free labels and its names), scored with the free
+check on that match: the honest numbers, kept in train.json and the accuracy history. Then the head used from then on,
 trained on all of them, in models/<run>/<date>_<tag>/ (head.pt, train.json), with the heads left
 out (head_without_<match>.pt). An embedder of kind `head` names that folder; on a match the head
 was trained on, it uses the head trained without that match, so the grouping check and the
@@ -79,10 +86,94 @@ def match_data(match_id: str, cfg: IdentityConfig, names: Sequence[str]) -> dict
     }
 
 
+def named_pieces(match_id: str) -> list[tuple[str, np.ndarray]]:
+    """The captain's named pieces of our team on a match: (name in the roster's spelling, its
+    crops' rows) per piece with two crops or more; empty without saved identities."""
+    from saha_ml.identity.crops import load_crops
+    from saha_ml.identity.roster import canonical, load_roster
+    from saha_ml.identity.split import crop_pieces
+    from saha_ml.review.identities import labels_path
+
+    path = labels_path(match_id)
+    crops = load_crops(match_id)
+    if not path.exists() or crops is None:
+        return []
+    labels = json.loads(path.read_text())
+    rows: dict[tuple[int, int], list[int]] = {}
+    keys = zip(crops["track_id"].to_numpy(), crop_pieces(match_id, crops), strict=True)
+    for i, (t, p) in enumerate(keys):
+        rows.setdefault((int(t), int(p)), []).append(i)
+    roster = load_roster()
+    out = []
+    for g in labels["groups"]:
+        if g.get("name") and g.get("team") == labels.get("ours"):
+            name = canonical(g["name"], roster)
+            for t, p in g["pieces"]:
+                r = rows.get((int(t), int(p)), [])
+                if len(r) >= 2:
+                    out.append((name, np.asarray(r)))
+    return out
+
+
+def _free_batch(
+    d: dict[str, Any], cfg: Head, rng: np.random.Generator
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """A batch of one match's free labels: crop rows, same person, known two people."""
+    anchors = list(d["known"])
+    first = anchors[int(rng.integers(len(anchors)))]
+    chosen = [first, *rng.permutation(list(d["known"][first]))[: cfg.pieces_per_batch // 2]]
+    while len(chosen) < cfg.pieces_per_batch:
+        q = anchors[int(rng.integers(len(anchors)))]
+        if q not in chosen:
+            chosen.append(q)
+    idx, lab = [], []
+    for p in chosen:
+        rows = d["rows"][int(p)]
+        if len(rows) < 2:
+            continue
+        pick = rng.choice(rows, min(cfg.crops_per_piece, len(rows)), replace=False)
+        idx += list(pick)
+        lab += [int(p)] * len(pick)
+    lab_a = np.asarray(lab)
+    teams = np.array([d["piece_team"].get(p) for p in lab_a], object)
+    differ = np.array([[b in d["known"].get(a, ()) for b in lab_a] for a in lab_a])
+    differ |= (
+        (teams[:, None] != teams[None, :])
+        & np.isin(teams, ("A", "B"))[:, None]
+        & np.isin(teams, ("A", "B"))[None, :]
+    )
+    return np.asarray(idx), lab_a[:, None] == lab_a[None, :], differ
+
+
+def _named_batch(
+    by_name: dict[str, list[tuple[int, np.ndarray]]], cfg: Head, rng: np.random.Generator
+) -> tuple[list[tuple[int, np.ndarray]], np.ndarray, np.ndarray]:
+    """A batch of named players' pieces from any training match: (match, crop rows) parts,
+    same person (same name), two people (different names)."""
+    assert cfg.names is not None
+    names = sorted(by_name)
+    parts, lab = [], []
+    for n in rng.permutation(len(names))[: cfg.names.names_per_batch]:
+        pieces = by_name[names[int(n)]]
+        for j in rng.permutation(len(pieces))[: cfg.names.pieces_per_name]:
+            m, rows = pieces[int(j)]
+            pick = rng.choice(rows, min(cfg.crops_per_piece, len(rows)), replace=False)
+            parts.append((m, pick))
+            lab += [names[int(n)]] * len(pick)
+    lab_a = np.asarray(lab, object)
+    same = lab_a[:, None] == lab_a[None, :]
+    return parts, same, ~same
+
+
 def train(
-    data: Sequence[dict[str, Any]], cfg: Head, device: str, log: Callable[[str], None] = print
+    data: Sequence[dict[str, Any]],
+    cfg: Head,
+    device: str,
+    log: Callable[[str], None] = print,
+    named: Sequence[list[tuple[str, np.ndarray]]] | None = None,
 ) -> Any:
-    """A head trained on the matches' free labels."""
+    """A head trained on the matches' free labels, and on the captain's names (`named`, one
+    list per match of `data`) if `cfg.names` is set."""
     import torch
 
     torch.manual_seed(cfg.seed)
@@ -90,37 +181,25 @@ def train(
     head = network(data[0]["feats"].shape[1], cfg).to(device)
     opt = torch.optim.AdamW(head.parameters(), lr=cfg.learning_rate, weight_decay=1e-4)
     feats = [torch.from_numpy(d["feats"]).float().to(device) for d in data]
+    by_name: dict[str, list[tuple[int, np.ndarray]]] = {}
+    for m, pieces in enumerate(named if named and cfg.names else []):
+        for name, rows in pieces:
+            by_name.setdefault(name, []).append((m, rows))
+    if len(by_name) < 2:
+        by_name = {}  # names need two players or more to tell apart
     head.train()
     for step in range(cfg.steps):
-        m = int(rng.integers(len(data)))
-        d = data[m]
-        anchors = list(d["known"])
-        first = anchors[int(rng.integers(len(anchors)))]
-        chosen = [first, *rng.permutation(list(d["known"][first]))[: cfg.pieces_per_batch // 2]]
-        while len(chosen) < cfg.pieces_per_batch:
-            q = anchors[int(rng.integers(len(anchors)))]
-            if q not in chosen:
-                chosen.append(q)
-        idx, lab = [], []
-        for p in chosen:
-            rows = d["rows"][int(p)]
-            if len(rows) < 2:
-                continue
-            pick = rng.choice(rows, min(cfg.crops_per_piece, len(rows)), replace=False)
-            idx += list(pick)
-            lab += [int(p)] * len(pick)
-        lab_a = np.asarray(lab)
-        teams = np.array([d["piece_team"].get(p) for p in lab_a], object)
-        differ = np.array([[b in d["known"].get(a, ()) for b in lab_a] for a in lab_a])
-        differ |= (
-            (teams[:, None] != teams[None, :])
-            & np.isin(teams, ("A", "B"))[:, None]
-            & np.isin(teams, ("A", "B"))[None, :]
-        )
-        z = torch.nn.functional.normalize(head(feats[m][np.asarray(idx)]), dim=-1)
+        if by_name and cfg.names and rng.random() < cfg.names.share:
+            parts, same_a, differ = _named_batch(by_name, cfg, rng)
+            x = torch.cat([feats[m][rows] for m, rows in parts])
+        else:
+            m = int(rng.integers(len(data)))
+            idx, same_a, differ = _free_batch(data[m], cfg, rng)
+            x = feats[m][idx]
+        z = torch.nn.functional.normalize(head(x), dim=-1)
         sim = z @ z.T / cfg.temperature
-        same = torch.from_numpy(lab_a[:, None] == lab_a[None, :]).to(device)
-        eye = torch.eye(len(lab_a), dtype=torch.bool, device=device)
+        same = torch.from_numpy(same_a).to(device)
+        eye = torch.eye(len(same_a), dtype=torch.bool, device=device)
         pos = same & ~eye
         neg = torch.from_numpy(differ).to(device)
         logits = sim.masked_fill(~(pos | neg), -1e9)
@@ -186,12 +265,21 @@ def run_train_head(
         raise RuntimeError("a head is trained on training matches only, never golden")
     device = pick_device(cfg.device)
     data = {m: match_data(m, cfg, cfg.head.of) for m in matches}
+    named = {m: named_pieces(m) for m in matches} if cfg.head.names else {}
+    names = {
+        m: {"players": len({n for n, _ in v}), "pieces": len(v)} for m, v in named.items() if v
+    }
+    for m, c in names.items():
+        log(f"the captain's names on {m}: {c['players']} players, {c['pieces']} pieces")
     held_out: dict[str, dict[str, Any]] = {}
     base: dict[str, dict[str, Any]] = {}
     without: dict[str, dict[str, Any]] = {}
     for test in matches:
         log(f"head without {test}:")
-        head = train([data[m] for m in matches if m != test], cfg.head, device, log)
+        rest = [m for m in matches if m != test]
+        head = train(
+            [data[m] for m in rest], cfg.head, device, log, [named.get(m, []) for m in rest]
+        )
         without[test] = {k: v.cpu() for k, v in head.state_dict().items()}
         d = data[test]
         z = apply(head, d["feats"], device)
@@ -204,7 +292,7 @@ def run_train_head(
             f"{h['auc']:.3f}, rank-1 {h['rank1']:.3f}"
         )
     log("head on all of them:")
-    head = train(list(data.values()), cfg.head, device, log)
+    head = train(list(data.values()), cfg.head, device, log, [named.get(m, []) for m in data])
     stamp = datetime.now(UTC)
     folder = models_dir() / run / f"{stamp:%Y-%m-%d}_{tag}"
     folder.mkdir(parents=True, exist_ok=False)
@@ -219,6 +307,7 @@ def run_train_head(
         "input_dim": int(next(iter(data.values()))["feats"].shape[1]),
         "settings": cfg.head.model_dump(),
         "matches": matches,
+        "names": names or None,
         "held_out": {
             "all": pool(held_out),
             "per_match": {m: clean(r) for m, r in held_out.items()},

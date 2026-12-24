@@ -9,12 +9,11 @@ and the look chooses among several (saha_ml/identity/gallery.py).
 
 from __future__ import annotations
 
-import json
 from collections import Counter
 from collections.abc import Iterable
 
+from saha_ml.identity.roster import load_roster
 from saha_ml.numbers.config import Vote
-from saha_ml.paths import data_dir
 
 
 def votes(reads: Iterable[tuple[str, float]], min_confidence: float) -> Counter[str]:
@@ -35,11 +34,8 @@ def group_number(counts: Counter[str], cfg: Vote) -> tuple[str, int, float] | No
 
 def roster_numbers() -> dict[str, list[str]]:
     """Shirt number -> the roster's players who wear it (empty without data/roster.json)."""
-    path = data_dir() / "roster.json"
-    if not path.exists():
-        return {}
     out: dict[str, list[str]] = {}
-    for p in json.loads(path.read_text()).get("players", []):
+    for p in load_roster():
         if p.get("number") is not None:
             out.setdefault(str(p["number"]), []).append(p["name"])
     return out

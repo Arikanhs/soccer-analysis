@@ -287,3 +287,64 @@ def test_identity_eval_history_leads_with_our_team(tmp_path: Path) -> None:
     path.write_text(json.dumps(report))
     (e,) = from_identity_eval(path)
     assert e["metrics"]["identity_accuracy"] == 0.8 and "unchecked" in e["notes"][-1]
+
+
+def test_typed_names_take_the_roster_spelling() -> None:
+    from saha_ml.identity.roster import canonical
+
+    roster = [{"name": "Ab Cd"}, {"name": "Ef"}]
+    assert canonical("ab  cd ", roster) == "Ab Cd"
+    assert canonical("EF", roster) == "Ef"
+    assert canonical(" New  one", roster) == "New one"  # not on the roster: as typed, trimmed
+
+
+def test_rows_with_one_name_in_two_spellings_are_one_player(monkeypatch, tmp_path) -> None:
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    from saha_ml.identity import evaluate, gallery
+    from saha_ml.ingest import sampler
+
+    monkeypatch.setenv("SAHA_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(gallery, "suggest_names", lambda match_id: {})
+    monkeypatch.setattr(sampler, "golden_matches", lambda: [])
+    (tmp_path / "roster.json").write_text(json.dumps({"players": [{"name": "Pq"}]}))
+    folder = tmp_path / "matches" / "m"
+    (folder / "identity").mkdir(parents=True)
+    (folder / "labels").mkdir()
+    boxes = {"frame": [0, 1, 2, 3], "track_id": [1, 1, 2, 2], "piece": [0] * 4,
+             "group": ["A1", "A1", "A2", "A2"]}  # fmt: skip
+    pq.write_table(pa.table(boxes), folder / "identity" / "boxes.parquet")
+    (folder / "identity" / "groups.json").write_text("{}")
+    labels = {
+        "ours": "A",
+        "groups": [
+            {"id": "A1", "team": "A", "name": "Pq", "pieces": [[1, 0]]},
+            {"id": "A2", "team": "A", "name": "pq ", "pieces": [[2, 0]]},
+        ],
+    }
+    (folder / "labels" / "identities.json").write_text(json.dumps(labels))
+    out = evaluate.run_eval("m", log=lambda _: None)
+    ours = json.loads((out / "results.json").read_text())["results"]["A"]
+    assert ours["people"] == 1 and ours["groups"] == 2 and ours["identity_accuracy"] == 0.5
+
+
+def test_name_batches_pair_crops_by_name() -> None:
+    from saha_ml.identity.config import Head, HeadNames
+    from saha_ml.identity.head import _named_batch
+
+    cfg = Head(of=["x"], hidden=8, dim=8, steps=1, pieces_per_batch=4, crops_per_piece=2,
+               learning_rate=1e-3, temperature=0.1, seed=0,
+               names=HeadNames(share=0.5, names_per_batch=2, pieces_per_name=2))  # fmt: skip
+    by_name = {
+        "P": [(0, np.arange(0, 5)), (1, np.arange(0, 5))],  # one player on two matches
+        "Q": [(0, np.arange(10, 15))],
+        "R": [(1, np.arange(20, 25))],
+    }
+    parts, same, differ = _named_batch(by_name, cfg, np.random.default_rng(0))
+    names = {n for n, ps in by_name.items() for m, r in ps for p in parts if p[0] == m
+             and set(p[1]) <= set(r)}  # fmt: skip
+    assert len(names) == 2  # names_per_batch players, crops_per_piece crops of each piece
+    assert all(len(rows) == 2 for _, rows in parts)
+    n = sum(len(rows) for _, rows in parts)
+    assert same.shape == (n, n) and (differ == ~same).all() and same.diagonal().all()

@@ -55,6 +55,12 @@ class Cut(ConfigModel):
     team_margin: float = Field(ge=0)
 
 
+class HeadNames(ConfigModel):
+    share: float = Field(gt=0, le=1)
+    names_per_batch: int = Field(ge=2)
+    pieces_per_name: int = Field(ge=1)
+
+
 class Head(ConfigModel):
     of: list[str]
     hidden: int = Field(ge=8)
@@ -65,6 +71,7 @@ class Head(ConfigModel):
     learning_rate: float = Field(gt=0)
     temperature: float = Field(gt=0)
     seed: int
+    names: HeadNames | None = None  # the captain's names on training matches, if trained on
 
 
 class GroupCheck(ConfigModel):
@@ -73,6 +80,7 @@ class GroupCheck(ConfigModel):
 
 
 class Gallery(ConfigModel):
+    embedder: str | None = None  # looks compared across matches; None: the stage's embedder
     min_crops: int = Field(ge=1)
     min_similarity: float = Field(ge=-1, le=1)
     min_margin: float = Field(ge=0, le=2)
@@ -107,6 +115,8 @@ class IdentityConfig(ConfigModel):
     def _known(self) -> IdentityConfig:
         if self.embedder not in self.embedders:
             raise ValueError(f"embedder {self.embedder!r} is not in embedders")
+        if self.gallery.embedder is not None and self.gallery.embedder not in self.embedders:
+            raise ValueError(f"gallery embedder {self.gallery.embedder!r} is not in embedders")
         for name, spec in self.embedders.items():
             if spec.kind == "concat" and any(
                 o not in self.embedders or self.embedders[o].kind in ("concat", "head")

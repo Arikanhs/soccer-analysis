@@ -464,7 +464,7 @@ The stage uses the head at 0.7, after the cuts inside pieces. The check barely s
 - Pieces without a crop are short, or always small or covered; their boxes have no group.
 - **Review** (`saha review identities <match>`, served on localhost only): each team's groups as rows of crops, one per piece. The captain names our players, moves wrong pieces, merges groups that are one player, and puts pieces that hold two or more people in their own bin. Each row shows the row it looks most like among those it could still join (never one seen at the same time), with a one-click merge that keeps the bigger row; on `2026-11-11`, 48 of 62 rows have one. A small group's crops show that row, and "Move to" starts on it. Save writes `labels/identities.json` in the match folder (never in git). Golden's saved labels are what identity accuracy is scored on (`saha identity eval`): purity, completeness, and one-to-one accuracy over boxes. The bin's pieces are left out and counted.
 - **Only our team is identified** (captain, 2026-12-24): the opponents' groups are neither named nor checked. The page opens on our team. Under it, **"Maybe ours"** lists rows filed under the opponents or the referee whose look (the embedder's, crops averaged) is nearer our team's mean look than the opponents', with the named row of ours each looks most like: a one-click move, or "not ours" (saved with the labels). The bar is `review.maybe_ours_margin: 0`, simply "nearer ours", not tuned.
-- **Names across matches** (the gallery, `gallery` in `configs/identity.yaml`): every match's saved names give one mean look per player per match. Golden's names seed the other matches' suggestions (captain, 2026-12-24); a match's own names never suggest its own, so golden's suggestions come only from the training matches, and nothing trains or tunes on golden's names. Looks are compared with the head trained on all matches (a training match's held-out head would put each match in its own space).
+- **Names across matches** (the gallery, `gallery` in `configs/identity.yaml`): every match's saved names give one mean look per player per match. Golden's names seed the other matches' suggestions (captain, 2026-12-24); a match's own names never suggest its own, so golden's suggestions come only from the training matches, and nothing trains or tunes on golden's names. Looks are compared in one space for all matches, by `gallery.embedder` (since 2026-12-24 the head taught with the captain's names, below): the head trained on all matches, or, when naming a match it was trained on, its copy trained without that match, for every match. So a training match is named by a head that never saw it or its names.
   - A group of our team with 6+ crops gets its most alike player's name if the similarity is 0.85 or more and beats every other player's by 0.15. A name can go to several groups (one player split by the grouping), but not to two seen together for more than 20% of the shorter one's frames: two of one player's groups on `2026-12-09` share 0.1–5% of their frames through a stray piece each, while teammates share the pitch most of the time.
   - The margin was chosen by eye on the training matches before any of their names existed. On `2026-11-11` at a margin of 0.03, one player got four groups: one right (their number readable) and three wrong, all at margins of 0.07–0.09. In our plain white kit the look doesn't carry from one match to the next.
   - At 0.15, 3–4 groups a match are named: the keeper's two groups (margins 0.68–0.80) and the distinctive shirts (0.17–0.25). By eye, 13 checked on the four matches are all right. Not measured until the training matches have names.
@@ -508,6 +508,25 @@ The stage uses the head at 0.7, after the cuts inside pieces. The check barely s
 - The one wrong name on golden is a group three quarters one player and a quarter another, whose number was read: the captain's fix of the group fixes it.
 - On `2026-11-26` (not labelled yet) the page opens with 8 suggested names: one by number alone, two shared numbers settled by look, and five by look.
 - **Not done yet:** more reads per player (12 crops a piece now; reading more frames of each tall box would add votes), and the reader trained on our shirts (labels from the captain's names and the roster).
+
+### A look model taught with the captain's names (M4, 2026-12-24)
+
+**On `2026-11-26`, our team** (a training match, the third labelled; the captain: 55 pieces moved, 15 merges, 10 names, 6 team changes, 2 new groups): identity accuracy 62.0%, purity 96.0%, completeness 62.0% over 297,681 boxes; 14 people (10 named, and 4 small unnamed rows) in 29 pre-filled groups. A name typed in another spelling (lower case, say) counts as the roster's player.
+
+The first head learned only from the free labels, which never say that two pieces are one person. With two training matches named, the head is retrained (`identity-head/2026-12-24_v2`, `head.names` in `configs/identity.yaml`) with half of its batches holding 10 of our named players, 3 pieces each from either match: the same name is one person, two names two people. That teaches what tells our players apart in one white kit, and across matches. Golden's names are never trained on.
+
+- **Free check** (each training match left out, its names too): AUC 0.905, rank-1 81.8%, against 0.913 and 81.7% for the first head. Telling a piece's crops from its teammates' stays as good.
+- **Names given automatically** (`named_accuracy`, each match named from the other two labelled matches, its own never; a training match by the copy of each head trained without it):
+
+| Match | First head (free labels) | Head taught with names |
+|---|--:|--:|
+| golden `2026-10-21` (test, never trained on) | 23.8% | **32.8%** |
+| `2026-11-11` | 37.7% | 46.1% |
+| `2026-11-26` | 43.0% | 57.0% |
+
+- Both use shirt numbers too, and the same bars (0.85 similarity, 0.15 margin). The first head often had the right player first too, but by margins too thin to trust in one kit; the new head opens those margins for the players it was taught.
+- On `2026-11-26` every name given was right (14 groups); several left unnamed had the right player first by 0.10–0.12. A lower margin isn't safe: on `2026-11-11` the head without that match puts two players named only on golden (never trained on) 0.12–0.14 apart the wrong way. Players the head was never taught are the weak spot, so each newly named match helps.
+- The stage still groups and cuts with the first head, so the saved labels (keyed by its pieces) stay valid.
 
 ## Test matches
 
