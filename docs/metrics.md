@@ -52,6 +52,7 @@ Labeled: 426 keypoints, 48 frames.
 |---|---|---|--:|--:|--:|---|
 | 2026-12-24 | identity stage (head) | 665054 boxes, 53 people | **75.4** | **97.4** | **75.6** | the captain's corrections: 92 actions; all teams, the unchecked ones included |
 | 2026-12-24 | identity stage (head), our team | 320067 boxes, 11 people | 49.1 | 95.0 | 49.4 | the captain's corrections: 92 actions; our team: 11 people in 27 groups |
+| 2026-12-24 | identity stage (head), our team | 321810 boxes, 11 people | 48.9 | 94.9 | 49.1 | the captain's corrections: 116 actions; our team: 11 people in 30 groups |
 
 ## Detector
 

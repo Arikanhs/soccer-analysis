@@ -466,16 +466,16 @@ The stage uses the head at 0.7, after the cuts inside pieces. The check barely s
 - **Only our team is identified** (captain, 2026-12-24): the opponents' groups are neither named nor checked. The page opens on our team. Under it, **"Maybe ours"** lists rows filed under the opponents or the referee whose look (the embedder's, crops averaged) is nearer our team's mean look than the opponents', with the named row of ours each looks most like: a one-click move, or "not ours" (saved with the labels). The bar is `review.maybe_ours_margin: 0`, simply "nearer ours", not tuned.
 - **Names across matches:** a training match's saved names build a gallery (one mean look per player per match). A new match's groups of our team get suggested names, each name at most once. The gallery is untested: only golden has names, and golden's labels never enter it.
 
-**On golden, our team** (`saha identity eval 2026-10-21`, 2026-12-24): the captain checked our team's pre-filled groups (92 corrections: 65 pieces moved, 13 merges, 7 names, 5 team changes).
+**On golden, our team** (`saha identity eval 2026-10-21`, 2026-12-24): the captain checked our team's pre-filled groups (116 corrections: 77 pieces moved, 13 merges, 7 names, 17 team changes, 2 new groups).
 
 | Our team | Boxes | People | Pre-filled groups | Identity accuracy | Purity | Completeness |
 |---|--:|--:|--:|--:|--:|--:|
-| head, link quantile 0.7, cuts by look | 320,067 | 11 | 27 | 49.1% | 95.0% | 49.4% |
+| head, link quantile 0.7, cuts by look | 321,810 | 11 | 30 | 48.8% | 94.9% | 49.1% |
 
-- The stage rarely puts two of our players in one group (purity 95%), but splits each into about 2.5 groups, so merging is most of the check. Fewer, bigger groups are the next thing to improve: motion linking, and the head retrained on cut pieces.
-- The eval's headline is our team's. Scored over all teams it gives 75.4% (in the history too), but the opponents' and the referee's groups were left as pre-filled and score against themselves, so that figure isn't a measure.
+- The stage rarely puts two of our players in one group (purity 95%), but splits each into about 3 groups, so merging is most of the check. Fewer, bigger groups are the next thing to improve: motion linking, and the head retrained on cut pieces.
+- The eval's headline is our team's. Scored over all teams it gives 75.1% (in the history too), but the opponents' and the referee's groups were left as pre-filled and score against themselves, so that figure isn't a measure.
 - The labels favour the stage a little: they start from its groups.
-- After the save, the page's "Maybe ours" found 9 rows under the opponents or the referee that look like ours, some clearly (the keeper's colour, a distinctive shirt). They aren't in the labels yet, so the next eval will move.
+- The first save scored 49.1% over 27 groups; moving more of our players out of the opponents' rows added their groups as the stage's mistakes. About 6 small rows under the opponents or the referee still look like ours (the keeper's colour among them), so the next eval will move a little.
 - **Not done yet:**
   - names on a training match (the gallery's first test);
   - shirt numbers (step 3);
