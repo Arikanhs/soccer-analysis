@@ -1,7 +1,8 @@
 """`saha identity eval <match>`: the identity stage against the captain's identities (Phase M4).
 
 The captain's saved identities (labels/identities.json, from `saha review identities`) give each
-labelled piece a person. Per kept box of a labelled piece, the stage's group is compared with
+labelled piece a person: its row, or its name for our team (rows with the same name are one
+player). Per kept box of a labelled piece, the stage's group is compared with
 that person:
 
 - `purity`: per group, the share of its boxes that are its main person, over all its boxes;
@@ -86,8 +87,14 @@ def run_eval(match_id: str, *, log: Callable[[str], None] = print) -> Path:
     for g in labels["groups"]:
         if g.get("team") == MIXED:
             continue  # a piece holding two or more people: no one person to score against
+        # one name, one person: our team's rows with the same name are one player
+        who = (
+            f"name:{g['name']}"
+            if g.get("name") and g.get("team") == labels.get("ours")
+            else g["id"]
+        )
         for t, p in g["pieces"]:
-            person[(t, p)] = g["id"]
+            person[(t, p)] = who
             team_of[(t, p)] = g.get("team")
             if g.get("name"):
                 name[(t, p)] = g["name"]

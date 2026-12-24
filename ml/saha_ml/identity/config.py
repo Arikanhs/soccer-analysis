@@ -72,6 +72,13 @@ class GroupCheck(ConfigModel):
     hidden_share: float = Field(gt=0, lt=1)
 
 
+class Gallery(ConfigModel):
+    min_crops: int = Field(ge=1)
+    min_similarity: float = Field(ge=-1, le=1)
+    min_margin: float = Field(ge=0, le=2)
+    max_together_share: float = Field(gt=0, le=1)
+
+
 class Review(ConfigModel):
     maybe_ours_margin: float = Field(ge=-1, le=1)
 
@@ -93,6 +100,7 @@ class IdentityConfig(ConfigModel):
     group: Group
     group_check: GroupCheck
     head: Head
+    gallery: Gallery
     review: Review
 
     @model_validator(mode="after")

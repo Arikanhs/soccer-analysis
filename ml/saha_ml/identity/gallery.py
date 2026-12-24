@@ -2,13 +2,19 @@
 
 Built from the captain's saved identities (data/matches/<id>/labels/identities.json): every
 named group of our team in a match gives one centroid, the mean embedding of its pieces' crops
-(the identity stage's embedder). Nothing is stored apart: the gallery is rebuilt from the labels
+(the identity stage's embedder; a head trained on several matches is the one trained on all, so
+looks compare across matches). Nothing is stored apart: the gallery is rebuilt from the labels
 whenever it's needed, so it always follows the labels and the embedder in use.
 
-A new match's groups of our team get suggested names: each group's similarity to each player is
-the best over that player's centroids, and names are assigned one per group, most similar first
-overall (the Hungarian method), each name at most once. The review page shows the suggestion and
-its similarity; the captain confirms or changes it. Golden's labels never enter the gallery.
+A match's groups of our team get suggested names (`gallery` in configs/identity.yaml): each
+group's similarity to each player is the best over that player's centroids. Most similar first,
+a group is offered its most alike player if the similarity is high enough and beats every other
+player's by a margin; a name can go to several groups (one player split by the grouping), never
+to two seen together. The review page shows the suggestions; the captain accepts or changes them.
+
+Golden's names seed the other matches' suggestions (captain, 2026-12-24: "let's find people from
+the rest of the games"). A match's own labels never suggest its names, so golden's suggestions
+come only from the other matches, and nothing trains or tunes on golden's names.
 """
 
 from __future__ import annotations
@@ -22,14 +28,9 @@ from saha_ml.paths import data_dir
 
 
 def labelled_matches() -> list[str]:
-    """Matches with saved identities, golden ones left out."""
-    from saha_ml.ingest.sampler import golden_matches
-
-    golden = set(golden_matches())
+    """Matches with saved identities."""
     return sorted(
-        p.parents[1].name
-        for p in (data_dir() / "matches").glob("*/labels/identities.json")
-        if p.parents[1].name not in golden
+        p.parents[1].name for p in (data_dir() / "matches").glob("*/labels/identities.json")
     )
 
 
@@ -43,7 +44,7 @@ def _crop_index(match_id: str) -> tuple[dict[str, list[int]], np.ndarray] | None
     if crops is None:
         return None
     cfg = load_identity_config()
-    emb = embed_match(match_id, cfg.embedder, cfg, log=lambda _: None)
+    emb = embed_match(match_id, cfg.embedder, cfg, log=lambda _: None, held_out=False)
     rows: dict[str, list[int]] = {}
     for i, (t, p) in enumerate(
         zip(crops["track_id"].to_numpy(), crop_pieces(match_id, crops), strict=True)
@@ -93,11 +94,17 @@ def load_gallery(exclude: str | None = None) -> dict[str, Any]:
 
 
 def suggest(
-    group_centroids: dict[str, np.ndarray], gallery: dict[str, Any]
+    group_centroids: dict[str, np.ndarray],
+    gallery: dict[str, Any],
+    *,
+    min_similarity: float = -1.0,
+    min_margin: float = 0.0,
+    conflicts: set[frozenset[str]] | None = None,
 ) -> dict[str, dict[str, Any]]:
-    """Suggested names for groups: {group: {"name", "similarity"}}, one group per name."""
-    from scipy.optimize import linear_sum_assignment
-
+    """Suggested names for groups: {group: {"name", "similarity", "margin"}}. Most similar first,
+    a group gets its most alike player if the similarity is at least `min_similarity` and beats
+    the next player's by `min_margin`, unless a group in `conflicts` with it (seen together) has
+    that name already."""
     players = gallery["players"]
     if not players or not group_centroids:
         return {}
@@ -109,19 +116,62 @@ def suggest(
     sim_c = g @ c.T
     owners = np.asarray(gallery["owners"])
     sim = np.stack([sim_c[:, owners == p].max(1) for p in players], 1)
-    rows, cols = linear_sum_assignment(-sim)
-    return {
-        groups[r]: {"name": players[c_], "similarity": round(float(sim[r, c_]), 3)}
-        for r, c_ in zip(rows, cols, strict=True)
-    }
+    top = sim.argmax(1)
+    ranked = np.sort(sim, 1)
+    margin = ranked[:, -1] - (ranked[:, -2] if len(players) > 1 else -1.0)
+    conflicts = conflicts or set()
+    taken: dict[int, list[str]] = {}
+    out: dict[str, dict[str, Any]] = {}
+    for r in np.argsort(-sim[np.arange(len(groups)), top], kind="stable"):
+        j, s = int(top[r]), float(sim[r, top[r]])
+        if s < min_similarity or margin[r] < min_margin:
+            continue
+        if any(frozenset((groups[r], o)) in conflicts for o in taken.get(j, [])):
+            continue
+        taken.setdefault(j, []).append(groups[r])
+        out[groups[r]] = {
+            "name": players[j],
+            "similarity": round(s, 3),
+            "margin": round(float(margin[r]), 3),
+        }
+    return out
+
+
+def seen_together(
+    match_id: str, groups: list[str], min_common_frames: int, min_share: float
+) -> set[frozenset[str]]:
+    """Pairs of the match's groups seen together (two people), from the identity stage's boxes:
+    in `min_common_frames` frames or more, and in `min_share` or more of the shorter one's."""
+    import pyarrow.parquet as pq
+
+    from saha_ml.identity.crops import identity_dir
+    from saha_ml.identity.group import BOXES
+
+    t = pq.read_table(identity_dir(match_id) / BOXES, columns=["frame", "group"]).to_pydict()
+    frames: dict[str, list[int]] = {}
+    wanted = set(groups)
+    for f, g in zip(t["frame"], t["group"], strict=True):
+        if g in wanted:
+            frames.setdefault(g, []).append(f)
+    seen = {g: np.unique(v) for g, v in frames.items()}
+    keys = sorted(seen)
+    out = set()
+    for i, a in enumerate(keys):
+        for b in keys[i + 1 :]:
+            common = len(np.intersect1d(seen[a], seen[b], assume_unique=True))
+            if common >= max(min_common_frames, min_share * min(len(seen[a]), len(seen[b]))):
+                out.add(frozenset((a, b)))
+    return out
 
 
 def suggest_names(match_id: str) -> dict[str, dict[str, Any]]:
     """Suggested names for the match's groups of our team, from the other matches' labels."""
+    from saha_ml.identity.config import load_identity_config
     from saha_ml.identity.crops import identity_dir
     from saha_ml.identity.group import PIECES
     from saha_ml.team.check import our_letter
 
+    cfg = load_identity_config()
     gallery = load_gallery(exclude=match_id)
     ours = our_letter(match_id)
     path = identity_dir(match_id) / PIECES
@@ -140,5 +190,15 @@ def suggest_names(match_id: str) -> dict[str, dict[str, Any]]:
     ):
         if group and team == ours:
             members.setdefault(group, []).extend(rows.get(f"{t}:{p}", []))
-    centroids = {g: _centroid(emb, r) for g, r in members.items() if r}
-    return suggest(centroids, gallery)
+    centroids = {
+        g: _centroid(emb, r) for g, r in members.items() if len(r) >= cfg.gallery.min_crops
+    }
+    return suggest(
+        centroids,
+        gallery,
+        min_similarity=cfg.gallery.min_similarity,
+        min_margin=cfg.gallery.min_margin,
+        conflicts=seen_together(
+            match_id, list(centroids), cfg.group.min_common_frames, cfg.gallery.max_together_share
+        ),
+    )

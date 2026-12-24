@@ -120,6 +120,21 @@ function mergeInto(g, t) {
   t.pieces.push(...g.pieces); g.pieces = []; if (!t.name && g.name) t.name = g.name;
   mergedInto[g.id] = t.id; actions.merged++; setDirty(true); render();
 }
+// One name, one person: a row given a name another row of its team has is merged into it.
+function nameGroup(g, name, redraw = true) {
+  name = (name || "").trim();
+  if (!g.name && name) actions.named++;
+  g.name = name;
+  const same = name && groups.find((o) => o !== g && o.team === g.team && o.pieces.length && o.name === name);
+  if (same) { mergeInto(groupSeconds(g) > groupSeconds(same) ? same : g, groupSeconds(g) > groupSeconds(same) ? g : same); return; }
+  setDirty(true); if (redraw) render();
+}
+function acceptAll() {
+  for (const g of groups.filter((o) => o.team === ours && o.pieces.length && pending(o))) {
+    if (g.pieces.length) nameGroup(g, pending(g).name, false);
+  }
+  setDirty(true); render();
+}
 function groupSeconds(g) { return g.pieces.reduce((a, k) => a + (S.pieces[k]?.seconds || 0), 0); }
 function teamOrder() {
   const theirs = ours ? (ours === "A" ? "B" : "A") : null;
@@ -151,7 +166,7 @@ function render() {
   intro.innerHTML = "Each row is one player as the identity stage grouped them; each crop is one piece of a track, in time order. " +
     "Only our team is identified: the opponents need no names or checks. " +
     "Name our players' rows. Select crops that are someone else (click), then move them to the right row or to a new one. " +
-    "Merge rows that are the same player. A crop that is two or more people (a swap inside the piece): select it and press <b>Two or more people</b>. Crops with an orange edge fit their row least; <b>K</b> marks a keeper's piece. Double-click a crop to see all of it. Under our team, <b>Maybe ours</b> lists rows filed under the opponents or the referee that look like our players.";
+    "Merge rows that are the same player. A crop that is two or more people (a swap inside the piece): select it and press <b>Two or more people</b>. Crops with an orange edge fit their row least; <b>K</b> marks a keeper's piece. Double-click a crop to see all of it. Suggested names come from other matches; rows given the same name become one row. Under our team, <b>Maybe ours</b> lists rows filed under the opponents or the referee that look like our players.";
   main.appendChild(intro);
   for (const team of teamOrder()) {
     renderTeam(main, team);
@@ -160,15 +175,28 @@ function render() {
   renderToolbar();
 }
 
+const pending = (g) => (!g.name && S.suggestions[g.id] ? S.suggestions[g.id] : null);  // a suggested name not yet accepted
+const label = (g) => g.name || pending(g)?.name || "";
 function renderTeam(main, team) {
-  const mine = groups.filter((g) => g.team === team && g.pieces.length).sort((a, b) => groupSeconds(b) - groupSeconds(a));
+  const bySeconds = (a, b) => groupSeconds(b) - groupSeconds(a);
+  // our team: named and suggested rows first, by name (one player's rows side by side), then the rest
+  const order = team === ours ? (a, b) => (label(a) ? 0 : 1) - (label(b) ? 0 : 1) || label(a).localeCompare(label(b)) || bySeconds(a, b) : bySeconds;
+  const mine = groups.filter((g) => g.team === team && g.pieces.length).sort(order);
   if (!mine.length) return;
   const h = document.createElement("h2");
   h.innerHTML = `<span class="sw" style="background:${S.colours[team] || "#ccc"}"></span>${teamName(team)} · ${team === "mixed" ? `${mine[0].pieces.length} pieces` : `${mine.length} groups`}`;
+  const waiting = mine.filter(pending);
+  if (team === ours && waiting.length) {
+    const b = document.createElement("button"); b.className = "primary";
+    b.textContent = `Accept all ${waiting.length} suggested names`;
+    b.title = "Names from other matches, offered only where one player clearly looks most alike (the keeper, distinctive shirts). Rows given the same name become one row.";
+    b.onclick = acceptAll;
+    h.appendChild(b);
+  }
   main.appendChild(h);
   const fold = $("hideSmall").checked && team !== "mixed";
-  const big = fold ? mine.filter((g) => g.pieces.length > 2) : mine;
-  const small = fold ? mine.filter((g) => g.pieces.length <= 2) : [];
+  const big = fold ? mine.filter((g) => g.pieces.length > 2 || label(g)) : mine;
+  const small = fold ? mine.filter((g) => g.pieces.length <= 2 && !label(g)) : [];
   for (const g of big) main.appendChild(groupCard(g, mine));
   if (small.length) {
     const det = document.createElement("details"); det.className = "small";
@@ -266,13 +294,14 @@ function groupCard(g, mine) {
     const inp = document.createElement("input");
     inp.placeholder = g.team === ours ? "name (our player)" : "name (optional)";
     inp.value = g.name || ""; inp.setAttribute("list", "roster");
-    inp.onchange = () => { if (!g.name && inp.value) actions.named++; g.name = inp.value.trim(); setDirty(true); };
+    inp.onchange = () => nameGroup(g, inp.value);
     meta.appendChild(inp);
-    const sug = S.suggestions[g.id];
-    if (sug && !g.name) {
+    const sug = pending(g);
+    if (sug) {
       const s = document.createElement("span"); s.className = "suggest";
       s.textContent = `suggested: ${sug.name} (similarity ${sug.similarity}) ✓`;
-      s.onclick = () => { g.name = sug.name; actions.named++; setDirty(true); render(); };
+      s.title = `Looks like ${sug.name} in another match, more than any other player by ${sug.margin}. Click to accept.`;
+      s.onclick = () => nameGroup(g, sug.name);
       meta.appendChild(s);
     }
   }

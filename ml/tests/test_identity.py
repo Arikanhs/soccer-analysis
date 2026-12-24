@@ -93,18 +93,25 @@ def test_a_piece_too_far_to_reach_in_time_is_someone_else() -> None:
     assert not far[0, 2] and not far[1, 2]
 
 
-def test_names_are_suggested_once_each_most_alike_first() -> None:
+def test_names_are_suggested_only_when_clear_and_never_to_two_seen_together() -> None:
     gallery = {
         "players": ["P", "Q"],
         "owners": ["P", "Q", "Q"],
         "matches": ["m1", "m1", "m2"],
         "centroids": np.array([[1.0, 0.0], [0.0, 1.0], [0.6, 0.8]]),
     }
-    groups = {"A1": np.array([0.0, 1.0]), "A2": np.array([0.8, 0.6]), "A3": np.array([0.7, 0.7])}
-    out = suggest(groups, gallery)
-    assert out["A1"]["name"] == "Q" and out["A2"]["name"] == "P"
-    assert "A3" not in out  # each name once
-    assert out["A1"]["similarity"] == 1.0
+    groups = {
+        "A1": np.array([0.0, 1.0]),
+        "A2": np.array([0.1, 0.995]),  # Q too, never seen with A1
+        "A3": np.array([0.2, 0.98]),  # Q too, but seen together with A1: someone else
+        "A4": np.array([0.9, 0.436]),  # P 0.90, Q 0.89: no clear player
+    }
+    out = suggest(
+        groups, gallery, min_similarity=0.8, min_margin=0.15, conflicts={frozenset(("A1", "A3"))}
+    )
+    assert out["A1"]["name"] == "Q" and out["A2"]["name"] == "Q"  # one player split in two rows
+    assert out["A1"]["similarity"] == 1.0 and out["A1"]["margin"] == 1.0
+    assert "A3" not in out and "A4" not in out
 
 
 def test_identity_scores_count_boxes_one_group_to_one_person() -> None:
