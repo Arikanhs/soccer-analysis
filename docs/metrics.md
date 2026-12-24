@@ -48,11 +48,12 @@ Labeled: 426 keypoints, 48 frames.
 
 ### 2026-10-21: the captain's identities
 
-| Date | Model | Labeled | Identity accuracy % | Group purity % | Person completeness % | Notes |
-|---|---|---|--:|--:|--:|---|
-| 2026-12-24 | identity stage (head) | 665054 boxes, 53 people | **75.4** | **97.4** | **75.6** | the captain's corrections: 92 actions; all teams, the unchecked ones included |
-| 2026-12-24 | identity stage (head), our team | 320067 boxes, 11 people | 49.1 | 95.0 | 49.4 | the captain's corrections: 92 actions; our team: 11 people in 27 groups |
-| 2026-12-24 | identity stage (head), our team | 321810 boxes, 11 people | 48.9 | 94.9 | 49.1 | the captain's corrections: 116 actions; our team: 11 people in 30 groups |
+| Date | Model | Labeled | Identity accuracy % | Group purity % | Person completeness % | Our players named right % | Notes |
+|---|---|---|--:|--:|--:|--:|---|
+| 2026-12-24 | identity stage (head) | 665054 boxes, 53 people | **75.4** | **97.4** | **75.6** | – | the captain's corrections: 92 actions; all teams, the unchecked ones included |
+| 2026-12-24 | identity stage (head), our team | 320067 boxes, 11 people | 49.1 | 95.0 | 49.4 | – | the captain's corrections: 92 actions; our team: 11 people in 27 groups |
+| 2026-12-24 | identity stage (head), our team | 321810 boxes, 11 people | 48.9 | 94.9 | 49.1 | – | the captain's corrections: 116 actions; our team: 11 people in 30 groups |
+| 2026-12-24 | identity stage (head), our team | 321810 boxes, 11 people | 48.6 | 94.6 | 48.9 | 11.8 | the captain's corrections: 1 actions; our team: 11 people in 30 groups |
 
 ## Detector
 
@@ -616,6 +617,14 @@ Labeled: 1016282 pairs, 4928 pieces.
 | 2026-12-24 | colour+siglip, bar at the 0.7 quantile | 4682 split pieces, 9776 hidden pairs | 46.0 | 3.0 |  |
 | 2026-12-24 | colour, bar at the 0.7 quantile | 4682 split pieces, 9776 hidden pairs | 41.6 | 3.2 |  |
 | 2026-12-24 | head, bar at the 0.7 quantile | 4597 split pieces, 10036 hidden pairs | **60.9** | 2.0 |  |
+
+### 2026-11-11: the captain's identities
+
+Labeled: 323300 boxes, 17 people.
+
+| Date | Model | Identity accuracy % | Group purity % | Person completeness % | Our players named right % | Notes |
+|---|---|--:|--:|--:|--:|---|
+| 2026-12-24 | identity stage (head), our team | 43.9 | 90.2 | 44.3 | 15.4 | the captain's corrections: 244 actions; our team: 17 people in 41 groups |
 
 ## Labeling helpers
 

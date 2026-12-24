@@ -469,6 +469,9 @@ The stage uses the head at 0.7, after the cuts inside pieces. The check barely s
   - The margin was chosen by eye on the training matches before any of their names existed. On `2026-11-11` at a margin of 0.03, one player got four groups: one right (their number readable) and three wrong, all at margins of 0.07–0.09. In our plain white kit the look doesn't carry from one match to the next.
   - At 0.15, 3–4 groups a match are named: the keeper's two groups (margins 0.68–0.80) and the distinctive shirts (0.17–0.25). By eye, 13 checked on the four matches are all right. Not measured until the training matches have names.
   - On the page, "Accept all suggested names" takes them; a row given a name another row has merges into it, and `saha identity eval` counts our team's rows with one name as one person.
+  - **Measured** once two matches had names (2026-12-24), each named from the other only, as a new match would be: 15.4% of our players' boxes on `2026-11-11` get their right name from golden's names, and 11.8% on golden from `2026-11-11`'s (`named_accuracy`: unnamed boxes count as wrong). That is the keeper and the distinctive shirts; the rest still needs the captain, shirt numbers, or a look model trained on the same players across matches.
+
+**On `2026-11-11`, our team** (a training match, 2026-12-24; the captain: 186 pieces moved, 19 merges, 11 names, 15 team changes, 11 pieces from "Maybe ours"): identity accuracy 43.9%, purity 90.2%, completeness 44.3% over 323,300 boxes; 17 people (11 named, and 6 small unnamed rows) in 41 pre-filled groups. Golden after one more move: 48.6%.
 
 **On golden, our team** (`saha identity eval 2026-10-21`, 2026-12-24): the captain checked our team's pre-filled groups (116 corrections: 77 pieces moved, 13 merges, 7 names, 17 team changes, 2 new groups).
 
