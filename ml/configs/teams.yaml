@@ -66,3 +66,9 @@ gk_max_from_goal_m: 10
 side_window_s: 60
 side_min_boxes: 100
 halftime_search: [0.3, 0.7]
+
+# Our team where a match has no answer from the captain (labels/teams.json): the team whose kit's
+# shirt is nearest these colours. Our shirts were white on all five matches so far (captain,
+# 2026-12-23); this is the mean of our main kits' shirts on the four training matches (L 69-75,
+# a 3-6, b -4 to 5), while the opponents wore dark, navy or yellow shirts. Empty: not guessed.
+our_usual_shirts_cielab: [[73, 5, 1]]

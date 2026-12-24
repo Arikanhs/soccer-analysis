@@ -273,3 +273,26 @@ def test_the_captains_labels_are_scored_per_box_whatever_the_letters() -> None:
     assert out["measures"]["not_referee_flagged"] == {"right": 0, "total": 1}
     assert out["team_right_share"] == 1.0 and out["keeper_right_share"] == 0.0
     assert {w["crop"] for w in out["wrong"]} == {4, 5}
+
+
+def test_our_team_is_the_usual_kit_where_the_captain_has_not_said(monkeypatch, tmp_path) -> None:
+    import json
+
+    from saha_ml.team import check
+    from saha_ml.team.config import load_teams_config
+
+    monkeypatch.setenv("SAHA_DATA_DIR", str(tmp_path))
+    folder = tmp_path / "matches" / "m" / "teams"
+    folder.mkdir(parents=True)
+    kits = [{"team": "A", "shirt": [20, 2, 3], "boxes": 9},  # dark
+            {"team": "B", "shirt": [72, 4, 2], "boxes": 9},  # white
+            {"team": "referee", "shirt": [74, 5, 1], "boxes": 9}]  # fmt: skip
+    (folder / "teams.json").write_text(json.dumps({"created_at": "t", "kits": kits}))
+    usual = load_teams_config().our_usual_shirts_cielab
+    assert usual  # the config guesses our white shirts
+    assert check.our_letter("m") == "B"
+    # the captain's word wins: they named the dark kit's shirts as ours
+    (tmp_path / "matches" / "m" / "labels").mkdir()
+    labels = {"our_team": {"kit_shirts_cielab": [[21, 2, 3]]}}
+    check.labels_path("m").write_text(json.dumps(labels))
+    assert check.our_letter("m") == "A"

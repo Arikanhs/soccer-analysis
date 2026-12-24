@@ -53,6 +53,8 @@ class TeamsConfig(ConfigModel):
     side_window_s: float = Field(gt=0)
     side_min_boxes: int = Field(ge=1)
     halftime_search: tuple[float, float]
+    # our usual shirts (CIELAB), for a match the captain hasn't said which team is ours
+    our_usual_shirts_cielab: list[tuple[float, float, float]] = Field(default_factory=list)
 
 
 def load_teams_config() -> TeamsConfig:

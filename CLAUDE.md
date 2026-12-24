@@ -18,7 +18,7 @@ Video analytics for our amateur 6v6 (halı saha) team. An offline ML pipeline (`
   - golden: our team was checked and saved (2026-12-24). Left: about 6 small rows (1–2 pieces each) under the page's new "Maybe ours" (`cd ml && uv run saha review identities 2026-10-21`), then `saha identity eval 2026-10-21` again;
   - one rostered player wasn't found on golden: did they play, and how do they look?
   - golden had all our players that day (captain, 2026-12-24). `2026-11-11` and `2026-11-26` are checked too (11 and 10 of our players named). **The captain doesn't want to label every match** (2026-12-24): the aim is names filled automatically (numbers and looks), with only unsure rows to check. No more full checks are asked for now; the next matches open pre-named;
-  - our kit in each match (white on all five so far);
+  - our kit in a new match only if it isn't white (a new match takes the team in white as ours);
   - open on the crop sheets: is `2026-11-26` kit 6 (white, not in the captain's list) ours? And the two crops read by eye: `2026-11-26` #73 (the referee) and `2026-12-09` #73 (their keeper).
 - **Carried over from M3:**
   - per-player visibility, which needs identities;
@@ -38,7 +38,7 @@ Video analytics for our amateur 6v6 (halı saha) team. An offline ML pipeline (`
     - the 430 shown and not flagged went from 430 to 429 right;
     - the 6 still wrong are short mixed pieces and odd shirts, left for re-identification.
   - **Review:** the minimap colours people by team. `review/teams_kits.jpg` holds a crop sheet per kit, each crop tagged with its own piece's team and role.
-  - **Which team is ours:** the captain says, white on every match so far, kept with the labels. The stage doesn't use it yet; the gallery will.
+  - **Which team is ours:** the captain says, white on every match so far, kept with the labels. A match without the captain's answer takes the team nearest our usual white shirts (`our_usual_shirts_cielab` in `teams.yaml`; right on all five), so a new match opens pre-named.
 - **Step 2 built (2026-12-24): appearance and grouping** (`--stage appearance --stage identity`, `configs/identity.yaml`, `saha_ml/identity/`; docs/evaluation.md "Who is who by look"):
   - **Crops:** up to 12 per piece from the full video, spread over its time (15–19 thousand a match, about 1 min).
   - **The embedder:** a head on frozen colour histograms + SigLIP base (Apache-2.0, via `transformers`), trained on free labels (crops of one piece: one person; pieces of one team seen together: two). `models/identity-head/2026-12-24_v1/`; on a training match the stage uses the head trained without it.

@@ -364,7 +364,7 @@ The captain went through the crop sheets of the four training matches (2026-12-2
 - Teams A and B hold about the same number of boxes on every match (within 10%).
 - The crop sheet `review/teams_kits.jpg` shows each kit and each team's keepers, each crop tagged with its piece's team and role (`teams_kits.json`: each crop number's box). The minimap colours people by team in their shirt colour, with a ring round a keeper.
 - **Not done yet:**
-  - Which team is ours: the captain has said for every match so far (white each time), and it's kept with the labels, but the stage doesn't use it. The gallery will, once players have names.
+  - Which team is ours: the captain has said for every match so far (white each time), kept with the labels; the identity stage, the numbers stage and the names use it. A match the captain hasn't answered for takes the team whose shirts are nearest our usual white (`our_usual_shirts_cielab` in `configs/teams.yaml`, the mean of our shirts on the four training matches); on all five matches that picks the team the captain named.
   - Swaps between two players of the same team, and the short mixed pieces above: these need appearance (M4's step 2).
   - `2026-12-09` had two referees (yellow and neon). Both are "referee".
 

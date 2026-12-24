@@ -109,23 +109,27 @@ def check_labels(
 
 def our_letter(match_id: str) -> str | None:
     """Which letter (A or B) is our team in the match's current teams run: from the check on
-    the captain's labelled boxes, from the letter the captain saw if the run is the same, or
-    from the shirt colours the captain called ours (nearest team kit). None if not said."""
+    the captain's labelled boxes, from the letter the captain saw if the run is the same, from
+    the shirt colours the captain called ours (nearest team kit), or, where the captain hasn't
+    said, from our usual shirts (teams.yaml `our_usual_shirts_cielab`). None if none of these."""
     from saha_ml.team.assign import INFO, teams_dir
+    from saha_ml.team.config import load_teams_config
 
     info_path = teams_dir(match_id) / INFO
     path = labels_path(match_id)
-    if not info_path.exists() or not path.exists():
+    if not info_path.exists():
         return None
     info = json.loads(info_path.read_text())
-    labels = json.loads(path.read_text())
+    labels = json.loads(path.read_text()) if path.exists() else {}
     check = info.get("labels_check") or {}
     if check.get("our_letter"):
         return str(check["our_letter"])
     ours = labels.get("our_team") or {}
     if ours.get("letter_in_run") and ours.get("run_created_at") == info.get("created_at"):
         return str(ours["letter_in_run"])
-    shirts = ours.get("kit_shirts_cielab")
+    shirts = ours.get("kit_shirts_cielab") or (
+        None if ours else load_teams_config().our_usual_shirts_cielab
+    )
     if shirts:
         kits = [k for k in info.get("kits", []) if k.get("team") in ("A", "B") and k.get("boxes")]
         if kits:
