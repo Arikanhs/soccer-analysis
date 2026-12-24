@@ -66,7 +66,7 @@ def build_state(match_id: str) -> dict[str, Any]:
     """Everything the page shows: groups (saved labels if any, else the stage's), pieces with
     their crops, the teams' colours, which team is ours, suggested names."""
     from saha_ml.identity.config import load_identity_config
-    from saha_ml.identity.crops import identity_dir, load_crops
+    from saha_ml.identity.crops import CROPS, identity_dir, load_crops
     from saha_ml.identity.embed import embed_match
     from saha_ml.identity.group import GROUPS, PIECES
     from saha_ml.identity.split import crop_pieces
@@ -139,6 +139,8 @@ def build_state(match_id: str) -> dict[str, Any]:
 
     return {
         "match_id": match_id,
+        # crops are served at /crop/<crop_tag>/<i>.jpg: a new match or new crops, a new address
+        "crop_tag": f"{match_id}-{int((folder / CROPS).stat().st_mtime)}",
         "fps": fps,
         "saved": bool(saved),
         "saved_at": saved.get("saved_at") if saved else None,
@@ -215,13 +217,13 @@ def serve(
     lock = threading.Lock()
 
     class Handler(BaseHTTPRequestHandler):
-        def _send(self, status: int, body: bytes, kind: str) -> None:
+        def _send(self, status: int, body: bytes, kind: str, cache: bool = False) -> None:
+            # only crops are cached, at addresses unique to the match and its crops; the page
+            # and the state never are, so a restarted page shows its new version at once
             self.send_response(status)
             self.send_header("Content-Type", kind)
             self.send_header("Content-Length", str(len(body)))
-            self.send_header(
-                "Cache-Control", "no-store" if kind.startswith("application") else "max-age=3600"
-            )
+            self.send_header("Cache-Control", "max-age=3600" if cache else "no-store")
             self.end_headers()
             self.wfile.write(body)
 
@@ -234,9 +236,12 @@ def serve(
                     body = json.dumps(state, ensure_ascii=False).encode()
                 self._send(HTTPStatus.OK, body, "application/json")
             elif self.path.startswith("/crop/"):
+                tag, _, name = self.path.removeprefix("/crop/").partition("/")
                 try:
-                    i = int(self.path.removeprefix("/crop/").removesuffix(".jpg"))
-                    self._send(HTTPStatus.OK, jpegs[i], "image/jpeg")
+                    if tag != state["crop_tag"]:
+                        raise ValueError(tag)
+                    i = int(name.removesuffix(".jpg"))
+                    self._send(HTTPStatus.OK, jpegs[i], "image/jpeg", cache=True)
                 except (ValueError, IndexError):
                     self._send(HTTPStatus.NOT_FOUND, b"no such crop", "text/plain")
             else:

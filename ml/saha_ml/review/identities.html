@@ -135,7 +135,7 @@ function tile(k, hint = false) {
   d.className = "tile" + (selected.has(k) ? " sel" : "") + (p.fit !== null && p.fit < lowFit ? " low" : "") + (p.role === "goalkeeper" ? " keeper" : "");
   const mid = p.crops[Math.floor(p.crops.length / 2)];
   const g = hint ? groupOf(k) : null, near = g ? nearestOf(g) : null;
-  d.innerHTML = `<img loading="lazy" src="/crop/${mid}.jpg" alt=""><div class="t">${mmss(p.first_s)}${near ? ` · →${near.group.id}` : ""}</div>`;
+  d.innerHTML = `<img loading="lazy" src="/crop/${S.crop_tag}/${mid}.jpg" alt=""><div class="t">${mmss(p.first_s)}${near ? ` · →${near.group.id}` : ""}</div>`;
   d.title = `piece ${k} · ${mmss(p.first_s)} · ${p.seconds}s on screen · ${p.role}` + (p.fit !== null ? ` · fit ${p.fit}` : "") + "\nclick: select · double-click: all its crops";
   d.onclick = () => { selected.has(k) ? selected.delete(k) : selected.add(k); d.classList.toggle("sel"); renderToolbar(); };
   d.ondblclick = (e) => { e.preventDefault(); openPiece(k); };
@@ -334,7 +334,7 @@ function openPiece(k) {
   const p = S.pieces[k];
   $("modalBox").innerHTML = `<b>Piece ${k}</b> · from ${mmss(p.first_s)} · ${p.seconds}s on screen · ${p.role}` + (p.fit !== null ? ` · fit ${p.fit}` : "") +
     ` <button class="plain" style="float:right" onclick="document.getElementById('modal').classList.remove('show')">close</button>` +
-    `<div class="crops">${p.crops.map((c) => `<img src="/crop/${c}.jpg" alt="">`).join("")}</div>`;
+    `<div class="crops">${p.crops.map((c) => `<img src="/crop/${S.crop_tag}/${c}.jpg" alt="">`).join("")}</div>`;
   $("modal").classList.add("show");
 }
 $("modal").onclick = (e) => { if (e.target.id === "modal") $("modal").classList.remove("show"); };
