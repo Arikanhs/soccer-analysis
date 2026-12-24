@@ -11,6 +11,10 @@ that person:
 - `named_accuracy`: our team's boxes whose group's suggested name (the gallery, from other
   matches) is the person's name, over our team's boxes of named people.
 
+The headline is our team's score (`our_team`, the team the captain names): the captain checks
+our players, and may leave the opponents' and the referee's groups as pre-filled, which would
+score them against themselves. Every team's score and all together are in the report too.
+
 Pieces the captain put under "two or more people" (a swap inside the piece) are left out; their
 share of the labelled boxes is reported as `mixed_share`. The labels start from the stage's groups and the captain corrects them, which favours the stage
 a little. On a golden match the result goes to the golden table of the accuracy history.
@@ -103,6 +107,7 @@ def run_eval(match_id: str, *, log: Callable[[str], None] = print) -> Path:
         mine = np.array([team_of.get((int(t), int(p))) == team for t, p in keys])
         result[team] = score(label[mine], group[mine])
     ours = labels.get("ours")
+    result["our_team"] = ours if ours in result else None
     suggested = suggest_names(match_id)
     if ours and suggested:
         mine = np.array(
@@ -130,12 +135,17 @@ def run_eval(match_id: str, *, log: Callable[[str], None] = print) -> Path:
         "git_commit": git_commit(),
     }
     (out / "results.json").write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8")
-    a = result["all"]
-    log(
-        f"{match_id}: identity accuracy {100 * (a['identity_accuracy'] or 0):.1f}%, purity "
-        f"{100 * (a['purity'] or 0):.1f}%, completeness {100 * (a['completeness'] or 0):.1f}% "
-        f"over {a['boxes']} boxes; report {out / 'results.json'}"
-    )
+    for key, what in ((result["our_team"], "our team"), ("all", "all teams, as labelled")):
+        if key is None:
+            continue
+        a = result[key]
+        log(
+            f"{match_id}, {what}: identity accuracy {100 * (a['identity_accuracy'] or 0):.1f}%, "
+            f"purity {100 * (a['purity'] or 0):.1f}%, completeness "
+            f"{100 * (a['completeness'] or 0):.1f}% over {a['boxes']} boxes, "
+            f"{a.get('people')} people in {a.get('groups')} groups"
+        )
+    log(f"report {out / 'results.json'}")
     from saha_ml.progress import sync
 
     sync(log)

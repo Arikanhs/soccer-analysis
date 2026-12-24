@@ -46,6 +46,13 @@ Labeled: 426 keypoints, 48 frames.
 |---|---|--:|--:|--:|--:|--:|--:|---|
 | 2026-12-22 | camera fit | 3.3 | 0.18 | 0.61 | 0.21 | 29.6 | 0.3 | keypoints from kp-r50-1280/2026-12-22_v1; pitch home_arena_v3 (paced) |
 
+### 2026-10-21: the captain's identities
+
+| Date | Model | Labeled | Identity accuracy % | Group purity % | Person completeness % | Notes |
+|---|---|---|--:|--:|--:|---|
+| 2026-12-24 | identity stage (head) | 665054 boxes, 53 people | **75.4** | **97.4** | **75.6** | the captain's corrections: 92 actions; all teams, the unchecked ones included |
+| 2026-12-24 | identity stage (head), our team | 320067 boxes, 11 people | 49.1 | 95.0 | 49.4 | the captain's corrections: 92 actions; our team: 11 people in 27 groups |
+
 ## Detector
 
 `saha detect bakeoff` on labeled frames no model trained on (configs/detect.yaml, `bakeoff` and `eval`). Recall and precision are at the operating score.

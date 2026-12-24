@@ -102,3 +102,11 @@ head:
   learning_rate: 0.001
   temperature: 0.1
   seed: 0
+
+# The review page (`saha review identities`). Only our players are named and checked (captain,
+# 2026-12-24: the opponents aren't identified for now), so the page opens on our team. A row
+# filed under the opponents or the referee whose look (the embedder's, crops averaged) is nearer
+# our team's mean look than the opponents' by maybe_ours_margin or more is listed under "Maybe
+# ours", with the named row of ours it looks most like and a one-click move there.
+review:
+  maybe_ours_margin: 0.0

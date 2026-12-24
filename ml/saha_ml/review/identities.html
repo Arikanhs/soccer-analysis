@@ -37,6 +37,8 @@
   .tile.keeper::after { content: "K"; position: absolute; top: 2px; right: 2px; font-size: 10px; font-weight: 700; background: #fff; border-radius: 3px; padding: 0 3px; }
   .tile.sel { border-color: var(--sel); box-shadow: 0 0 0 2px #1f6feb55; }
   .small .group { grid-template-columns: 1fr; }
+  .group.maybe { border-style: dashed; border-color: #b8c4d6; }
+  h2 .why { font-weight: 400; color: var(--muted); font-size: 13px; }
   #modal { position: fixed; inset: 0; background: #000a; display: none; align-items: center; justify-content: center; z-index: 10; }
   #modal.show { display: flex; }
   #modal .box { background: #fff; border-radius: 8px; padding: 14px; max-width: 90vw; }
@@ -67,7 +69,8 @@
 <script>
 let S = null, groups = [], selected = new Set(), dirty = false, ours = null, show = "all";
 const mergedInto = {};  // a merged group's id -> the group it went into
-const actions = { moved: 0, merged: 0, named: 0, team_changed: 0, new_groups: 0, mixed: 0 };
+const actions = { moved: 0, merged: 0, named: 0, team_changed: 0, new_groups: 0, mixed: 0, maybe_ours: 0 };
+let notOurs = new Set();  // "Maybe ours" rows the captain marked not ours
 const $ = (id) => document.getElementById(id);
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 const teamName = (t) => t === "mixed" ? "Two or more people in one piece" : t === "referee" ? "Referee" : t === ours ? `Our team (${t})` : ours ? `Opponents (${t})` : `Team ${t}`;
@@ -77,7 +80,7 @@ function setDirty(d) { dirty = d; $("status").textContent = d ? "unsaved changes
 async function load() {
   S = await (await fetch("/api/state")).json();
   groups = S.groups.map((g) => ({ ...g, pieces: [...g.pieces] }));
-  ours = S.ours;
+  ours = S.ours; show = ours ? "ours" : "all"; notOurs = new Set(S.not_ours || []);
   $("title").textContent = `Who is who — ${S.match_id}`;
   document.title = `Who is who — ${S.match_id}`;
   setDirty(false); renderHeader(); render();
@@ -146,29 +149,110 @@ function render() {
   const main = $("main"); main.innerHTML = "";
   const intro = document.createElement("p"); intro.className = "help";
   intro.innerHTML = "Each row is one player as the identity stage grouped them; each crop is one piece of a track, in time order. " +
+    "Only our team is identified: the opponents need no names or checks. " +
     "Name our players' rows. Select crops that are someone else (click), then move them to the right row or to a new one. " +
-    "Merge rows that are the same player. A crop that is two or more people (a swap inside the piece): select it and press <b>Two or more people</b>. Crops with an orange edge fit their row least; <b>K</b> marks a keeper's piece. Double-click a crop to see all of it.";
+    "Merge rows that are the same player. A crop that is two or more people (a swap inside the piece): select it and press <b>Two or more people</b>. Crops with an orange edge fit their row least; <b>K</b> marks a keeper's piece. Double-click a crop to see all of it. Under our team, <b>Maybe ours</b> lists rows filed under the opponents or the referee that look like our players.";
   main.appendChild(intro);
   for (const team of teamOrder()) {
-    const mine = groups.filter((g) => g.team === team && g.pieces.length).sort((a, b) => groupSeconds(b) - groupSeconds(a));
-    if (!mine.length) continue;
-    const h = document.createElement("h2");
-    h.innerHTML = `<span class="sw" style="background:${S.colours[team] || "#ccc"}"></span>${teamName(team)} · ${team === "mixed" ? `${mine[0].pieces.length} pieces` : `${mine.length} groups`}`;
-    main.appendChild(h);
-    const fold = $("hideSmall").checked && team !== "mixed";
-    const big = fold ? mine.filter((g) => g.pieces.length > 2) : mine;
-    const small = fold ? mine.filter((g) => g.pieces.length <= 2) : [];
-    for (const g of big) main.appendChild(groupCard(g, mine));
-    if (small.length) {
-      const det = document.createElement("details"); det.className = "small";
-      det.innerHTML = `<summary>${small.length} small groups (1–2 pieces): select crops and move them into a row above (→A3: the row they look most like)</summary>`;
-      const box = document.createElement("div"); box.className = "group";
-      const tiles = document.createElement("div"); tiles.className = "tiles";
-      small.flatMap((g) => g.pieces).sort((a, b) => S.pieces[a].first_s - S.pieces[b].first_s).forEach((k) => tiles.appendChild(tile(k, true)));
-      box.appendChild(tiles); det.appendChild(box); main.appendChild(det);
-    }
+    renderTeam(main, team);
+    if (team === ours) renderMaybeOurs(main);
   }
   renderToolbar();
+}
+
+function renderTeam(main, team) {
+  const mine = groups.filter((g) => g.team === team && g.pieces.length).sort((a, b) => groupSeconds(b) - groupSeconds(a));
+  if (!mine.length) return;
+  const h = document.createElement("h2");
+  h.innerHTML = `<span class="sw" style="background:${S.colours[team] || "#ccc"}"></span>${teamName(team)} · ${team === "mixed" ? `${mine[0].pieces.length} pieces` : `${mine.length} groups`}`;
+  main.appendChild(h);
+  const fold = $("hideSmall").checked && team !== "mixed";
+  const big = fold ? mine.filter((g) => g.pieces.length > 2) : mine;
+  const small = fold ? mine.filter((g) => g.pieces.length <= 2) : [];
+  for (const g of big) main.appendChild(groupCard(g, mine));
+  if (small.length) {
+    const det = document.createElement("details"); det.className = "small";
+    det.innerHTML = `<summary>${small.length} small groups (1–2 pieces): select crops and move them into a row above (→A3: the row they look most like)</summary>`;
+    const box = document.createElement("div"); box.className = "group";
+    const tiles = document.createElement("div"); tiles.className = "tiles";
+    small.flatMap((g) => g.pieces).sort((a, b) => S.pieces[a].first_s - S.pieces[b].first_s).forEach((k) => tiles.appendChild(tile(k, true)));
+    box.appendChild(tiles); det.appendChild(box); main.appendChild(det);
+  }
+}
+
+// "Maybe ours": rows filed under the opponents or the referee whose look is nearer our team's
+// than the opponents' (by the config's margin), with the named row of ours they look most like.
+const dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
+function lookOf(pieces) {  // the crops' mean look over pieces (each piece weighted by its crops), unit length
+  let v = null, n = 0;
+  for (const k of pieces) {
+    const l = S.looks[k]; if (!l) continue;
+    const w = S.pieces[k].crops.length; v = v || new Float64Array(l.length);
+    for (let i = 0; i < l.length; i++) v[i] += w * l[i];
+    n += w;
+  }
+  if (!n) return null;
+  const norm = Math.sqrt(dot(v, v)) || 1;
+  return v.map((x) => x / norm);
+}
+function maybeOurs() {
+  if (!ours || !S.looks) return [];
+  const theirs = ours === "A" ? "B" : "A";
+  const named = groups.filter((g) => g.team === ours && g.name && g.pieces.length).map((g) => ({ g, look: lookOf(g.pieces) })).filter((x) => x.look);
+  if (!named.length) return [];
+  const cOurs = lookOf(groups.filter((g) => g.team === ours).flatMap((g) => g.pieces));
+  const cTheirs = lookOf(groups.filter((g) => g.team === theirs).flatMap((g) => g.pieces));
+  const out = [];
+  for (const g of groups) {
+    if (g.team === ours || g.team === "mixed" || !g.pieces.length || notOurs.has(g.id)) continue;
+    const l = lookOf(g.pieces); if (!l) continue;
+    const margin = dot(l, cOurs) - (cTheirs ? dot(l, cTheirs) : 0);
+    if (margin < S.maybe_ours_margin) continue;
+    let best = null;
+    for (const x of named) { const sim = dot(l, x.look); if (!best || sim > best.sim) best = { g: x.g, sim }; }
+    out.push({ g, best });
+  }
+  return out.sort((a, b) => b.best.sim - a.best.sim);
+}
+function moveGroupInto(g, t) {
+  const n = g.pieces.length;
+  t.pieces.push(...g.pieces); g.pieces = []; mergedInto[g.id] = t.id;
+  actions.moved += n; actions.team_changed += n; actions.maybe_ours += n; setDirty(true); render();
+}
+function renderMaybeOurs(main) {
+  const rows = maybeOurs();
+  if (!rows.length) return;
+  const h = document.createElement("h2");
+  h.innerHTML = `Maybe ours · ${rows.length} rows <span class="why">filed under the opponents or the referee, but they look like our team. Move them to the right player, or mark them not ours.</span>`;
+  main.appendChild(h);
+  for (const { g, best } of rows) {
+    const card = document.createElement("div"); card.className = "group maybe";
+    const meta = document.createElement("div"); meta.className = "meta";
+    const firsts = g.pieces.map((k) => S.pieces[k].first_s);
+    meta.innerHTML = `<div class="gid"><span class="sw" style="background:${S.colours[g.team] || "#ccc"}"></span>${g.id}</div>` +
+      `<div class="stats">filed under ${teamName(g.team)} · ${g.pieces.length} pieces · ${(groupSeconds(g) / 60).toFixed(1)} min on screen · ${mmss(Math.min(...firsts))}–${mmss(Math.max(...firsts))}</div>`;
+    const mv = document.createElement("span"); mv.className = "suggest";
+    mv.textContent = `looks most like ${best.g.name} (${best.sim.toFixed(2)}): move there`;
+    mv.onclick = () => moveGroupInto(g, best.g);
+    meta.appendChild(mv);
+    const to = document.createElement("select");
+    to.innerHTML = `<option value="">move to…</option>` +
+      groups.filter((o) => o.team === ours && o.pieces.length).sort((a, b) => groupSeconds(b) - groupSeconds(a))
+        .map((o) => `<option value="${o.id}">${o.id}${o.name ? " · " + o.name : ""}</option>`).join("") +
+      `<option value="new">a new row in our team</option>`;
+    to.onchange = () => { if (to.value) moveGroupInto(g, to.value === "new" ? newGroup(ours) : groups.find((o) => o.id === to.value)); };
+    meta.appendChild(to);
+    const no = document.createElement("button"); no.className = "plain"; no.textContent = "not ours";
+    no.title = "Leave it with the opponents or the referee, and stop listing it here";
+    no.onclick = () => { notOurs.add(g.id); setDirty(true); render(); };
+    meta.appendChild(no);
+    const all = document.createElement("button"); all.className = "plain"; all.textContent = "select all";
+    all.onclick = () => { g.pieces.forEach((k) => selected.add(k)); render(); };
+    meta.appendChild(all);
+    const tiles = document.createElement("div"); tiles.className = "tiles";
+    [...g.pieces].sort((a, b) => S.pieces[a].first_s - S.pieces[b].first_s).forEach((k) => tiles.appendChild(tile(k)));
+    card.appendChild(meta); card.appendChild(tiles); main.appendChild(card);
+  }
 }
 
 function groupCard(g, mine) {
@@ -256,7 +340,7 @@ function openPiece(k) {
 $("modal").onclick = (e) => { if (e.target.id === "modal") $("modal").classList.remove("show"); };
 
 async function save() {
-  const body = { ours, actions, groups: groups.filter((g) => g.pieces.length).map((g) => ({ id: g.id, team: g.team, name: g.name || "", pieces: g.pieces })) };
+  const body = { ours, actions, not_ours: [...notOurs], groups: groups.filter((g) => g.pieces.length).map((g) => ({ id: g.id, team: g.team, name: g.name || "", pieces: g.pieces })) };
   const r = await fetch("/api/save", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   if (!r.ok) { alert("Not saved: " + (await r.text())); return; }
   S.saved_at = (await r.json()).saved_at; setDirty(false);

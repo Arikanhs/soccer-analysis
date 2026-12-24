@@ -1,15 +1,20 @@
 """`saha review identities <match>`: a local page to check and fix who is who (Phase M4).
 
 The identity stage groups a match's pieces into players. The page shows each team's groups as
-rows of crops, one per piece, biggest group first. The captain names our players' groups, moves
+rows of crops, one per piece, biggest group first; it opens on our team, since only our players
+are identified for now (captain, 2026-12-24). The captain names our players' groups, moves
 pieces that are in the wrong group, merges groups that are one player, puts pieces that hold two
-or more people (a swap the cuts missed) under "mixed", and says which team is ours; Save writes the result to data/matches/<match_id>/labels/identities.json (never in git):
+or more people (a swap the cuts missed) under "mixed", and says which team is ours. Rows filed
+under the opponents or the referee that look like our team are listed under "Maybe ours", each
+with the named row it looks most like (moved there in one click, or marked not ours). Save writes
+the result to data/matches/<match_id>/labels/identities.json (never in git):
 
     {"match_id": ..., "saved_at": ..., "by": "captain", "ours": "A",
      "groups": [{"id": "A1", "team": "A", "name": "...", "pieces": [[track_id, piece], ...]},
                 {"id": "mixed", "team": "mixed", ...}],
      "pieces": {"<track_id>:<piece>": {"first_frame": ..., "last_frame": ...}, ...},
      "actions": {"moved": 12, "merged": 3, "named": 6, "team_changed": 1, "mixed": 2, ...},
+     "not_ours": ["B23", ...],
      "started_from": {"identity_created_at": ..., "embedder": ...}}
 
 Saved labels are training data for the embedder, the seed of the gallery (named players carry to
@@ -60,7 +65,9 @@ def roster() -> list[str]:
 def build_state(match_id: str) -> dict[str, Any]:
     """Everything the page shows: groups (saved labels if any, else the stage's), pieces with
     their crops, the teams' colours, which team is ours, suggested names."""
+    from saha_ml.identity.config import load_identity_config
     from saha_ml.identity.crops import identity_dir, load_crops
+    from saha_ml.identity.embed import embed_match
     from saha_ml.identity.group import GROUPS, PIECES
     from saha_ml.identity.split import crop_pieces
     from saha_ml.ingest.pipeline import load_ingested
@@ -83,6 +90,13 @@ def build_state(match_id: str) -> dict[str, Any]:
         zip(crops["track_id"].to_numpy(), crop_pieces(match_id, crops), strict=True)
     ):
         crop_rows.setdefault(f"{int(t)}:{int(p)}", []).append(i)
+    cfg = load_identity_config()
+    emb = embed_match(match_id, cfg.embedder, cfg, log=lambda _: None)
+    emb = emb / np.maximum(np.linalg.norm(emb, axis=1, keepdims=True), 1e-9)
+    looks = {}  # each piece's look: its crops' mean embedding, unit length (for "Maybe ours")
+    for key, rows in crop_rows.items():
+        m = emb[rows].mean(0)
+        looks[key] = np.round(m / max(float(np.linalg.norm(m)), 1e-9), 3).tolist()
     out_pieces = {}
     stage_groups: dict[str, dict[str, Any]] = {}
     for i, key in enumerate(
@@ -135,6 +149,9 @@ def build_state(match_id: str) -> dict[str, Any]:
         "roster": roster(),
         "suggestions": suggest_names(match_id) if not saved else {},
         "nearest": info.get("nearest", {}),
+        "looks": {k: v for k, v in looks.items() if k in out_pieces},
+        "maybe_ours_margin": cfg.review.maybe_ours_margin,
+        "not_ours": saved.get("not_ours", []) if saved else [],
         "started_from": {
             "identity_created_at": info.get("created_at"),
             "embedder": info.get("embedder"),
@@ -170,6 +187,7 @@ def save_labels(match_id: str, body: dict[str, Any], state: dict[str, Any]) -> P
             for k in sorted(used)
         },
         "actions": body.get("actions", {}),
+        "not_ours": sorted(set(body.get("not_ours") or [])),  # "Maybe ours" rows judged not ours
         "started_from": state["started_from"],
     }
     path = labels_path(match_id)

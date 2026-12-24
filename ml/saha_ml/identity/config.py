@@ -72,6 +72,10 @@ class GroupCheck(ConfigModel):
     hidden_share: float = Field(gt=0, lt=1)
 
 
+class Review(ConfigModel):
+    maybe_ours_margin: float = Field(ge=-1, le=1)
+
+
 class IdentityConfig(ConfigModel):
     every_n_frames: int = Field(ge=1)
     min_height_px: float = Field(gt=0)
@@ -89,6 +93,7 @@ class IdentityConfig(ConfigModel):
     group: Group
     group_check: GroupCheck
     head: Head
+    review: Review
 
     @model_validator(mode="after")
     def _known(self) -> IdentityConfig:

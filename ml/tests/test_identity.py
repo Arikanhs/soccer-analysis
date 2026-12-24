@@ -3,6 +3,9 @@ players under constraints, the free grouping check, and the gallery's name sugge
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import numpy as np
 
 from saha_ml.identity import freecheck as fc
@@ -253,3 +256,27 @@ def test_each_group_gets_its_most_alike_group_it_could_still_join() -> None:
     cannot[1, 2] = cannot[2, 1] = True  # seen together: group 2 can't join group 0
     out = nearest_groups(v @ v.T, np.ones(4), cannot, label)
     assert [o for o, _ in out[2]] == [3] and out[0][0][0] == 3
+
+
+def test_identity_eval_history_leads_with_our_team(tmp_path: Path) -> None:
+    from saha_ml.progress import from_identity_eval
+
+    def team(acc: float, people: int) -> dict[str, float | int]:
+        return {"purity": 0.9, "completeness": acc, "identity_accuracy": acc, "boxes": 10,
+                "people": people, "groups": 2 * people}  # fmt: skip
+
+    report = {
+        "match_id": "2026-10-21", "golden": True, "created_at": "2026-12-24T06:00:00+00:00",
+        "labels": {"actions": {"moved": 3}}, "identity": {"embedder": "head"},
+        "results": {"all": team(0.8, 40), "A": team(0.5, 11), "B": team(1.0, 29),
+                    "our_team": "A", "named_accuracy": None},
+    }  # fmt: skip
+    path = tmp_path / "results.json"
+    path.write_text(json.dumps(report))
+    (e,) = from_identity_eval(path)
+    assert e["metrics"]["identity_accuracy"] == 0.5 and e["labeled"]["people"] == 11
+    assert e["subject"].endswith("our team")
+    del report["results"]["our_team"]  # an older report: all teams together
+    path.write_text(json.dumps(report))
+    (e,) = from_identity_eval(path)
+    assert e["metrics"]["identity_accuracy"] == 0.8 and "unchecked" in e["notes"][-1]

@@ -6,7 +6,7 @@ Video analytics for our amateur 6v6 (halı saha) team. An offline ML pipeline (`
 
 **M4 (teams + identity) started on 2026-12-23** on branch `phase-m4`. Phase 0, M1, W1, M2 and M3 are merged into `main` (M3 in PR #6).
 
-- **Goal:** know who is who. Each track piece gets a team (ours, the opponent's, or the referee), the goalkeepers are found, and our players get their names. Opponents need no names (captain, 2026-12-23): "Opponent #7 in this match" is enough.
+- **Goal:** know who is who. Each track piece gets a team (ours, the opponent's, or the referee), the goalkeepers are found, and our players get their names. **Opponents aren't identified for now** (captain, 2026-12-23, again 2026-12-24): only our players are grouped, named and checked, and identity accuracy is our team's.
 - **Done when** (brief): identity accuracy is reported on the golden match, and the captain can fix the remaining errors in a few minutes per match.
 - **Plan (proposed 2026-12-23; brief §7.6):**
   1. **Teams:** cluster kit colours per match on each person's shirt (turf masked) and vote per track piece. Goalkeepers by position and colour, the referee as their own colour. This fixes M2's yellow referee and M3's role flicker. OpenCV's k-means, so no new library.
@@ -15,9 +15,9 @@ Video analytics for our amateur 6v6 (halı saha) team. An offline ML pipeline (`
   4. **`saha review identities`:** a local page listing pieces (thumbnails, suggested name, confidence) to confirm or fix. Corrections are saved as training data.
   5. **Identity accuracy on golden:** its pieces are labeled through that tool, pre-filled for the captain to check.
 - **Needed from the captain:**
-  - check golden's pre-filled groups: `cd ml && uv run saha review identities 2026-10-21` (name our players, move wrong pieces, merge, Save). Then `saha identity eval 2026-10-21` gives identity accuracy. One training match checked the same way would let the settings be tuned on real labels;
-  - the roster: names and shirt numbers, kept in `data/` (`data/roster.json`: `{"players": [{"name": ...}]}` fills the page's name list), never in git;
-  - who has a numbered shirt (some shirts have none, by the footage);
+  - golden: our team was checked and saved (2026-12-24). Left: the page's new "Maybe ours" rows (restart `cd ml && uv run saha review identities 2026-10-21`), and one name typed with a number in it (the roster's spelling keeps names the same across matches). Then `saha identity eval 2026-10-21` again;
+  - one rostered player wasn't found on golden: did they play, and how do they look?
+  - one training match checked the same way, so the settings can be tuned on real labels, and should golden's names seed that match's name suggestions (golden's labels never enter the gallery now)?
   - our kit in each match (white on all five so far);
   - open on the crop sheets: is `2026-11-26` kit 6 (white, not in the captain's list) ours? And the two crops read by eye: `2026-11-26` #73 (the referee) and `2026-12-09` #73 (their keeper).
 - **Carried over from M3:**
@@ -45,9 +45,11 @@ Video analytics for our amateur 6v6 (halı saha) team. An offline ML pipeline (`
   - **Free check, each match held out:** AUC 0.913 and rank-1 81.7%, against 0.838 and 61.0% for the features joined. Colour alone beat every pretrained model (DINOv2 small and base, SigLIP).
   - **Swaps inside pieces, by look:** a piece is cut where its crops' look changes by 0.3 or more (2 or more crops a side), at the frame where another person covers its box most. A part that looks like the other team moves. 39–69 cuts a match; by eye 16 of 20 (`2026-11-11`) and 17 of 20 (`2026-12-09`) are real swaps, many across teams; team moves 22 of 24 right. A later part is numbered piece + 100 × its part.
   - **Grouping:** average linkage per team, never across "seen together" or "too far to reach in time". The bar is the 0.7 quantile of seen-together similarities. Free check: 60.9% of split pieces rejoined, 2.0% of hidden two-people pairs wrongly joined. 21–37 groups per team on the five matches.
-  - **Review page** `saha review identities <match>` (localhost): name, move, merge, and a bin for pieces holding two people; each row suggests the row it looks most like that it could still join (one-click merge). Save writes `labels/identities.json`. Pre-filled on all five matches, golden too.
+  - **Review page** `saha review identities <match>` (localhost): name, move, merge, and a bin for pieces holding two people; each row suggests the row it looks most like that it could still join (one-click merge). Save writes `labels/identities.json`. Pre-filled on all five matches, golden too. It opens on our team; **"Maybe ours"** lists rows filed under the opponents or the referee that look nearer our team than theirs, each with the named player it looks most like (one-click move, or "not ours", saved).
+  - **The roster** is in `data/roster.json` (2026-12-24, never in git): 11 players, with shirt numbers where worn (only sometimes) and two looks (a keeper's colour, a distinctive shirt).
+  - **Identity accuracy on golden, our team** (2026-12-24, the captain's check of the pre-filled groups, 92 corrections): 49.1%, purity 95.0%, completeness 49.4%; 11 people were in 27 groups. The stage rarely mixes our players but splits each into about 2.5 groups. The all-teams figure (75.4%) scores the unchecked opponents' groups against themselves, so it isn't a measure. Then 9 rows under the opponents or the referee looked like ours, some clearly (the keeper's colour, a distinctive shirt): not yet in the labels.
   - **Gallery:** names saved on training matches are suggested on the next match's groups of our team (each name once). Untested until names exist.
-  - **Open:** identity accuracy on golden (needs the captain's check); the head retrained on the cut pieces; motion linking of pieces; a part that is the referee stays with its team.
+  - **Open:** the head retrained on the cut pieces; motion linking of pieces; a part that is the referee stays with its team.
 
 ### M3 results (merged 2026-12-23, PR #6)
 
