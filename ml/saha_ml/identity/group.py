@@ -1,6 +1,8 @@
 """Pieces grouped into players, per match (`--stage identity`, Phase M4).
 
-Per team (A, B and the referee apart; keepers count in their team), each piece with crops is
+First, pieces are cut where their crops' looks change (a swap the earlier cuts missed:
+saha_ml/identity/split.py); a later part is numbered piece + 100 × its part. Then per team (A, B
+and the referee apart; keepers count in their team), each piece with crops is
 described by the mean of its crops' embeddings (embedder: configs/identity.yaml). Two pieces can
 never be one person when:
 - they were seen together (`min_common_frames`, boxes apart: `max_common_iou`);
@@ -13,13 +15,13 @@ team's pieces seen together (certainly two people): each match sets its own bar,
 light. Groups are numbered per team by screen time (A1 has the most boxes).
 
 data/matches/<match_id>/identity/
-    pieces.parquet  one row per teams-stage piece: track_id, piece, team, role, group (null:
+    pieces.parquet  one row per piece (teams-stage pieces, cut): track_id, piece, team, role, group (null:
                     no crops, or no team), crops, boxes, first/last frame, fit (its mean
                     similarity to the rest of its group; null when alone)
     boxes.parquet   one row per row of the positions stage's people table: frame, track_id,
                     piece, group
     groups.json     each group's team, pieces, boxes, seconds, first and last second; the bars
-                    used; counts; the settings and inputs
+                    used; the cuts inside pieces; counts; the settings and inputs
 """
 
 from __future__ import annotations
@@ -252,6 +254,7 @@ def run_identity(
 ) -> Path:
     from saha_ml.identity.crops import CROPS_INFO, load_crops
     from saha_ml.identity.embed import embed_match
+    from saha_ml.identity.split import cut_pieces
 
     started = time.monotonic()
     cfg = config or load_identity_config()
@@ -261,6 +264,9 @@ def run_identity(
     emb = embed_match(match_id, cfg.embedder, cfg, log=log)
     box, pieces, fps, n_rows = piece_table(match_id)
     key = np.column_stack([crops["track_id"].to_numpy(), crops["piece"].to_numpy()])
+    box, pieces, key, cuts = cut_pieces(
+        box, pieces, key.astype(np.int64), crops["frame"].to_numpy(), emb, cfg.cut
+    )
     group, fit, report = assign_groups(box, pieces, key, emb, fps, cfg.group)
     crops_per_piece = report.pop("crops")
 
@@ -323,10 +329,11 @@ def run_identity(
         "match_id": match_id,
         "embedder": cfg.embedder,
         **report,
+        "inner_cuts": cuts,
         "kept_boxes": kept_boxes,
         "grouped_boxes": grouped_boxes,
         "groups": groups,
-        "settings": cfg.group.model_dump(),
+        "settings": {"group": cfg.group.model_dump(), "cut": cfg.cut.model_dump()},
         "crops": json.loads((folder / CROPS_INFO).read_text()).get("created_at"),
         "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "git_commit": git_commit(),
@@ -334,7 +341,9 @@ def run_identity(
     (folder / GROUPS).write_text(json.dumps(info, indent=1, default=float) + "\n", encoding="utf-8")
     per_team = ", ".join(f"{t} {n}" for t, n in report["groups_per_team"].items())
     log(
-        f"{match_id}: {report['pieces_with_crops']} of {report['pieces']} pieces grouped into "
+        f"{match_id}: {cuts['pieces_cut']} pieces cut where their looks change "
+        f"({cuts['parts_moved_team']} parts moved team); "
+        f"{report['pieces_with_crops']} of {report['pieces']} pieces grouped into "
         f"groups ({per_team}); boxes with a group {100 * grouped_boxes / max(kept_boxes, 1):.1f}%; "
         f"{time.monotonic() - started:.0f} s"
     )

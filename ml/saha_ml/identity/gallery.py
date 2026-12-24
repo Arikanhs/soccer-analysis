@@ -37,6 +37,7 @@ def _crop_index(match_id: str) -> tuple[dict[str, list[int]], np.ndarray] | None
     from saha_ml.identity.config import load_identity_config
     from saha_ml.identity.crops import load_crops
     from saha_ml.identity.embed import embed_match
+    from saha_ml.identity.split import crop_pieces
 
     crops = load_crops(match_id)
     if crops is None:
@@ -45,7 +46,7 @@ def _crop_index(match_id: str) -> tuple[dict[str, list[int]], np.ndarray] | None
     emb = embed_match(match_id, cfg.embedder, cfg, log=lambda _: None)
     rows: dict[str, list[int]] = {}
     for i, (t, p) in enumerate(
-        zip(crops["track_id"].to_numpy(), crops["piece"].to_numpy(), strict=True)
+        zip(crops["track_id"].to_numpy(), crop_pieces(match_id, crops), strict=True)
     ):
         rows.setdefault(f"{int(t)}:{int(p)}", []).append(i)
     return rows, emb

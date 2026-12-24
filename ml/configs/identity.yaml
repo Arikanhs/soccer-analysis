@@ -50,6 +50,18 @@ bakeoff:
   min_piece_crops: 6
   max_pairs: 200000
 
+# Swaps inside a piece (`--stage identity`, before grouping), by the embedder's looks: a piece's
+# crops in time order are split into a first and a last run where they differ most (the lower
+# within-run mean similarity minus the between-run one); cut if that is at least min_change,
+# with min_side crops a side, up to max_cuts a piece. The cut goes where the piece's box is most
+# covered by another person's between the two runs (swaps happen as players cross). A part that
+# looks more like the other team than its own by team_margin (each team's mean look) moves.
+cut:
+  min_change: 0.3
+  min_side: 2
+  max_cuts: 2
+  team_margin: 0.05
+
 # Grouping pieces into players (`--stage identity`), per match and per team (A, B and the
 # referee apart; keepers in their team). A piece is described by the mean of its crops'
 # embeddings (pieces without a crop are left out). Two pieces can never be one person if they

@@ -566,53 +566,48 @@ Labeled: 1016282 pairs, 4928 pieces.
 
 ### free grouping check: 2026-11-11
 
-Labeled: 1368 split pieces, 2824 hidden pairs.
-
-| Date | Model | Split pieces rejoined % | Two people joined % | Groups, team A | Groups, team B | Notes |
-|---|---|--:|--:|--:|--:|---|
-| 2026-12-24 | head, bar at the 0.7 quantile | **51.1** | **2.2** | 34 | 40 |  |
-| 2026-12-24 | colour+siglip, bar at the 0.7 quantile | 40.6 | 3.4 | 46 | 65 |  |
-| 2026-12-24 | colour, bar at the 0.7 quantile | 32.9 | 3.2 | 46 | 61 |  |
+| Date | Model | Labeled | Split pieces rejoined % | Two people joined % | Groups, team A | Groups, team B | Notes |
+|---|---|---|--:|--:|--:|--:|---|
+| 2026-12-24 | head, bar at the 0.7 quantile | 1368 split pieces, 2824 hidden pairs | 51.1 | 2.2 | 34 | 40 |  |
+| 2026-12-24 | colour+siglip, bar at the 0.7 quantile | 1368 split pieces, 2824 hidden pairs | 40.6 | 3.4 | 46 | 65 |  |
+| 2026-12-24 | colour, bar at the 0.7 quantile | 1368 split pieces, 2824 hidden pairs | 32.9 | 3.2 | 46 | 61 |  |
+| 2026-12-24 | head, bar at the 0.7 quantile | 1338 split pieces, 2927 hidden pairs | **52.9** | **2.0** | 36 | 39 |  |
 
 ### free grouping check: 2026-11-26
 
-Labeled: 1133 split pieces, 2566 hidden pairs.
-
-| Date | Model | Split pieces rejoined % | Two people joined % | Groups, team A | Groups, team B | Notes |
-|---|---|--:|--:|--:|--:|---|
-| 2026-12-24 | head, bar at the 0.7 quantile | **61.4** | **1.7** | 25 | 32 |  |
-| 2026-12-24 | colour+siglip, bar at the 0.7 quantile | 45.0 | 2.6 | 45 | 52 |  |
-| 2026-12-24 | colour, bar at the 0.7 quantile | 43.7 | 3.0 | 41 | 44 |  |
+| Date | Model | Labeled | Split pieces rejoined % | Two people joined % | Groups, team A | Groups, team B | Notes |
+|---|---|---|--:|--:|--:|--:|---|
+| 2026-12-24 | head, bar at the 0.7 quantile | 1133 split pieces, 2566 hidden pairs | 61.4 | **1.7** | 25 | 32 |  |
+| 2026-12-24 | colour+siglip, bar at the 0.7 quantile | 1133 split pieces, 2566 hidden pairs | 45.0 | 2.6 | 45 | 52 |  |
+| 2026-12-24 | colour, bar at the 0.7 quantile | 1133 split pieces, 2566 hidden pairs | 43.7 | 3.0 | 41 | 44 |  |
+| 2026-12-24 | head, bar at the 0.7 quantile | 1117 split pieces, 2623 hidden pairs | **61.5** | 1.7 | 25 | 27 |  |
 
 ### free grouping check: 2026-12-02
 
-Labeled: 1111 split pieces, 2413 hidden pairs.
-
-| Date | Model | Split pieces rejoined % | Two people joined % | Groups, team A | Groups, team B | Notes |
-|---|---|--:|--:|--:|--:|---|
-| 2026-12-24 | head, bar at the 0.7 quantile | **60.9** | **1.7** | 24 | 23 |  |
-| 2026-12-24 | colour+siglip, bar at the 0.7 quantile | 50.1 | 2.8 | 55 | 36 |  |
-| 2026-12-24 | colour, bar at the 0.7 quantile | 45.7 | 2.6 | 47 | 30 |  |
+| Date | Model | Labeled | Split pieces rejoined % | Two people joined % | Groups, team A | Groups, team B | Notes |
+|---|---|---|--:|--:|--:|--:|---|
+| 2026-12-24 | head, bar at the 0.7 quantile | 1111 split pieces, 2413 hidden pairs | 60.9 | **1.7** | 24 | 23 |  |
+| 2026-12-24 | colour+siglip, bar at the 0.7 quantile | 1111 split pieces, 2413 hidden pairs | 50.1 | 2.8 | 55 | 36 |  |
+| 2026-12-24 | colour, bar at the 0.7 quantile | 1111 split pieces, 2413 hidden pairs | 45.7 | 2.6 | 47 | 30 |  |
+| 2026-12-24 | head, bar at the 0.7 quantile | 1088 split pieces, 2472 hidden pairs | **64.0** | 2.3 | 20 | 25 |  |
 
 ### free grouping check: 2026-12-09
 
-Labeled: 1070 split pieces, 1973 hidden pairs.
-
-| Date | Model | Split pieces rejoined % | Two people joined % | Groups, team A | Groups, team B | Notes |
-|---|---|--:|--:|--:|--:|---|
-| 2026-12-24 | head, bar at the 0.7 quantile | **67.9** | **2.1** | 20 | 26 |  |
-| 2026-12-24 | colour+siglip, bar at the 0.7 quantile | 49.6 | 3.4 | 47 | 57 |  |
-| 2026-12-24 | colour, bar at the 0.7 quantile | 46.3 | 4.1 | 45 | 46 |  |
+| Date | Model | Labeled | Split pieces rejoined % | Two people joined % | Groups, team A | Groups, team B | Notes |
+|---|---|---|--:|--:|--:|--:|---|
+| 2026-12-24 | head, bar at the 0.7 quantile | 1070 split pieces, 1973 hidden pairs | **67.9** | **2.1** | 20 | 26 |  |
+| 2026-12-24 | colour+siglip, bar at the 0.7 quantile | 1070 split pieces, 1973 hidden pairs | 49.6 | 3.4 | 47 | 57 |  |
+| 2026-12-24 | colour, bar at the 0.7 quantile | 1070 split pieces, 1973 hidden pairs | 46.3 | 4.1 | 45 | 46 |  |
+| 2026-12-24 | head, bar at the 0.7 quantile | 1054 split pieces, 2014 hidden pairs | 67.2 | 2.2 | 18 | 32 |  |
 
 ### free grouping check: 4 training matches together
 
-Labeled: 4682 split pieces, 9776 hidden pairs.
-
-| Date | Model | Split pieces rejoined % | Two people joined % | Notes |
-|---|---|--:|--:|---|
-| 2026-12-24 | head, bar at the 0.7 quantile | **59.8** | **1.9** |  |
-| 2026-12-24 | colour+siglip, bar at the 0.7 quantile | 46.0 | 3.0 |  |
-| 2026-12-24 | colour, bar at the 0.7 quantile | 41.6 | 3.2 |  |
+| Date | Model | Labeled | Split pieces rejoined % | Two people joined % | Notes |
+|---|---|---|--:|--:|---|
+| 2026-12-24 | head, bar at the 0.7 quantile | 4682 split pieces, 9776 hidden pairs | 59.8 | **1.9** |  |
+| 2026-12-24 | colour+siglip, bar at the 0.7 quantile | 4682 split pieces, 9776 hidden pairs | 46.0 | 3.0 |  |
+| 2026-12-24 | colour, bar at the 0.7 quantile | 4682 split pieces, 9776 hidden pairs | 41.6 | 3.2 |  |
+| 2026-12-24 | head, bar at the 0.7 quantile | 4597 split pieces, 10036 hidden pairs | **60.9** | 2.0 |  |
 
 ## Labeling helpers
 

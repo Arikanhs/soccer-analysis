@@ -409,6 +409,18 @@ The scores are AUC, the share of same-person pairs found at 1% and 5% of two-peo
   Training takes about 2 minutes a head on the Mac. The head the stage uses, `models/identity-head/2026-12-24_v1/`, is trained on all four matches. On a training match, the stage uses the head trained without that match, so the checks there stay held out.
 - **The check's bias:** a piece's crops share a moment, with the same light, place and distance from the camera. A feature that recognises the moment scores well here without recognising the person, and the head learns from exactly these pairs. The grouping check below, and later the captain's labels, measure people across pieces.
 
+#### Swaps inside a piece, by look
+
+The blocked pieces above showed swaps that got past both earlier cuts: two players side by side in one kit, or a short swap across kits. Each piece's crops, in time order, are split into a first and a last run where their looks differ most. The change is the lower of the two runs' mean similarity within, minus the mean similarity between them. The piece is cut if the change is 0.3 or more, with 2 or more crops a side, and up to 2 cuts a piece (`cut` in `configs/identity.yaml`).
+
+- **The cut's frame:** between the two runs' crops, the frame where the piece's box is most covered by another person's (swaps happen as players cross), or halfway if it never is.
+- **The parts:** a later part is numbered piece + 100 × its part. A part that looks more like the other team (by 0.05, against each team's mean look) moves to that team.
+- **Choosing 0.3, by eye** (`2026-11-11`, 16 pieces drawn at random per band, before any cut): 11 of 16 were clearly two people at 0.3 or more, against about 4 of 16 between 0.2 and 0.3 (`2026-12-02`), where blurred crops set it off.
+- **The cuts, by eye** (20 drawn at random, 3 crops before and 3 after):
+  - `2026-11-11`: 16 of 20 are another person after the cut, several of them across teams, and one a referee before and a player after. The 4 needless cuts cost little, since grouping can join the parts again.
+  - `2026-12-09`: 17 of 20, with 3 unclear.
+- **Team moves:** on `2026-11-11`, 22 of 24 moved parts drawn are right, and 2 are unclear (a crop of the boards, a mixed crop). Moving to and from the referee was tried, for 1–5 parts a match. It didn't catch the one player → yellow referee cut seen on `2026-12-09`, so parts move only between A and B.
+
 #### Grouping pieces into players
 
 Per match and per team (A, B and the referee apart; keepers in their team), pieces are merged most alike first: average linkage on each piece's mean embedding. Two pieces are never merged when they:
@@ -428,25 +440,26 @@ Merging stops at a bar: a quantile (`link_quantile`) of the similarities between
 | Colour + SigLIP | 0.7 | 46.0% | 3.0% | 36–65 |
 | Colour + SigLIP | 0.5 | 48.9% | 3.6% | 23–33 |
 | Head | 0.9 | 56.3% | 1.5% | 29–85 |
-| **Head** | **0.7** | **59.8%** | **1.9%** | **20–40** |
+| Head | 0.7 | 59.8% | 1.9% | 20–40 |
 | Head | 0.5 | 60.1% | 2.1% | 16–28 |
+| **Head, after the cuts inside pieces** | **0.7** | **60.9%** | **2.0%** | **18–39** |
 
-The stage uses the head at 0.7. Going down to 0.5 gives fewer groups and hardly more rejoined pieces, at the cost of more wrong merges. For the captain, moving a wrong piece out costs more than merging two groups.
+The stage uses the head at 0.7, after the cuts inside pieces. The check barely sees what the cuts fix, a piece holding two people, so the by-eye sheets above are the cuts' measure. Going down to 0.5 gives fewer groups and hardly more rejoined pieces, at the cost of more wrong merges. For the captain, moving a wrong piece out costs more than merging two groups.
 
-- **Why rejoined stops near 60%:** on `2026-11-11`, 644 of the 707 split pieces that didn't rejoin were blocked: their two halves' groups hold two pieces seen together. A sheet of 13 of them showed two causes:
-  - Some pieces already held two people, a swap the cuts missed: 3 clearly, a few more possibly. The check counts these as failures, though keeping their halves apart is right.
+- **Why rejoined stops near 60%:** before the cuts inside pieces, 644 of the 707 split pieces on `2026-11-11` that didn't rejoin were blocked: their two halves' groups hold two pieces seen together. A sheet of 13 of them showed two causes:
+  - Some pieces already held two people, a swap the cuts missed: 3 clearly, a few more possibly. The check counts these as failures, though keeping their halves apart is right. This led to the cuts inside pieces.
   - Some groups mix teammates in look-alike dark shirts.
 - **Tried and dropped:** a pass after the merges that moved each piece to the group it fits best, then merged groups again. It can undo early wrong merges, but on `2026-11-11` with colour at a 0.9 bar, rejoined fell from 27.9% to 25.1% and wrongly joined rose from 1.7% to 2.5%.
 
 #### Results
 
-| Match | Crops | Pieces with crops | Groups (A / B / referee) | Kept boxes with a group |
-|---|--:|--:|--:|--:|
-| `2026-10-21` (golden) | 18,085 | 1,697 of 2,038 | 24 / 30 / 8 | 95.2% |
-| `2026-11-11` | 19,154 | 1,858 of 2,210 | 35 / 35 / 3 | 96.6% |
-| `2026-11-26` | 15,027 | 1,375 of 1,572 | 25 / 25 / 3 | 97.7% |
-| `2026-12-02` | 14,986 | 1,412 of 1,570 | 23 / 24 / 5 | 98.0% |
-| `2026-12-09` | 15,392 | 1,474 of 1,731 | 19 / 30 / 10 | 96.7% |
+| Match | Crops | Pieces cut by look (parts that moved team) | Pieces with crops | Groups (A / B / referee) | Kept boxes with a group |
+|---|--:|--:|--:|--:|--:|
+| `2026-10-21` (golden) | 18,085 | 55 (36) | 1,753 of 2,094 | 29 / 30 / 9 | 95.2% |
+| `2026-11-11` | 19,154 | 69 (34) | 1,927 of 2,279 | 35 / 37 / 3 | 96.6% |
+| `2026-11-26` | 15,027 | 52 (33) | 1,427 of 1,624 | 29 / 29 / 3 | 97.7% |
+| `2026-12-02` | 14,986 | 39 (17) | 1,451 of 1,609 | 21 / 24 / 5 | 98.0% |
+| `2026-12-09` | 15,392 | 42 (25) | 1,516 of 1,773 | 21 / 31 / 9 | 96.7% |
 
 - Pieces without a crop are short, or always small or covered; their boxes have no group.
 - **Review** (`saha review identities <match>`, served on localhost only): each team's groups as rows of crops, one per piece. The captain names our players, moves wrong pieces, merges groups that are one player, and puts pieces that hold two or more people in their own bin. Save writes `labels/identities.json` in the match folder (never in git). Golden's saved labels are what identity accuracy is scored on (`saha identity eval`): purity, completeness, and one-to-one accuracy over boxes. The bin's pieces are left out and counted.
@@ -455,7 +468,7 @@ The stage uses the head at 0.7. Going down to 0.5 gives fewer groups and hardly 
   - identity accuracy on golden, which needs the captain's check of its pre-filled groups;
   - names (the roster);
   - shirt numbers (step 3);
-  - a fine-tune on confirmed pieces;
+  - a fine-tune on confirmed pieces, and the head retrained on the cut pieces (its training pairs still hold the swaps the cuts now find);
   - linking a piece to one that starts where it ended moments before.
 
 ## Test matches

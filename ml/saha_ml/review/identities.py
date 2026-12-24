@@ -62,6 +62,7 @@ def build_state(match_id: str) -> dict[str, Any]:
     their crops, the teams' colours, which team is ours, suggested names."""
     from saha_ml.identity.crops import identity_dir, load_crops
     from saha_ml.identity.group import GROUPS, PIECES
+    from saha_ml.identity.split import crop_pieces
     from saha_ml.ingest.pipeline import load_ingested
     from saha_ml.team.assign import INFO, team_colours, teams_dir
     from saha_ml.team.check import our_letter
@@ -79,7 +80,7 @@ def build_state(match_id: str) -> dict[str, Any]:
     colours = team_colours(teams_info)
     crop_rows: dict[str, list[int]] = {}
     for i, (t, p) in enumerate(
-        zip(crops["track_id"].to_numpy(), crops["piece"].to_numpy(), strict=True)
+        zip(crops["track_id"].to_numpy(), crop_pieces(match_id, crops), strict=True)
     ):
         crop_rows.setdefault(f"{int(t)}:{int(p)}", []).append(i)
     out_pieces = {}

@@ -10,7 +10,8 @@ players, without labels (Phase M4). Training matches only.
   together are always kept apart in real use; the hidden ones stand in for pieces of two
   people at different times, which nothing keeps apart but their looks.
 
-Both come from one run with the identity stage's settings; groups per team are counted too.
+Both come from one run with the identity stage's settings, after its cuts inside pieces; groups
+per team are counted too.
 """
 
 from __future__ import annotations
@@ -85,6 +86,7 @@ def check_match(match_id: str, cfg: IdentityConfig, embedder: str, seed: int = 0
     from saha_ml.identity.crops import load_crops
     from saha_ml.identity.embed import embed_match
     from saha_ml.identity.group import assign_groups, piece_table, seen_together
+    from saha_ml.identity.split import cut_pieces
 
     crops = load_crops(match_id)
     if crops is None:
@@ -95,6 +97,7 @@ def check_match(match_id: str, cfg: IdentityConfig, embedder: str, seed: int = 0
         np.int64
     )
     frame = crops["frame"].to_numpy()
+    box, pieces, key, _ = cut_pieces(box, pieces, key, frame, emb, cfg.cut)
     box, pieces, key, keep, split = split_pieces(
         box, pieces, key, frame, cfg.group_check.split_min_crops
     )
@@ -172,7 +175,11 @@ def run_group_check(
     folder.mkdir(parents=True, exist_ok=True)
     report = {
         "matches": matches,
-        "settings": {"group": cfg.group.model_dump(), "group_check": cfg.group_check.model_dump()},
+        "settings": {
+            "group": cfg.group.model_dump(),
+            "cut": cfg.cut.model_dump(),
+            "group_check": cfg.group_check.model_dump(),
+        },
         "results": results,
         "created_at": stamp.isoformat(timespec="seconds"),
         "git_commit": git_commit(),

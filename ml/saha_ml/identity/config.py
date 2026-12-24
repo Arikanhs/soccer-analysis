@@ -48,6 +48,13 @@ class Group(ConfigModel):
     link_quantile: float = Field(gt=0, le=1)
 
 
+class Cut(ConfigModel):
+    min_change: float = Field(gt=0)
+    min_side: int = Field(ge=1)
+    max_cuts: int = Field(ge=0)
+    team_margin: float = Field(ge=0)
+
+
 class Head(ConfigModel):
     of: list[str]
     hidden: int = Field(ge=8)
@@ -78,6 +85,7 @@ class IdentityConfig(ConfigModel):
     batch_size: int = Field(ge=1)
     device: str
     bakeoff: Bakeoff
+    cut: Cut
     group: Group
     group_check: GroupCheck
     head: Head

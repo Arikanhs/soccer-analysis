@@ -191,3 +191,50 @@ def test_the_eval_leaves_out_pieces_holding_two_people(monkeypatch, tmp_path) ->
     result = json.loads((out / "results.json").read_text())["results"]
     assert result["all"]["boxes"] == 4 and result["all"]["identity_accuracy"] == 1.0
     assert abs(result["mixed_share"] - 2 / 6) < 1e-9
+
+
+def test_a_piece_is_cut_where_its_crops_change_person() -> None:
+    from saha_ml.identity.config import Cut
+    from saha_ml.identity.split import PART, cut_pieces, find_cuts
+
+    cut = Cut(min_change=0.3, min_side=2, max_cuts=2, team_margin=0.05)
+    x, y = np.array([1.0, 0.0, 0.0]), np.array([0.0, 1.0, 0.0])
+    assert find_cuts(np.array([x, x, x, y, y]), cut) == [3]
+    assert find_cuts(np.array([x, x, x, x]), cut) == []
+    assert find_cuts(np.array([x, x, y]), cut) == []  # 2 crops a side at least
+
+    # track 1 piece 0, frames 0-9 (team A); crops at 0, 2, 4 look like x, at 6, 8 like y;
+    # track 2 (team B, looks like y) stands on track 1's box at frame 5: the swap
+    frame = np.r_[np.arange(10), np.arange(10)]
+    boxes = np.tile([0.0, 0.0, 10.0, 20.0], (20, 1))
+    boxes[10:, [0, 2]] += 100
+    boxes[15] = [1, 0, 11, 20]
+    box = {
+        "frame": frame,
+        "track": np.repeat([1, 2], 10),
+        "piece": np.zeros(20, np.int64),
+        "team": np.array(["A"] * 10 + ["B"] * 10, object),
+        "kept": np.ones(20, bool),
+        "boxes": boxes,
+    }
+    pieces = {
+        "track_id": np.array([1, 2]),
+        "piece": np.array([0, 0]),
+        "team": np.array(["A", "B"], object),
+        "role": np.array(["player", "player"], object),
+        "boxes": np.array([10, 10]),
+        "first_frame": np.array([0, 0]),
+        "last_frame": np.array([9, 9]),
+    }
+    key = np.array([[1, 0]] * 5 + [[2, 0]] * 3)
+    crop_frame = np.array([0, 2, 4, 6, 8, 1, 3, 9])
+    emb = np.array([x, x, x, y, y, y, y, y])
+    box2, pieces2, key2, report = cut_pieces(box, pieces, key, crop_frame, emb, cut)
+    assert report["pieces_cut"] == 1 and report["parts_moved_team"] == 1
+    assert box2["piece"][:10].tolist() == [0] * 5 + [PART] * 5  # cut where track 2 stood on it
+    assert key2[:, 1].tolist() == [0, 0, 0, PART, PART, 0, 0, 0]
+    assert pieces2["piece"].tolist() == [0, 0, PART]
+    assert pieces2["last_frame"].tolist() == [4, 9, 9] and pieces2["first_frame"][2] == 5
+    assert pieces2["boxes"].tolist() == [5, 10, 5]
+    assert pieces2["team"].tolist() == ["A", "B", "B"]  # the later part looks like team B
+    assert box2["team"][5:10].tolist() == ["B"] * 5 and box["team"][5] == "A"
