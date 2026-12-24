@@ -717,9 +717,9 @@ def from_identity_eval(path: Path) -> list[Entry]:
     if r["results"].get("named_accuracy") is not None:
         by = (r.get("naming") or {}).get("embedder")
         look = f"look ({by})" if by else "look"
-        notes.append(
-            f"names by {look} and shirt number" if r.get("numbers") else f"names by {look}"
-        )
+        numbers = r.get("numbers") or {}
+        read = " on every box" if numbers.get("boxes") else ""
+        notes.append(f"names by {look} and shirt number{read}" if numbers else f"names by {look}")
     else:
         notes.append("all teams, the unchecked ones included")
     return [

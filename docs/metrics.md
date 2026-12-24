@@ -57,7 +57,9 @@ Labeled: 426 keypoints, 48 frames.
 | 2026-12-24 | identity stage (head), our team | 321810 boxes, 11 people | 48.6 | 94.6 | 48.9 | 15.9 | the captain's corrections: 1 actions; our team: 11 people in 30 groups |
 | 2026-12-24 | identity stage (head), our team | 321810 boxes, 11 people | 48.6 | 94.6 | 48.9 | 23.8 | the captain's corrections: 1 actions; our team: 11 people in 30 groups |
 | 2026-12-24 | identity stage (head), our team | 321810 boxes, 11 people | 48.6 | 94.6 | 48.9 | 23.8 | the captain's corrections: 1 actions; our team: 11 people in 30 groups; names by look and shirt number; the same 2 times |
-| 2026-12-24 | identity stage (head), our team | 321810 boxes, 11 people | 48.6 | 94.6 | 48.9 | **32.8** | the captain's corrections: 1 actions; our team: 11 people in 30 groups; names by look (head-names) and shirt number |
+| 2026-12-24 | identity stage (head), our team | 321810 boxes, 11 people | 48.6 | 94.6 | 48.9 | 32.8 | the captain's corrections: 1 actions; our team: 11 people in 30 groups; names by look (head-names) and shirt number |
+| 2026-12-24 | identity stage (head), our team | 321810 boxes, 11 people | 48.6 | 94.6 | 48.9 | 45.2 | the captain's corrections: 1 actions; our team: 11 people in 30 groups; names by look (head-names) and shirt number on every box |
+| 2026-12-24 | identity stage (head), our team | 321810 boxes, 11 people | 48.6 | 94.6 | 48.9 | **53.1** | the captain's corrections: 1 actions; our team: 11 people in 30 groups; names by look (head-names) and shirt number on every box |
 
 ## Detector
 
@@ -634,11 +636,12 @@ Labeled: 323300 boxes, 17 people.
 | Date | Model | Identity accuracy % | Group purity % | Person completeness % | Our players named right % | Notes |
 |---|---|--:|--:|--:|--:|---|
 | 2026-12-24 | identity stage (head), our team | 43.9 | 90.2 | 44.3 | 15.4 | the captain's corrections: 244 actions; our team: 17 people in 41 groups |
-| 2026-12-24 | identity stage (head), our team | 43.9 | 90.2 | 44.3 | **47.4** | the captain's corrections: 244 actions; our team: 17 people in 41 groups |
+| 2026-12-24 | identity stage (head), our team | 43.9 | 90.2 | 44.3 | 47.4 | the captain's corrections: 244 actions; our team: 17 people in 41 groups |
 | 2026-12-24 | identity stage (head), our team | 43.9 | 90.2 | 44.3 | 43.1 | the captain's corrections: 244 actions; our team: 17 people in 41 groups |
 | 2026-12-24 | identity stage (head), our team | 43.9 | 90.2 | 44.3 | 43.1 | the captain's corrections: 244 actions; our team: 17 people in 41 groups; names by look and shirt number |
 | 2026-12-24 | identity stage (head), our team | 43.9 | 90.2 | 44.3 | 46.1 | the captain's corrections: 244 actions; our team: 17 people in 41 groups; names by look (head-names) and shirt number |
 | 2026-12-24 | identity stage (head), our team | 43.9 | 90.2 | 44.3 | 37.7 | the captain's corrections: 244 actions; our team: 17 people in 41 groups; names by look (head) and shirt number |
+| 2026-12-24 | identity stage (head), our team | 43.9 | 90.2 | 44.3 | **50.6** | the captain's corrections: 244 actions; our team: 17 people in 41 groups; names by look (head-names) and shirt number on every box; the same 2 times |
 
 ### 2026-11-26: the captain's identities
 
@@ -647,8 +650,9 @@ Labeled: 297681 boxes, 14 people.
 | Date | Model | Identity accuracy % | Group purity % | Person completeness % | Our players named right % | Notes |
 |---|---|--:|--:|--:|--:|---|
 | 2026-12-24 | identity stage (head), our team | 62.0 | 96.0 | 62.0 | 37.6 | the captain's corrections: 88 actions; our team: 14 people in 29 groups; names by look and shirt number |
-| 2026-12-24 | identity stage (head), our team | 62.0 | 96.0 | 62.0 | **57.0** | the captain's corrections: 88 actions; our team: 14 people in 29 groups; names by look (head-names) and shirt number |
+| 2026-12-24 | identity stage (head), our team | 62.0 | 96.0 | 62.0 | 57.0 | the captain's corrections: 88 actions; our team: 14 people in 29 groups; names by look (head-names) and shirt number |
 | 2026-12-24 | identity stage (head), our team | 62.0 | 96.0 | 62.0 | 43.0 | the captain's corrections: 88 actions; our team: 14 people in 29 groups; names by look (head) and shirt number |
+| 2026-12-24 | identity stage (head), our team | 62.0 | 96.0 | 62.0 | **78.5** | the captain's corrections: 88 actions; our team: 14 people in 29 groups; names by look (head-names) and shirt number on every box; the same 2 times |
 
 ## Labeling helpers
 

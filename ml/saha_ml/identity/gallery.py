@@ -23,6 +23,7 @@ come only from the other matches, and nothing trains or tunes on golden's names.
 from __future__ import annotations
 
 import json
+from collections import Counter
 from typing import Any
 
 import numpy as np
@@ -119,11 +120,14 @@ def suggest(
 
     Groups with a shirt number (`numbers`: {group: (number, votes, the roster's players who wear
     it)}) go first, most votes first: the one player who wears it, or among several the one the
-    group looks most like if all of them are in the gallery and it beats the next by `min_margin`
-    (else no name, and the wearers as `options` for the captain). Then by look, most similar first: a group
-    gets its most alike player if the similarity is at least `min_similarity` and beats the next
-    player's by `min_margin`. Never a name to a group in `conflicts` (seen together) with a group
-    that has it already."""
+    group looks most like if all of them are in the gallery, it looks like them at
+    `min_similarity` or more and beats the next by `min_margin` (else no name, and the wearers as
+    `options` for the captain: a player in another shirt than in the gallery looks like neither). A number is a vote, not an
+    answer: if every wearer is in the gallery and the group clearly looks like someone else (by
+    `min_margin`, at `min_similarity` or more; a keeper's shirt read as an outfield number), the
+    look names it instead. Then by look, most similar first: a group gets its most alike player
+    if the similarity is at least `min_similarity` and beats the next player's by `min_margin`.
+    Never a name to a group in `conflicts` (seen together) with a group that has it already."""
     players = gallery["players"]
     groups = list(group_centroids)
     sim = None
@@ -150,11 +154,24 @@ def suggest(
             for c in names
             if sim is not None and group in row and c in col
         }
+        if sim is not None and group in row and len(look) == len(names):
+            best = int(sim[row[group]].argmax())
+            other = float(sim[row[group], best])
+            if (
+                players[best] not in names
+                and other >= min_similarity
+                and other - max(look.values()) >= min_margin
+            ):
+                continue  # clearly someone else by look: the look pass names it
         if len(names) > 1:
             # a shared number: the look chooses only if every wearer's look is known and one
             # stands out; players change shirts between matches, so otherwise the captain does
             ranked_names = sorted(look, key=lambda c: -look[c])
-            if len(look) < len(names) or look[ranked_names[0]] - look[ranked_names[1]] < min_margin:
+            if (
+                len(look) < len(names)
+                or look[ranked_names[0]] < min_similarity
+                or look[ranked_names[0]] - look[ranked_names[1]] < min_margin
+            ):
                 out[group] = {"name": None, "options": sorted(names), "source": "number",
                               "number": number, "votes": n}  # fmt: skip
                 continue
@@ -254,25 +271,57 @@ def suggest_names(match_id: str) -> dict[str, dict[str, Any]]:
     )
 
 
+def group_votes(
+    match_id: str, members: dict[str, list[int]], min_confidence: float
+) -> dict[str, Counter[str]] | None:
+    """Each group's confident number reads: of every box the numbers stage read in the group
+    (the identity stage's groups) if it read boxes, else of the group's crops (`members`: their
+    rows); None without the numbers stage."""
+    import pyarrow.parquet as pq
+
+    from saha_ml.identity.crops import identity_dir
+    from saha_ml.identity.group import BOXES
+    from saha_ml.numbers.read import load_box_numbers, load_numbers
+    from saha_ml.numbers.vote import votes
+
+    box = load_box_numbers(match_id)
+    if box is not None and (identity_dir(match_id) / BOXES).exists():
+        group = pq.read_table(identity_dir(match_id) / BOXES, columns=["group"])["group"]
+        of_row = group.to_pylist()
+        num = box["number"].to_pylist()
+        conf = box["confidence"].to_numpy()
+        reads: dict[str, list[tuple[str, float]]] = {g: [] for g in members}
+        for r, n, c in zip(box["row"].to_numpy(), num, conf, strict=True):
+            g = of_row[int(r)]
+            if g in reads:
+                reads[g].append((n, float(c)))
+        return {g: votes(rs, min_confidence) for g, rs in reads.items()}
+    crops = load_numbers(match_id)
+    if crops is None:
+        return None
+    num = crops["number"].to_pylist()
+    conf = crops["confidence"].to_numpy()
+    return {
+        g: votes(((num[i], conf[i]) for i in rows), min_confidence) for g, rows in members.items()
+    }
+
+
 def group_numbers(
     match_id: str, members: dict[str, list[int]]
 ) -> dict[str, tuple[str, int, list[str]]]:
     """Groups (their crops' rows) with a shirt number by vote that the roster knows: {group:
     (number, votes, the players who wear it)}; empty without the numbers stage or a roster."""
     from saha_ml.numbers.config import load_numbers_config
-    from saha_ml.numbers.read import load_numbers
-    from saha_ml.numbers.vote import group_number, roster_numbers, votes
+    from saha_ml.numbers.vote import group_number, roster_numbers
 
-    reads = load_numbers(match_id)
     wearers = roster_numbers()
-    if reads is None or not wearers:
+    if not wearers:
         return {}
     cfg = load_numbers_config()
-    num = reads["number"].to_pylist()
-    conf = reads["confidence"].to_numpy()
+    counts = group_votes(match_id, members, cfg.min_confidence)
     out = {}
-    for g, rows in members.items():
-        res = group_number(votes(((num[i], conf[i]) for i in rows), cfg.min_confidence), cfg.vote)
+    for g, c in (counts or {}).items():
+        res = group_number(c, cfg.vote)
         if res and res[0] in wearers:
             out[g] = (res[0], res[1], wearers[res[0]])
     return out

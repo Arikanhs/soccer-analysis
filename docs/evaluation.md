@@ -528,6 +528,26 @@ The first head learned only from the free labels, which never say that two piece
 - On `2026-11-26` every name given was right (14 groups); several left unnamed had the right player first by 0.10–0.12. A lower margin isn't safe: on `2026-11-11` the head without that match puts two players named only on golden (never trained on) 0.12–0.14 apart the wrong way. Players the head was never taught are the weak spot, so each newly named match helps.
 - The stage still groups and cuts with the first head, so the saved labels (keyed by its pieces) stay valid.
 
+### Shirt numbers on every box (M4, 2026-12-24)
+
+The crops are 12 a piece, about a fifth of the boxes that could be cropped. The numbers stage now also reads every croppable box of our team (`boxes` in `configs/numbers.yaml`: every 6th frame, the body in the picture, not overlapping another person, 60 px or taller), straight from the video, with the windows cut from the box at full resolution. The votes count these reads where they exist.
+
+- **Reads per match:** 31–39 thousand boxes of our team, 3.5–4.5 min each on the Mac. Confident reads: 2.5–3.8% of boxes, against 1.2–3.6% of crops (full resolution reads better): 2–5 times as many confident reads, though the crops' count includes the opponents.
+- **The vote kept its settings** (0.9, 5 votes, half). On `2026-11-11` and `2026-11-26`, every wrong number at them was the keeper's green shirt read as an outfield player's number, or a mixed group reading the shared number (only offered as a choice). Groups numbered: 3 → 11 on `2026-11-26`; 10 → 12 on `2026-11-11`.
+- **A number is a vote, not an answer** (as the brief says): if every wearer is in the gallery and the group clearly looks like someone else (margin 0.15, similarity 0.85 or more), the look names it. That is how the keeper's groups keep their name despite the shirt's number.
+- **A shared number is settled by look only at the look's own bar** (similarity 0.85 or more to the chosen wearer, as well as the margin): a player in a shirt the gallery hasn't seen looks like neither wearer. This came from golden: in a shirt unlike their training-match one, a player sharing 10 got the other wearer's name on 3 groups at 0.73–0.78. The captain had said they sometimes wear another shirt. The training matches didn't change.
+- **Names given automatically** (each match from the other two labelled matches; the head taught with names):
+
+| Match | Numbers on crops | On every box | And the shared-number bar |
+|---|--:|--:|--:|
+| golden `2026-10-21` (test) | 32.8% | **45.2%** (blind) | 53.1% (after seeing golden's errors) |
+| `2026-11-11` | 46.1% | 50.7% | 50.7% |
+| `2026-11-26` | 57.0% | 78.5% | 78.5% |
+
+- **Names given, right:** golden 13 of 13 groups (4 more offered as a choice of two); `2026-11-11` 15 of 16 (the miss: a mixed group of 480 boxes); `2026-11-26` 18 of 18.
+- Golden's 53.1% is no longer a blind figure: the shared-number bar was added after its three wrong names were seen (it doesn't tune a number, and it leaves the training matches as they were). 45.2% is the blind one.
+- **Left unnamed** are mostly players who wore no number that day and whom the head wasn't taught (two players named only on golden), and mixed groups.
+
 ## Test matches
 
 A test match gives held-out labels only: no model trains on it, so a held-out set can measure a match no model has seen. Unlike a golden match, it isn't labeled end to end. Test matches are listed under `test_matches` in `ml/configs/golden.yaml`.

@@ -22,6 +22,19 @@ batch_size: 256
 device: auto
 min_confidence: 0.9
 
+# Every box: besides the crops (12 a piece), every box of our team the appearance stage could crop
+# (identity.yaml: every 6th frame, the body in the picture, not overlapping another person) and at
+# least min_height_px tall is read straight from the video, the windows cut from the box at full
+# resolution; both teams where the match doesn't say which is ours. The votes count these reads
+# (a superset of the crops' boxes) where there are some. Remove the block to read crops only.
+# 2026-12-24: 36-39 thousand boxes of our team on 2026-11-11 and 2026-11-26, about 4 min each;
+# confident reads 3.8% and 2.6% of boxes, against 3.6% and 1.2% of crops (full resolution reads
+# better). The vote kept its settings: on both matches every wrong number at them was the keeper's
+# shirt read as an outfield number (the look overrides it: saha_ml/identity/gallery.py) or a
+# mixed group reading a shared number (only offered as a choice).
+boxes:
+  min_height_px: 60
+
 # A group of our team takes the number most read on its crops if it has min_votes reads or more
 # and min_share or more of the group's reads; the roster turns it into a name (one player with
 # that number), or the look chooses among the players who share it. On 2026-11-11's 37 groups of

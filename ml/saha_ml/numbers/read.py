@@ -5,7 +5,16 @@ configs/numbers.yaml, each squeezed to PARSeq's 32 x 128 input as its training w
 read. Per crop the most confident read of one or two digits is kept, with its confidence (the
 product of its tokens' probabilities, the end token's included) and window; a crop with none has
 an empty read. Output: identity/numbers.parquet (one row per crop, in the crops' order) and
-identity/numbers.json. Votes per group, and names from them, are in saha_ml/numbers/vote.py.
+identity/numbers.json.
+
+With `boxes` set, every box of our team the appearance stage could crop (identity.yaml: every
+few frames, the body in the picture, not overlapping another person) at least
+`boxes.min_height_px` tall is read too, straight from the video: the windows are cut from the box
+at full resolution. That is several times the crops' reads (a superset of their boxes), in
+identity/numbers_boxes.parquet (one row per box: its row in the people table). Both teams are
+read where the match doesn't say which is ours. Votes per group, and names from them, are in
+saha_ml/numbers/vote.py and saha_ml/identity/gallery.py: the boxes' reads where there are some,
+else the crops'.
 """
 
 from __future__ import annotations
@@ -25,6 +34,7 @@ from saha_ml.numbers.config import NumbersConfig, load_numbers_config
 from saha_ml.paths import models_dir
 
 NUMBERS = "numbers.parquet"
+NUMBERS_BOXES = "numbers_boxes.parquet"
 NUMBERS_INFO = "numbers.json"
 INPUT = (32, 128)  # the model's input, height and width
 
@@ -113,7 +123,9 @@ def run_numbers(
         confs.append(c)
         windows += w
     conf = np.concatenate(confs) if confs else np.zeros(0)
+    crop_seconds = round(time.monotonic() - started, 1)
     folder = identity_dir(match_id)
+    boxes_info = read_boxes(match_id, model, tokenizer, cfg, device, log) if cfg.boxes else None
     pq.write_table(
         pa.table({
             "row": crops["row"],
@@ -134,7 +146,8 @@ def run_numbers(
         "reads": sum(bool(t) for t in texts),
         "confident_reads": confident,
         "min_confidence": cfg.min_confidence,
-        "seconds": round(time.monotonic() - started, 1),
+        "seconds": crop_seconds,
+        "boxes": boxes_info,
     }
     (folder / NUMBERS_INFO).write_text(json.dumps(info, indent=1) + "\n", encoding="utf-8")
     log(
@@ -142,6 +155,134 @@ def run_numbers(
         f"confident reads ({100 * confident / max(len(texts), 1):.1f}%)"
     )
     return folder / NUMBERS
+
+
+def box_rows(match_id: str, cfg: NumbersConfig) -> tuple[np.ndarray, np.ndarray, np.ndarray, Any]:
+    """The people-table rows to read (croppable boxes of our team, or of both teams if the match
+    doesn't say, at least `boxes.min_height_px` tall), every row's frame and box, and which
+    team was read (None: both)."""
+    from saha_ml.identity.config import load_identity_config
+    from saha_ml.identity.crops import candidates
+    from saha_ml.ingest.pipeline import load_ingested
+    from saha_ml.pitch.positions import load_people
+    from saha_ml.team.assign import BOXES, teams_dir
+    from saha_ml.team.check import our_letter
+    from saha_ml.track.tracking import track_dir
+
+    assert cfg.boxes is not None
+    meta = load_ingested(match_id)
+    people = load_people(match_id)
+    team = np.asarray(
+        pq.read_table(teams_dir(match_id) / BOXES, columns=["team"])["team"].to_pylist(), object
+    )
+    tracks = pq.read_table(track_dir(match_id) / "tracks.parquet", columns=["x1", "y1", "x2", "y2"])
+    if not (people.num_rows == len(team) == tracks.num_rows):
+        raise RuntimeError(f"{match_id}: tracks, positions and teams differ; rerun them")
+    frame = people["frame"].to_numpy().astype(np.int64)
+    boxes = np.column_stack([tracks[c].to_numpy() for c in ("x1", "y1", "x2", "y2")]).astype(float)
+    cand = candidates(
+        frame,
+        people["kept"].to_numpy(),
+        np.asarray(people["status"].to_pylist(), object),
+        boxes,
+        meta.video.width,
+        meta.video.height,
+        load_identity_config(),
+    )
+    ours = our_letter(match_id)
+    mine = team[cand] == ours if ours else np.isin(team[cand], ("A", "B"))
+    tall = boxes[cand, 3] - boxes[cand, 1] >= cfg.boxes.min_height_px
+    return cand[mine & tall], frame, boxes, ours  # fmt: skip
+
+
+def read_boxes(
+    match_id: str,
+    model: Any,
+    tokenizer: Any,
+    cfg: NumbersConfig,
+    device: str,
+    log: Callable[[str], None] = print,
+) -> dict[str, Any]:
+    """Every box of `box_rows` read straight from the video into identity/numbers_boxes.parquet;
+    returns the counts for numbers.json."""
+    import cv2
+
+    from saha_ml.identity.crops import identity_dir
+    from saha_ml.ingest.pipeline import load_ingested, video_dir
+    from saha_ml.team.assign import INFO, teams_dir
+
+    started = time.monotonic()
+    rows, frame, boxes, ours = box_rows(match_id, cfg)
+    log(f"{match_id}: reading numbers on {len(rows)} boxes from the video")
+    order = rows[np.argsort(frame[rows], kind="stable")]
+    targets = frame[order]
+    meta = load_ingested(match_id)
+    capture = cv2.VideoCapture(str(video_dir(match_id) / meta.video.path))
+    if not capture.isOpened():
+        raise RuntimeError(f"{match_id}: can't open the video")
+    done_rows: list[int] = []
+    texts: list[str] = []
+    confs: list[np.ndarray] = []
+    windows: list[str] = []
+    batch: list[np.ndarray] = []
+    batch_rows: list[int] = []
+
+    def flush() -> None:
+        t, c, w = read_images(batch, model, tokenizer, cfg, device)
+        texts.extend(t)
+        confs.append(c)
+        windows.extend(w)
+        done_rows.extend(batch_rows)
+        batch.clear()
+        batch_rows.clear()
+
+    at, i = 0, 0
+    try:
+        while i < len(order):
+            if not capture.grab():
+                break
+            if at == targets[i]:
+                _, img = capture.retrieve()
+                while i < len(order) and targets[i] == at:
+                    x1, y1, x2, y2 = np.round(boxes[order[i]]).astype(int)
+                    cut_box = img[max(y1, 0) : y2, max(x1, 0) : x2]
+                    if cut_box.size:
+                        batch.append(np.ascontiguousarray(cut_box[..., ::-1]))
+                        batch_rows.append(int(order[i]))
+                    if len(batch) >= cfg.batch_size:
+                        flush()
+                    i += 1
+            at += 1
+    finally:
+        capture.release()
+    if batch:
+        flush()
+    if i < len(order):
+        raise RuntimeError(f"{match_id}: the video ended at frame {at}, before frame {targets[i]}")
+    conf = np.concatenate(confs) if confs else np.zeros(0)
+    pq.write_table(
+        pa.table({
+            "row": pa.array(np.asarray(done_rows, np.int64)),
+            "number": pa.array(texts, pa.string()),
+            "confidence": pa.array(conf.astype(np.float32)),
+            "window": pa.array(windows, pa.string()),
+        }),
+        identity_dir(match_id) / NUMBERS_BOXES,
+    )  # fmt: skip
+    confident = int(((conf >= cfg.min_confidence) & np.array([bool(t) for t in texts])).sum())
+    info = {
+        "boxes": len(done_rows),
+        "team": ours,
+        "min_height_px": cfg.boxes.min_height_px if cfg.boxes else None,
+        "confident_reads": confident,
+        "teams_created_at": json.loads((teams_dir(match_id) / INFO).read_text()).get("created_at"),
+        "seconds": round(time.monotonic() - started, 1),
+    }
+    log(
+        f"{match_id}: numbers read on {len(done_rows)} boxes in {info['seconds']} s; {confident} "
+        f"confident reads ({100 * confident / max(len(done_rows), 1):.1f}%)"
+    )
+    return info
 
 
 def load_numbers(match_id: str) -> pa.Table | None:
@@ -155,3 +296,19 @@ def load_numbers(match_id: str) -> pa.Table | None:
     if json.loads((folder / NUMBERS_INFO).read_text()).get("crops_created_at") != crops_at:
         return None
     return pq.read_table(folder / NUMBERS)
+
+
+def load_box_numbers(match_id: str) -> pa.Table | None:
+    """The match's reads of every box (row: the people table's), or None if missing or older
+    than the teams stage's run."""
+    from saha_ml.identity.crops import identity_dir
+    from saha_ml.team.assign import INFO, teams_dir
+
+    folder = identity_dir(match_id)
+    if not (folder / NUMBERS_BOXES).exists() or not (folder / NUMBERS_INFO).exists():
+        return None
+    boxes = json.loads((folder / NUMBERS_INFO).read_text()).get("boxes") or {}
+    teams = json.loads((teams_dir(match_id) / INFO).read_text()).get("created_at")
+    if boxes.get("teams_created_at") != teams:
+        return None
+    return pq.read_table(folder / NUMBERS_BOXES)

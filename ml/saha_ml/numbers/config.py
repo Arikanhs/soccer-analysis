@@ -17,6 +17,10 @@ class Vote(ConfigModel):
     min_share: float = Field(gt=0, le=1)
 
 
+class Boxes(ConfigModel):
+    min_height_px: float = Field(gt=0)
+
+
 class NumbersConfig(ConfigModel):
     model: Model
     windows: dict[str, tuple[float, float, float, float]]
@@ -24,6 +28,7 @@ class NumbersConfig(ConfigModel):
     device: str
     min_confidence: float = Field(ge=0, le=1)
     vote: Vote
+    boxes: Boxes | None = None  # also read every croppable box of our team, from the video
 
     @field_validator("windows")
     @classmethod
