@@ -7,7 +7,8 @@ report is deleted, and a re-run adds a new line. `docs/metrics.md` is rewritten 
 table per set of labels, oldest first, since numbers only compare on the same labels.
 
 `sync()` adds what it finds on disk that the log doesn't have yet. `saha progress` runs it, and so
-do `saha detect bakeoff`, `saha ball eval` and `saha run-match --stage track` when they finish.
+do `saha detect bakeoff`, `saha ball eval` and `saha run-match` with the track, positions or
+teams stage when they finish.
 Training runs (in Colab) are picked up from models/ the next time it runs on the Mac.
 
 - data/reports/detect/*/results.json (kind `test`): the detector bakeoffs, per scoring dataset
@@ -22,6 +23,8 @@ Training runs (in Colab) are picked up from models/ the next time it runs on the
 - data/matches/*/track/track.json (`run`): tracking runs. No labels: counts, not accuracy;
 - data/matches/*/positions/positions.json (area `visibility`, `run`): what the camera sees of
   the players and the pitch, from the positions stage. No labels: a measure, not accuracy;
+- data/matches/*/teams/teams.json (area `teams`): the teams stage's counts (`run`), and its
+  check against the captain's answers on the crop sheets (`development`);
 - data/reports/eval/*/results.json (area `golden`, `test`): `saha eval` on a golden match,
   the detectors and what the track stage keeps (people, the ball per frame), and the people
   the positions stage keeps on the turf;
@@ -531,6 +534,70 @@ def from_positions(path: Path, golden: Iterable[str] = ()) -> list[Entry]:
     ]
 
 
+def from_teams(path: Path, golden: Iterable[str] = ()) -> list[Entry]:
+    """A match's teams.json: counts (no labels), and the check against the captain's answers
+    on the crop sheets where there is one (a training match: a development check)."""
+    r = json.loads(path.read_text())
+    notes = ["golden match: looked at, never tuned on"] if r["match_id"] in golden else []
+    ht = r.get("halftime_s")
+    out = [
+        entry(
+            area="teams",
+            kind="run",
+            benchmark=r["match_id"],
+            subject="teams stage",
+            date=r["created_at"],
+            source=_source(path),
+            git_commit=r.get("git_commit"),
+            metrics={
+                "pieces": r["pieces"],
+                "kit_cuts": r["kit_cuts"],
+                "role_cuts": r.get("role_cuts"),
+                "goalkeeper_pieces": r["goalkeeper_pieces"],
+                "referee_pieces_by_detector": r["referee_pieces_by_detector"],
+                "boxes_with_team_share": r["boxes_with_team"] / r["kept_boxes"]
+                if r.get("kept_boxes")
+                else None,
+                "halftime_min": ht / 60 if ht is not None else None,
+            },
+            labeled={},
+            notes=notes,
+        )
+    ]
+    check = r.get("labels_check")
+    if check:
+        m = check["measures"]
+
+        def share(key: str) -> float | None:
+            v = m.get(key)
+            return v["right"] / v["total"] if v and v["total"] else None
+
+        wrong = sorted({w["crop"] for w in check["wrong"] if w.get("crop") is not None})
+        out.append(
+            entry(
+                area="teams",
+                kind="development",
+                benchmark=f"{r['match_id']}: the captain's crop-sheet answers of "
+                f"{check['said_on']}",
+                subject="teams stage",
+                date=r["created_at"],
+                source=_source(path),
+                git_commit=r.get("git_commit"),
+                metrics={
+                    "team_right_share": check["team_right_share"],
+                    "flagged_team_right_share": share("team_flagged"),
+                    "keeper_right_share": check["keeper_right_share"],
+                    "flagged_keeper_right_share": share("keeper_flagged"),
+                    "team_boxes": check["team_boxes"],
+                    "keeper_boxes": check["keeper_boxes"],
+                },
+                labeled={"boxes": check["boxes"]},
+                notes=[f"still wrong: crops {', '.join(map(str, wrong))}"] if wrong else [],
+            )
+        )
+    return out
+
+
 def collect(log: Callable[[str], None] = print) -> list[Entry]:
     """Every result in the reports and training records on disk now."""
     from saha_ml.ingest.sampler import golden_matches
@@ -552,6 +619,10 @@ def collect(log: Callable[[str], None] = print) -> list[Entry]:
         *(
             (p, lambda q: from_positions(q, golden))
             for p in sorted((data_dir() / "matches").glob("*/positions/positions.json"))
+        ),
+        *(
+            (p, lambda q: from_teams(q, golden))
+            for p in sorted((data_dir() / "matches").glob("*/teams/teams.json"))
         ),
     ]
     out = []
@@ -692,6 +763,23 @@ COLUMNS: dict[tuple[str, str], list[Col]] = {
         _pct("kept_share", "People kept on the turf %", None),
         _pct("frames_flagged_share", "Frames flagged %", None),
     ],
+    ("teams", "development"): [
+        _pct("team_right_share", "Team right %"),
+        _pct("flagged_team_right_share", "Flagged crops: team right %"),
+        _pct("keeper_right_share", "Keeper or not right %"),
+        _pct("flagged_keeper_right_share", "Flagged crops: keeper or not right %"),
+        Col("team_boxes", "Boxes with a team said", "int", None),
+        Col("keeper_boxes", "Boxes with keeper or not said", "int", None),
+    ],
+    ("teams", "run"): [
+        Col("pieces", "Pieces", "int", None),
+        Col("kit_cuts", "Cuts: kit", "int", None),
+        Col("role_cuts", "Cuts: detector's role", "int", None),
+        Col("goalkeeper_pieces", "Keeper pieces", "int", None),
+        Col("referee_pieces_by_detector", "Referee pieces from the detector", "int", None),
+        _pct("boxes_with_team_share", "Kept boxes with a team %", None),
+        Col("halftime_min", "Halftime (video min)", "num", None),
+    ],
     ("labeling", "check"): [
         Col("dots", "Dots", "int", None),
         Col("right", "Right", "int", None),
@@ -779,6 +867,25 @@ SECTIONS = [
         "Pitch in the picture: the share of the pitch's square metres in the picture, averaged "
         "over frames; least seen zone: the lowest of the six (thirds x halves). Kept: the track "
         "stage's people the stage keeps on the turf.",
+    ),
+    (
+        "teams",
+        "development",
+        "Teams on the captain's crop-sheet answers: a development check",
+        "The teams stage (`saha run-match <id> --stage teams`) on the boxes behind the crops the "
+        "captain answered about, on training matches where its settings are chosen "
+        "(data/matches/<id>/labels/teams.json, team/check.py): a guide, not a test. Flagged: the "
+        "crops the captain said were wrong on an earlier sheet, the hard ones by construction. "
+        "The rest were shown in a row whose team the captain named and left as they were, or "
+        "read by eye where the captain passed a crop that was plainly wrong.",
+    ),
+    (
+        "teams",
+        "run",
+        "Teams stage runs",
+        "Counts from `saha run-match --stage teams`. No labels are involved, so these are a "
+        "measure, not accuracy. Cuts: pieces cut where a tracker swap shows in the kit colour or "
+        "in the detector's role.",
     ),
     (
         "labeling",

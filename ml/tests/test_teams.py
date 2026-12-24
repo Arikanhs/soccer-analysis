@@ -26,6 +26,8 @@ CFG = TeamsConfig(
     cut_window=5,
     cut_min_samples=10,
     cut_min_llr=0.3,
+    role_cut_window_s=0.5,
+    role_cut_min_s=2.0,
     team_min_delta_e=30,
     referee_max_at_once=1.15,
     referee_max_from_halfway_m=12,
@@ -204,3 +206,70 @@ def test_box_colour_skips_the_turf_and_overlaps_count() -> None:
     assert len(pixels) == CFG.sample_pixels
     boxes = np.array([[0, 0, 10, 10], [5, 0, 15, 10], [100, 100, 110, 110]], float)
     assert np.allclose(overlap_shares(boxes), [0.5, 0.5, 0.0])
+
+
+def test_a_piece_is_cut_where_the_detector_stops_calling_it_the_keeper() -> None:
+    fps = 30.0
+    frames = np.arange(240)
+    inv = np.zeros(240, int)
+    role = np.array(["goalkeeper"] * 240, object)
+    role[100:140] = "player"  # 1.3 s: the keeper seen from behind
+    assert ta.role_cuts(inv, frames, role, fps, CFG) == []
+    role[150:] = "player"  # from frame 150 on, someone else: a teammate near the goal
+    cuts = ta.role_cuts(inv, frames, role, fps, CFG)
+    assert len(cuts) == 1 and 95 <= cuts[0][1] <= 155
+
+
+def test_a_role_flicker_in_the_same_shirt_is_not_cut_but_a_swap_is() -> None:
+    m = _match()
+    rng = np.random.default_rng(2)
+    flicker = (m["track"] == 14) & (m["frame"] >= 100) & (m["frame"] < 140)
+    m["role"][flicker] = "player"  # 4 s: the detector calls the green keeper a player
+    swap = (m["track"] == 13) & (m["frame"] >= 300)  # the referee's track goes onto a black player
+    m["role"][swap] = "player"
+    m["x"][swap] = 20 + rng.normal(0, 3, swap.sum())
+    m["shirt"][swap] = np.asarray(BLACK, float) + rng.normal(0, 2, (swap.sum(), 3))
+    m["pixels"][swap, 0] = np.asarray(BLACK, np.float32) + rng.normal(
+        0, 2, (swap.sum(), CFG.sample_pixels, 3)
+    ).astype(np.float32)
+    new_piece, cols, report = _run(m)
+    assert report["role_cuts_found"] >= 3
+    assert set(new_piece[m["track"] == 14]) == {0}
+    assert cols["role"][cols["track_id"] == 14][0] == "goalkeeper"
+    thirteen = m["track"] == 13
+    assert set(new_piece[thirteen & (m["frame"] < 295)]) == {0}
+    assert set(new_piece[thirteen & (m["frame"] >= 305)]) == {1}
+    assert _team(cols, 13, 0) == "referee" and _team(cols, 13, 1) == _team(cols, 7)
+
+
+def test_the_captains_labels_are_scored_per_box_whatever_the_letters() -> None:
+    from saha_ml.team.check import check_labels
+
+    frame = np.array([0, 0, 0, 6, 6, 6])
+    track = np.array([1, 2, 3, 1, 2, 3])
+    team = ["B", "A", "referee", "B", "B", None]  # this run's letters: ours is B
+    role = ["player", "player", "referee", "goalkeeper", "player", None]
+    shown = "shown to the captain, not flagged"
+    labels = {
+        "said_on": "2026-12-23",
+        "boxes": [
+            {"crop": 1, "frame": 0, "track_id": 1, "team": "ours", "keeper": None, "source": shown},
+            {"crop": 2, "frame": 6, "track_id": 2, "team": "ours", "keeper": None, "source": shown},
+            {"crop": 3, "frame": 0, "track_id": 2, "team": "theirs", "keeper": None,
+             "source": "captain"},
+            {"crop": 4, "frame": 6, "track_id": 1, "team": "ours", "keeper": False,
+             "source": "captain"},
+            {"crop": 5, "frame": 0, "track_id": 3, "team": None, "keeper": None,
+             "not_referee": True, "source": "captain"},
+            {"crop": 6, "frame": 99, "track_id": 9, "team": "ours", "keeper": None,
+             "source": shown},
+        ],
+    }  # fmt: skip
+    out = check_labels(labels, frame, track, team, role)
+    assert out["our_letter"] == "B" and out["boxes"] == 5 and out["boxes_missing"] == 1
+    assert out["measures"]["team_shown"] == {"right": 2, "total": 2}
+    assert out["measures"]["team_flagged"] == {"right": 2, "total": 2}
+    assert out["measures"]["keeper_flagged"] == {"right": 0, "total": 1}
+    assert out["measures"]["not_referee_flagged"] == {"right": 0, "total": 1}
+    assert out["team_right_share"] == 1.0 and out["keeper_right_share"] == 0.0
+    assert {w["crop"] for w in out["wrong"]} == {4, 5}

@@ -38,6 +38,12 @@ shorts_weight: 0.5
 cut_window: 5
 cut_min_samples: 10
 cut_min_llr: 0.3
+# A piece is also cut where the detector's call changes for good between player, goalkeeper and
+# referee: a running majority over role_cut_window_s, runs of role_cut_min_s or more. The tracker
+# swapped a keeper or the referee with someone else, often a teammate near the goal, which the
+# kit cut can't see (the captain's corrections on 2026-11-11: 3 of 6 were such pieces).
+role_cut_window_s: 0.5
+role_cut_min_s: 2.0
 # Team B's kit is the biggest crowded kit at least this far (CIE76) from team A's shirt.
 team_min_delta_e: 30
 # A referee kit: worn by at most referee_max_at_once people at a time (on average, where it

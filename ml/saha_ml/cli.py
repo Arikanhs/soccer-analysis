@@ -482,7 +482,7 @@ def run_match(
     except (IngestError, RuntimeError) as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from exc
-    if "track" in chosen:
+    if {"track", "positions", "teams"} & set(chosen):
         _record_progress()
 
 

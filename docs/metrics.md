@@ -415,6 +415,76 @@ Processed: 86494 frames.
 | 2026-12-22 | positions stage | 53.3 | 50.9 | 35.6 | 3.5 | 92.8 | 6.4 | least seen: the right third, near half; the same 3 times |
 | 2026-12-23 | positions stage | 53.3 | 50.9 | 36.0 | 3.7 | 92.8 | 6.4 | least seen: the right third, near half; the same 6 times |
 
+## Teams on the captain's crop-sheet answers: a development check
+
+The teams stage (`saha run-match <id> --stage teams`) on the boxes behind the crops the captain answered about, on training matches where its settings are chosen (data/matches/<id>/labels/teams.json, team/check.py): a guide, not a test. Flagged: the crops the captain said were wrong on an earlier sheet, the hard ones by construction. The rest were shown in a row whose team the captain named and left as they were, or read by eye where the captain passed a crop that was plainly wrong.
+
+### 2026-11-11: the captain's crop-sheet answers of 2026-12-23
+
+Labeled: 114 boxes.
+
+| Date | Model | Team right % | Flagged crops: team right % | Boxes with a team said | Boxes with keeper or not said | Notes |
+|---|---|--:|--:|--:|--:|---|
+| 2026-12-24 | teams stage | 97.4 | 40.0 | 114 | 0 | still wrong: crops 45, 51, 55 |
+
+### 2026-11-26: the captain's crop-sheet answers of 2026-12-23
+
+Labeled: 97 boxes.
+
+| Date | Model | Team right % | Flagged crops: team right % | Keeper or not right % | Flagged crops: keeper or not right % | Boxes with a team said | Boxes with keeper or not said | Notes |
+|---|---|--:|--:|--:|--:|--:|--:|---|
+| 2026-12-24 | teams stage | 100.0 | 100.0 | 100.0 | 100.0 | 96 | 24 |  |
+
+### 2026-12-02: the captain's crop-sheet answers of 2026-12-23
+
+Labeled: 120 boxes.
+
+| Date | Model | Team right % | Flagged crops: team right % | Keeper or not right % | Flagged crops: keeper or not right % | Boxes with a team said | Boxes with keeper or not said | Notes |
+|---|---|--:|--:|--:|--:|--:|--:|---|
+| 2026-12-24 | teams stage | 99.2 | 80.0 | 100.0 | 100.0 | 119 | 25 | still wrong: crops 16, 58 |
+
+### 2026-12-09: the captain's crop-sheet answers of 2026-12-23
+
+Labeled: 120 boxes.
+
+| Date | Model | Team right % | Flagged crops: team right % | Keeper or not right % | Flagged crops: keeper or not right % | Boxes with a team said | Boxes with keeper or not said | Notes |
+|---|---|--:|--:|--:|--:|--:|--:|---|
+| 2026-12-24 | teams stage | 97.5 | 60.0 | 100.0 | 100.0 | 120 | 26 | still wrong: crops 38, 68, 93 |
+
+## Teams stage runs
+
+Counts from `saha run-match --stage teams`. No labels are involved, so these are a measure, not accuracy. Cuts: pieces cut where a tracker swap shows in the kit colour or in the detector's role.
+
+### 2026-12-02
+
+| Date | Model | Pieces | Cuts: kit | Cuts: detector's role | Keeper pieces | Referee pieces from the detector | Kept boxes with a team % | Halftime (video min) | Notes |
+|---|---|--:|--:|--:|--:|--:|--:|--:|---|
+| 2026-12-23 | teams stage | 1570 | 117 | 51 | 166 | 32 | 98.7 | 22 | the same 2 times |
+
+### 2026-11-11
+
+| Date | Model | Pieces | Cuts: kit | Cuts: detector's role | Keeper pieces | Referee pieces from the detector | Kept boxes with a team % | Halftime (video min) | Notes |
+|---|---|--:|--:|--:|--:|--:|--:|--:|---|
+| 2026-12-23 | teams stage | 2210 | 144 | 67 | 197 | 57 | 97.1 | 24 | the same 2 times |
+
+### 2026-11-26
+
+| Date | Model | Pieces | Cuts: kit | Cuts: detector's role | Keeper pieces | Referee pieces from the detector | Kept boxes with a team % | Halftime (video min) | Notes |
+|---|---|--:|--:|--:|--:|--:|--:|--:|---|
+| 2026-12-23 | teams stage | 1572 | 132 | 61 | 174 | 89 | 98.8 | 19 | the same 2 times |
+
+### 2026-12-09
+
+| Date | Model | Pieces | Cuts: kit | Cuts: detector's role | Keeper pieces | Referee pieces from the detector | Kept boxes with a team % | Halftime (video min) | Notes |
+|---|---|--:|--:|--:|--:|--:|--:|--:|---|
+| 2026-12-24 | teams stage | 1731 | 112 | 48 | 94 | 44 | 97.6 | 21 | the same 2 times |
+
+### 2026-10-21
+
+| Date | Model | Pieces | Cuts: kit | Cuts: detector's role | Keeper pieces | Referee pieces from the detector | Kept boxes with a team % | Halftime (video min) | Notes |
+|---|---|--:|--:|--:|--:|--:|--:|--:|---|
+| 2026-12-24 | teams stage | 2038 | 188 | 99 | 189 | 75 | 96.7 | 23 | golden match: looked at, never tuned on |
+
 ## Labeling helpers
 
 How often the dots placed before the captain's review were right, checked against the captain's labels.

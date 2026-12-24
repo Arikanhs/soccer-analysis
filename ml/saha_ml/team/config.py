@@ -40,6 +40,8 @@ class TeamsConfig(ConfigModel):
     cut_window: int = Field(ge=1)
     cut_min_samples: int = Field(ge=1)
     cut_min_llr: float = Field(ge=0)
+    role_cut_window_s: float = Field(gt=0)
+    role_cut_min_s: float = Field(gt=0)
     team_min_delta_e: float = Field(gt=0)
     referee_max_at_once: float = Field(ge=1)
     referee_min_votes: float = Field(ge=0, le=1)

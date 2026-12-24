@@ -296,6 +296,49 @@ Along a piece, the boxes' colours showed the person changing partway. On `2026-1
   Each row is a new random draw, so rows compare only roughly. The 8 of 20 was a fresh draw too, and it showed the yellow-white problem plainly.
 - **Needless cuts left:** blurred or bent-over players, a keeper's shirt wavering between kits, our white shirts' big orange numbers seen from behind, and the ambiguous white jacket. A needless cut costs little, since identity joins pieces again. A missed swap does not get fixed later.
 
+#### Swaps where the detector's role changes
+
+The captain's answers on `2026-11-11` (below) showed a second kind of swap: 3 of the 6 wrong pieces were a keeper or the referee swapped with someone in another shirt, often a teammate near the goal. The kit cut can't see these, because keepers' boxes don't vote and the referee's kit isn't a team.
+
+- **The cut:** where the detector's call (player, goalkeeper or referee) changes for good: a running majority over 0.5 s, and runs of 2 s or more. It stays only where the parts on its two sides end up in different kits, or where one side has no colour. The detector often calls a keeper a player for a few seconds, but the shirt stays the same, so that isn't cut. A kit cut within a second of a role cut is the same swap.
+- **The kit check matters.** Without it, the role cut broke 5 of the crops the captain had passed: a keeper's few seconds called a player or the referee became a piece of its own, and took a team from its shirt. With it, 4 of the 5 are right again. 48–99 role cuts a match stay out of 79–169 found.
+- **Precision by eye** (20 cuts at random where the detector's call differs across the cut; "real" means another person):
+
+  | Step | `2026-11-11` | `2026-11-26` | `2026-12-09` |
+  |---|--:|--:|--:|
+  | Every role change of 2 s | 15 of 20 (1 unclear) | — | — |
+  | + only where the kits differ or one side has no colour | — | 16 of 20 (2 unclear) | 10 of 20 (1 unclear) |
+
+  On `2026-12-09` most needless cuts are the referee beside a close-up of himself by the camera. The close-up has no colour, so the kit check can't drop the cut. As with kit cuts, a needless cut costs little.
+
+#### The captain's answers on the crop sheets
+
+The captain went through the crop sheets of the four training matches (2026-12-23), saying which kits are ours and which crops are wrong.
+
+- **How they're kept:** per box (frame and track), not per piece or letter, since pieces and the letters A and B change between runs. They're in `data/matches/<id>/labels/teams.json`, never in git.
+  - Crops the captain flagged are kept as said.
+  - Crops in a row whose team the captain named, left as they were, count as confirmed.
+  - Two of those were plainly wrong on their pieces: the neon referee in one of our kit rows on `2026-11-26`, and their dark-green keeper in our keeper's kit row on `2026-12-09`. They're kept as read by eye, for the captain to confirm.
+  - Golden's answer (which kits are ours) is a fact about the match, never used to tune.
+- **The teams stage scores itself** on these boxes at the end of each run (`team/check.py`, `labels_check` in `teams.json`), and the accuracy history keeps the result as a development check.
+- **The sheet showed kits, not teams.** A kit row holds every piece in that shirt, keepers and the referee too. 4 of the 19 crops the captain flagged were already right in the output; for example, the opponent's blue-and-white keeper sat in our white kit row, but as their keeper. Each crop on the sheet is now tagged with its own piece's team and role.
+- **Results** (the flagged crops are the hard ones by construction, so they're scored apart):
+
+  | | Before role cuts | With role cuts |
+  |---|--:|--:|
+  | Flagged crops: team right | 9 of 17 | 11 of 17 |
+  | Flagged crops: keeper or not right | 1 of 7 | 7 of 7 |
+  | Flagged crops: "not the referee" right | 1 of 2 | 1 of 2 |
+  | Shown, not flagged: team right | 430 of 430 | 429 of 430 |
+  | Shown, not flagged: keeper or not right | 67 of 67 | 67 of 67 |
+  | Read by eye: right | 2 of 3 | 3 of 3 |
+
+- **Still wrong, and why:**
+  - Short pieces holding two people, 2–4 s each side: under the kit cut's 2 s. On `2026-11-11` this is a player in the Argentina shirt and a black one, and on `2026-12-09` our white players and opponents in black and gold. Another, on `2026-12-09`, flipped team between runs as the kits regrouped.
+  - Shirts nearer the other team: our player's Argentina shirt is read as the opponents' navy (`2026-11-11`), and the opponent's keeper in a mostly white shirt, called a player by the detector, is read as one of our white shirts (`2026-12-02`).
+  - A white player bent over the whole piece (`2026-11-11`), and a blurred close-up the detector calls the referee (`2026-12-02`).
+  - These need what a piece looks like beyond its shirt colour: re-identification, M4's step 2.
+
 #### Team per piece, by eye
 
 60 pieces per match, drawn in proportion to their boxes, one crop each. Crops that show two people, or no player, are left out.
@@ -310,19 +353,19 @@ Along a piece, the boxes' colours showed the person changing partway. On `2026-1
 
 #### Results
 
-| Match | Cuts where the kit changes (found / kept) | Pieces | Halftime (video min) | Keeper pieces | Referee pieces from the detector | Kept boxes with a team |
-|---|--:|--:|--:|--:|--:|--:|
-| `2026-10-21` (golden) | 244 / 188 | 1,939 | 23 | 165 | 59 | 96.9% |
-| `2026-11-11` | 188 / 153 | 2,152 | 24 | 180 | 44 | 97.4% |
-| `2026-11-26` | 192 / 124 | 1,503 | 19 | 147 | 81 | 99.0% |
-| `2026-12-02` | 164 / 124 | 1,526 | 22 | 147 | 29 | 99.0% |
-| `2026-12-09` | 184 / 114 | 1,685 | 21 | 87 | 28 | 97.9% |
+| Match | Kit cuts (found / kept) | Role cuts (found / kept) | Pieces | Halftime (video min) | Keeper pieces | Referee pieces from the detector | Kept boxes with a team |
+|---|--:|--:|--:|--:|--:|--:|--:|
+| `2026-10-21` (golden) | 244 / 188 | 169 / 99 | 2,038 | 23 | 189 | 75 | 96.7% |
+| `2026-11-11` | 188 / 144 | 79 / 67 | 2,210 | 24 | 197 | 57 | 97.1% |
+| `2026-11-26` | 192 / 132 | 94 / 61 | 1,572 | 19 | 174 | 89 | 98.8% |
+| `2026-12-02` | 164 / 117 | 95 / 51 | 1,570 | 22 | 166 | 32 | 98.7% |
+| `2026-12-09` | 184 / 112 | 144 / 48 | 1,731 | 21 | 94 | 44 | 97.6% |
 
 - Teams A and B hold about the same number of boxes on every match (within 10%).
-- The crop sheet `review/teams_kits.jpg` shows each kit and each team's keepers. The minimap colours people by team in their shirt colour, with a ring round a keeper.
+- The crop sheet `review/teams_kits.jpg` shows each kit and each team's keepers, each crop tagged with its piece's team and role (`teams_kits.json`: each crop number's box). The minimap colours people by team in their shirt colour, with a ring round a keeper.
 - **Not done yet:**
-  - Which team is ours: the captain says, or the gallery once players have names.
-  - Swaps between two players of the same team: that needs appearance (M4's step 2).
+  - Which team is ours: the captain has said for every match so far (white each time), and it's kept with the labels, but the stage doesn't use it. The gallery will, once players have names.
+  - Swaps between two players of the same team, and the short mixed pieces above: these need appearance (M4's step 2).
   - `2026-12-09` had two referees (yellow and neon). Both are "referee".
 
 ## Test matches

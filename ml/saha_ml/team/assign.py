@@ -6,10 +6,11 @@ T-shirt of about the same colour), and lighting makes a white shirt grey in a sh
 stage works on pieces (positions stage: a track cut where the tracker swapped two people), not
 single boxes:
 
-1. **Colours.** Every box kept on the turf, on every `every_n_frames`-th frame, gets the median
-   colour of its shirt and its shorts, turf masked (team/colours.py). Each piece gets the median
-   of its boxes; one with fewer than `min_boxes` has no colour of its own.
-2. **Kits.** Pieces are grouped by colour (k-means over shirt and shorts, `shorts_weight`,
+1. **Colours.** Every box kept on the turf, on every `every_n_frames`-th frame, gets its shirt
+   and shorts pixels, turf masked (team/colours.py). The match gets a palette of
+   `palette_colours` colours, and each box a histogram of its pixels over it; each piece the
+   sum of its boxes' (one with fewer than `min_boxes` has no colour of its own).
+2. **Kits.** Pieces are grouped by histogram (k-means, the shorts counting `shorts_weight`,
    weighted by boxes) into `kit_groups` kits: more than there are kits on the pitch, so a team's
    shirts in light and in shade, a striped shirt or a keeper's shirt each get one.
 3. **Teams.** The biggest kit is team A's; team B's is the biggest kit with a shirt at least
@@ -29,6 +30,13 @@ single boxes:
 6. **Goalkeepers.** A piece the detector mostly calls the goalkeeper (`gk_min_votes`) whose
    median spot is within `gk_max_from_goal_m` of a goal line. Keepers often wear neither team's
    colour, so a keeper plays for the team defending that goal in that half.
+7. **Swaps.** The tracker sometimes swaps two players crossing side by side, under the jump the
+   positions stage cuts at. A piece is cut where its boxes' team changes for good (each box
+   votes for the team whose palette explains its pixels best, `cut_min_llr`; a running majority
+   over `cut_window`, runs of `cut_min_samples`), kept where the two parts end up in different
+   teams; and where the detector's call changes for good between player, goalkeeper and referee
+   (`role_cut_window_s`, `role_cut_min_s`), kept where the two parts end up in different kits or
+   one has no colour. Kits and teams are then found again over the cut pieces.
 
 A piece's team comes with a margin, how much nearer its own shirt is to its team's kit than to
 the other team's (0: halfway, 1: the kit itself). M4's re-identification groups the pieces into
@@ -41,18 +49,22 @@ data/matches/<match_id>/teams/
                      goalkeeper, referee), team_by (kit colour, side, referee kit, detector),
                      margin, the detector's goalkeeper and referee votes
     boxes.parquet    one row per row of the positions stage's people table: frame, track_id,
-                     piece (cut where the kit changes; the unit M4 names), team, role (null for
-                     people not kept on the turf)
+                     piece (cut at swaps; the unit M4 names), team, role (null for people not
+                     kept on the turf)
     teams.json       the kits (colour, team, how many at once, votes, speed), halftime and
-                     which goal each team defends, counts, the settings, the inputs
-data/matches/<match_id>/review/teams_kits.jpg   crops of each kit and of the goalkeepers
+                     which goal each team defends, counts, the settings, the inputs, and the
+                     check against the captain's labels where there are some (team/check.py)
+data/matches/<match_id>/review/teams_kits.jpg   numbered crops of each kit and of the keepers,
+                                                each tagged with its piece's team and role
+data/matches/<match_id>/review/teams_kits.json  each crop number's track_id, piece, frame, team
+                                                and role
 """
 
 from __future__ import annotations
 
 import json
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Mapping
 from datetime import UTC, datetime
 from itertools import pairwise
 from pathlib import Path
@@ -70,6 +82,7 @@ INFO = "teams.json"
 PIECES = "pieces.parquet"
 BOXES = "boxes.parquet"
 SHEET = "teams_kits.jpg"
+SHEET_INDEX = "teams_kits.json"
 TEAMS = ("A", "B")
 REFEREE = "referee"
 
@@ -401,20 +414,20 @@ def box_labels(
     return label
 
 
-def kit_cuts(
-    colour_inv: np.ndarray, frame: np.ndarray, label: np.ndarray, cfg: TeamsConfig
+def label_cuts(
+    inv: np.ndarray, frame: np.ndarray, label: np.ndarray, window: int, min_run: int
 ) -> list[tuple[int, int]]:
-    """Where a piece changes kit: (piece, first frame of the new part). Per piece, the boxes'
-    labels in time order, a running majority over `cut_window` of them; runs shorter than
-    `cut_min_samples` join the run before (the first, the one after); a cut goes between two
-    runs that differ. A team change the tracker missed: two players crossing side by side."""
+    """Where a piece's label changes for good: (piece, first frame of the new part). Per piece,
+    the boxes' labels (0-2; -1 abstains) in time order, a running majority over `window` of
+    them; runs shorter than `min_run` join the run before (the first, the one after); a cut
+    goes between two runs that differ."""
     cuts: list[tuple[int, int]] = []
-    order = np.lexsort((frame, colour_inv))
-    inv_s, frame_s, label_s = colour_inv[order], frame[order], label[order]
+    order = np.lexsort((frame, inv))
+    inv_s, frame_s, label_s = inv[order], frame[order], label[order]
     bounds = np.flatnonzero(np.diff(inv_s)) + 1
-    kernel = np.ones(cfg.cut_window)
+    kernel = np.ones(window)
     for seg in np.split(np.arange(len(inv_s)), bounds):
-        if len(seg) < 2 * cfg.cut_min_samples:
+        if len(seg) < 2 * min_run:
             continue
         lab = label_s[seg]
         votes = np.stack([np.convolve(lab == c, kernel, mode="same") for c in range(3)])
@@ -423,7 +436,7 @@ def kit_cuts(
         while True:
             edges = np.r_[0, np.flatnonzero(np.diff(smooth)) + 1, len(smooth)]
             runs = list(pairwise(edges))
-            short = [i for i, (a, b) in enumerate(runs) if b - a < cfg.cut_min_samples]
+            short = [i for i, (a, b) in enumerate(runs) if b - a < min_run]
             if not short or len(runs) == 1:
                 break
             i = min(short, key=lambda i: runs[i][1] - runs[i][0])
@@ -435,15 +448,38 @@ def kit_cuts(
     return cuts
 
 
+def kit_cuts(
+    colour_inv: np.ndarray, frame: np.ndarray, label: np.ndarray, cfg: TeamsConfig
+) -> list[tuple[int, int]]:
+    """Where a piece changes kit (its coloured boxes' teams, `cut_window` and
+    `cut_min_samples`): a team change the tracker missed, two players crossing side by side."""
+    return label_cuts(colour_inv, frame, label, cfg.cut_window, cfg.cut_min_samples)
+
+
+def role_cuts(
+    inv: np.ndarray, frame: np.ndarray, role: np.ndarray, fps: float, cfg: TeamsConfig
+) -> list[tuple[int, int]]:
+    """Where the detector's call on a piece changes for good between player, goalkeeper and
+    referee (a running majority over `role_cut_window_s`, runs of `role_cut_min_s` or more): the
+    tracker swapped a keeper or the referee with someone else, often of the same team (a keeper
+    and a teammate near the goal), which the kit cut can't see."""
+    code = np.select([role == "player", role == "goalkeeper", role == REFEREE], [0, 1, 2], -1)
+    window = max(1, round(cfg.role_cut_window_s * fps))
+    return label_cuts(inv, frame, code, window, max(1, round(cfg.role_cut_min_s * fps)))
+
+
 def refine_pieces(
-    track: np.ndarray, piece: np.ndarray, frame: np.ndarray, cuts: dict[tuple[int, int], list[int]]
+    track: np.ndarray,
+    piece: np.ndarray,
+    frame: np.ndarray,
+    cuts: Mapping[tuple[int, int], Iterable[int]],
 ) -> np.ndarray:
     """Pieces cut further at `cuts` ((track_id, piece) -> first frames of the new parts),
     numbered again 0, 1, ... within each track in time order."""
     part = np.zeros(len(frame), np.int64)
     for (t, p), starts in cuts.items():
         rows = np.flatnonzero((track == t) & (piece == p))
-        part[rows] = np.searchsorted(np.sort(starts), frame[rows], side="right")
+        part[rows] = np.searchsorted(np.sort(list(starts)), frame[rows], side="right")
     keys = np.column_stack([track, piece, part])
     uniq, inv = np.unique(keys, axis=0, return_inverse=True)
     first_of_track = np.r_[0, np.flatnonzero(np.diff(uniq[:, 0])) + 1]
@@ -490,29 +526,46 @@ def assign(
     # don't vote (a keeper's team comes from the goal they defend)
     label[role[colour_rows] == "goalkeeper"] = -1
     found = kit_cuts(colour_inv, frame[colour_rows], label, cfg)
-    cuts: dict[tuple[int, int], list[int]] = {}
-    for p, start in found:
-        cuts.setdefault((int(pairs[p, 0]), int(pairs[p, 1])), []).append(start)
+    by_role = role_cuts(inv, frame[r], role[r], fps, cfg)
+    cuts: dict[tuple[int, int], dict[int, str]] = {}
+    for kind, found_cuts in (("role", by_role), ("kit", found)):
+        for p, start in found_cuts:
+            mine = cuts.setdefault((int(pairs[p, 0]), int(pairs[p, 1])), {})
+            # a kit cut within a second of a role cut is the same swap
+            if all(abs(start - other) > fps for other in mine):
+                mine[start] = kind
     new_piece = refine_pieces(track, piece, frame, cuts)
 
-    # pass 2: kits over the cut pieces; a cut stays only where the parts on its two sides end up
-    # in different teams (a white shirt's big orange number, seen from behind, isn't a swap)
+    # pass 2: kits over the cut pieces; a kit cut stays only where the parts on its two sides
+    # end up in different teams (a white shirt's big orange number, seen from behind, isn't a
+    # swap); a role cut only where they end up in different kits, or one has no colour (the
+    # detector calling a keeper a player for a few seconds isn't a swap: the shirt stays)
     pairs, inv = piece_index(track[r], new_piece[r])
     colour_inv = inv[to_kept[colour_rows]]
     kits = find_kits(
         inv, len(pairs), frame[r], role[r], speed[r], x[r], colour_inv, shirt, shorts, hists,
         halfway, cfg,
     )  # fmt: skip
-    part_team = {
-        (int(t), int(q)): kits["names"][c] if c >= 0 else None
-        for (t, q), c in zip(pairs, kits["kit"], strict=True)
-    }
-    kept_cuts: dict[tuple[int, int], list[int]] = {}
+    part_kit = {(int(t), int(q)): int(c) for (t, q), c in zip(pairs, kits["kit"], strict=True)}
+    part_team = {tq: kits["names"][c] if c >= 0 else None for tq, c in part_kit.items()}
+    kept_cuts: dict[tuple[int, int], dict[int, str]] = {}
     for (t, p), starts in cuts.items():
-        rows_tp = (track == t) & (piece == p)
-        parts = np.unique(new_piece[rows_tp])  # the parts in time order
-        teams_tp = [part_team.get((t, int(q))) for q in parts]
-        stay = [s_ for j, s_ in enumerate(sorted(starts)) if teams_tp[j] != teams_tp[j + 1]]
+        rows_tp = np.flatnonzero((track == t) & (piece == p))
+        rows_tp = rows_tp[np.argsort(frame[rows_tp], kind="stable")]
+        stay = {}
+        for start, kind in starts.items():
+            before = rows_tp[frame[rows_tp] < start]
+            after = rows_tp[frame[rows_tp] >= start]
+            if not len(before) or not len(after):
+                continue
+            parts = [(t, int(new_piece[q])) for q in (before[-1], after[0])]
+            if kind == "role":
+                kit_sides = [part_kit.get(tq, -1) for tq in parts]
+                keep = kit_sides[0] != kit_sides[1] or min(kit_sides) < 0
+            else:
+                keep = part_team.get(parts[0]) != part_team.get(parts[1])
+            if keep:
+                stay[start] = kind
         if stay:
             kept_cuts[(t, p)] = stay
     cuts = kept_cuts
@@ -615,7 +668,9 @@ def assign(
         "kits_found": kits["how"],
         "kits": stats,
         "kit_cuts_found": len(found),
-        "kit_cuts": sum(len(v) for v in cuts.values()),
+        "kit_cuts": sum(k == "kit" for v in cuts.values() for k in v.values()),
+        "role_cuts_found": len(by_role),
+        "role_cuts": sum(k == "role" for v in cuts.values() for k in v.values()),
         "pieces_cut": len(cuts),
         "sides": sides,
         "halftime_s": None if ht is None else round(ht / fps, 1),
@@ -640,14 +695,19 @@ def kit_sheet(
     stats: list[dict[str, Any]],
     frame: np.ndarray,
     per_row: int = 12,
-) -> np.ndarray:
+) -> tuple[np.ndarray, list[tuple[int, int, int, str | None, str]]]:
     """Crops of each kit's pieces (picked by size, one of their bigger boxes each), a row per
-    kit, then a row of goalkeepers: for the captain to check the kits' teams at a glance."""
+    kit, then a row of goalkeepers: for the captain to check the kits' teams at a glance. Each
+    crop is numbered and tagged with its own piece's team and role (a keeper or the referee can
+    sit in a team's kit row: the kit is the shirt, the team and role are the piece's); also
+    returns each number's (track_id, piece, frame shown, team, role), in order."""
     import cv2
 
     from saha_ml.team.colours import rgb
 
     capture = cv2.VideoCapture(str(video))
+    numbered: list[tuple[int, int, int, str | None, str]] = []  # crop number - 1 -> its piece
+    shown: list[int] = []
     tile_h, tile_w, label_w = 130, 66, 190
     rng = np.random.default_rng(0)
     sampled = columns["sampled"].astype(float)
@@ -657,6 +717,7 @@ def kit_sheet(
         mine = colour_rows[colour_inv == p]
         heights = boxes_xyxy[mine, 3] - boxes_xyxy[mine, 1]
         r = mine[np.argsort(heights)[-max(1, len(mine) // 4)]]
+        shown.append(int(frame[r]))
         capture.set(cv2.CAP_PROP_POS_FRAMES, int(frame[r]))
         ok, img = capture.read()
         tile = np.full((tile_h, tile_w, 3), 255, np.uint8)
@@ -681,7 +742,28 @@ def kit_sheet(
         for i, text in enumerate(lines):
             cv2.putText(label, text, (6 if i else 38, 26 + 22 * i), cv2.FONT_HERSHEY_SIMPLEX,
                         0.5, (0, 0, 0), 1, cv2.LINE_AA)  # fmt: skip
-        tiles = [crop(int(p)) for p in picks]
+        tiles = []
+        for p in picks:
+            tile = crop(int(p))
+            team, role = columns["team"][p], str(columns["role"][p])
+            numbered.append(
+                (int(columns["track_id"][p]), int(columns["piece"][p]), shown[-1], team, role)
+            )
+            text = str(len(numbered))
+            (tw, th), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 0.45, 1)
+            cv2.rectangle(tile, (0, 0), (tw + 5, th + 6), (255, 255, 255), -1)
+            cv2.putText(tile, text, (2, th + 2), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (0, 0, 0), 1,
+                        cv2.LINE_AA)  # fmt: skip
+            tag = (
+                "ref"
+                if team == REFEREE
+                else f"{team or '-'}{' keeper' if role == 'goalkeeper' else ''}"
+            )
+            (tw, th), _ = cv2.getTextSize(tag, cv2.FONT_HERSHEY_SIMPLEX, 0.4, 1)
+            cv2.rectangle(tile, (0, tile_h - th - 6), (tw + 5, tile_h), (255, 255, 255), -1)
+            cv2.putText(tile, tag, (2, tile_h - 4), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (0, 0, 200), 1,
+                        cv2.LINE_AA)  # fmt: skip
+            tiles.append(tile)
         tiles += [np.full((tile_h, tile_w, 3), 255, np.uint8)] * (per_row - len(tiles))
         return np.hstack([label, *tiles])
 
@@ -711,7 +793,7 @@ def kit_sheet(
                 )
     finally:
         capture.release()
-    return np.vstack(rows_out)
+    return np.vstack(rows_out), numbered
 
 
 def run_teams(
@@ -723,6 +805,7 @@ def run_teams(
     from saha_ml.pitch.geometry import load_pitch_geometry
     from saha_ml.pitch.positions import INFO as POSITIONS_INFO
     from saha_ml.pitch.positions import load_people, positions_dir
+    from saha_ml.team.check import check_labels, load_labels
     from saha_ml.team.colours import box_colours
     from saha_ml.track.tracking import track_dir
 
@@ -791,16 +874,33 @@ def run_teams(
     colour_inv = at[colour_rows]
     review = match_dir(match_id) / "review"
     review.mkdir(parents=True, exist_ok=True)
-    sheet = kit_sheet(
+    sheet, numbered = kit_sheet(
         video_dir(match_id) / meta.video.path, boxes, colour_rows, colour_inv, columns,
         report["kits"], frame,
     )  # fmt: skip
     cv2.imwrite(str(review / SHEET), sheet)
+    (review / SHEET_INDEX).write_text(
+        json.dumps(
+            {
+                str(i + 1): {"track_id": t, "piece": q, "frame": f, "team": team, "role": role}
+                for i, (t, q, f, team, role) in enumerate(numbered)
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    # the captain's answers on earlier crop sheets, if any (training matches)
+    labels = load_labels(match_id)
+    check = (
+        check_labels(labels, frame, track, box_team.tolist(), box_role.tolist()) if labels else None
+    )
 
     positions_info = json.loads((positions_dir(match_id) / POSITIONS_INFO).read_text())
     info = {
         "match_id": match_id,
         **report,
+        "labels_check": check,
         "colour_boxes": len(colour_rows),
         "settings": cfg.model_dump(),
         "positions": {
@@ -818,11 +918,16 @@ def run_teams(
     )
     ht = report["halftime_s"]
     log(
-        f"{match_id}: {report['kit_cuts']} cuts where a piece changes kit; "
+        f"{match_id}: {report['kit_cuts']} cuts where a piece changes kit, "
+        f"{report['role_cuts']} where the detector's role changes; "
         f"{report['pieces']} pieces, {report['pieces_with_colour']} with a colour; "
         f"{kits}; halftime {'not found' if ht is None else f'at {ht / 60:.1f} min'}; "
         f"{report['goalkeeper_pieces']} keeper pieces; boxes with a team "
         f"{100 * report['boxes_with_team'] / max(report['kept_boxes'], 1):.1f}%; "
         f"{time.monotonic() - started:.0f} s"
     )
+    if check:
+        m = check["measures"]
+        said = ", ".join(f"{k} {v['right']}/{v['total']}" for k, v in m.items())
+        log(f"{match_id}: on the captain's labels ({check['said_on']}): {said}")
     return folder
