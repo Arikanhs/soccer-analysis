@@ -134,6 +134,7 @@ def build_state(match_id: str) -> dict[str, Any]:
         "pieces": out_pieces,
         "roster": roster(),
         "suggestions": suggest_names(match_id) if not saved else {},
+        "nearest": info.get("nearest", {}),
         "started_from": {
             "identity_created_at": info.get("created_at"),
             "embedder": info.get("embedder"),

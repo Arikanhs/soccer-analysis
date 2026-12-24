@@ -21,7 +21,8 @@ data/matches/<match_id>/identity/
     boxes.parquet   one row per row of the positions stage's people table: frame, track_id,
                     piece, group
     groups.json     each group's team, pieces, boxes, seconds, first and last second; the bars
-                    used; the cuts inside pieces; counts; the settings and inputs
+                    used; each group's 3 most alike groups it could still join (`nearest`,
+                    hints on the review page); the cuts inside pieces; counts; settings, inputs
 """
 
 from __future__ import annotations
@@ -78,6 +79,29 @@ def constrained_linkage(
         active[j] = False
         label[label == j] = i
     return label
+
+
+def nearest_groups(
+    sim: np.ndarray, size: np.ndarray, cannot: np.ndarray, label: np.ndarray, top: int = 3
+) -> dict[int, list[tuple[int, float]]]:
+    """For each cluster, the `top` most alike other clusters it could still join (no `cannot`
+    between their members), most alike first: {cluster: [(other, average similarity), ...]}."""
+    ids, inv = np.unique(label, return_inverse=True)
+    onehot = np.zeros((len(label), len(ids)))
+    onehot[np.arange(len(label)), inv] = 1
+    weight = size.astype(float) @ onehot
+    pair = onehot.T @ (sim * np.outer(size, size)) @ onehot
+    between = pair / np.maximum(np.outer(weight, weight), 1e-9)
+    blocked = (onehot.T @ cannot.astype(float) @ onehot) > 0
+    np.fill_diagonal(blocked, True)
+    between[blocked] = -np.inf
+    out = {}
+    for a in range(len(ids)):
+        best = np.argsort(-between[a])[:top]
+        best = best[np.isfinite(between[a, best])]
+        if len(best):
+            out[int(ids[a])] = [(int(ids[b]), float(between[a, b])) for b in best]
+    return out
 
 
 def unreachable(
@@ -210,7 +234,12 @@ def assign_groups(
         seen = seen_together(box, cfg)
     group = np.full(n, None, object)
     fit = np.full(n, np.nan)
-    report: dict[str, Any] = {"bars": {}, "groups_per_team": {}, "pieces_grouped": {}}
+    report: dict[str, Any] = {
+        "bars": {},
+        "groups_per_team": {},
+        "pieces_grouped": {},
+        "nearest": {},  # each group's 3 most alike groups it could still join (review hints)
+    }
     first = pieces["first_frame"].astype(np.int64)
     last = pieces["last_frame"].astype(np.int64)
     for team in TEAMS:
@@ -234,6 +263,10 @@ def assign_groups(
         prefix = "R" if team == "referee" else team
         names = {c: f"{prefix}{r + 1}" for r, c in enumerate(order)}
         sim = mean[mine] @ mean[mine].T
+        for c, near in nearest_groups(sim, crops[mine], cannot, label).items():
+            report["nearest"][names[c]] = [
+                {"group": names[o], "similarity": round(v, 3)} for o, v in near
+            ]
         for j, i in enumerate(mine):
             group[i] = names[label[j]]
             others = np.flatnonzero((label == label[j]) & (np.arange(len(mine)) != j))

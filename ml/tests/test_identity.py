@@ -238,3 +238,18 @@ def test_a_piece_is_cut_where_its_crops_change_person() -> None:
     assert pieces2["boxes"].tolist() == [5, 10, 5]
     assert pieces2["team"].tolist() == ["A", "B", "B"]  # the later part looks like team B
     assert box2["team"][5:10].tolist() == ["B"] * 5 and box["team"][5] == "A"
+
+
+def test_each_group_gets_its_most_alike_group_it_could_still_join() -> None:
+    from saha_ml.identity.group import nearest_groups
+
+    v = np.array([[1, 0], [0.9, 0.1], [0.8, 0.6], [0, 1]], float)
+    v /= np.linalg.norm(v, axis=1, keepdims=True)
+    label = np.array([0, 0, 2, 3])
+    cannot = np.zeros((4, 4), bool)
+    out = nearest_groups(v @ v.T, np.ones(4), cannot, label)
+    assert out[0][0][0] == 2 and out[3][0][0] == 2 and out[2][0][0] == 0
+    assert [o for o, _ in out[0]] == [2, 3]  # most alike first
+    cannot[1, 2] = cannot[2, 1] = True  # seen together: group 2 can't join group 0
+    out = nearest_groups(v @ v.T, np.ones(4), cannot, label)
+    assert [o for o, _ in out[2]] == [3] and out[0][0][0] == 3
