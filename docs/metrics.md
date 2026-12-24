@@ -485,6 +485,135 @@ Counts from `saha run-match --stage teams`. No labels are involved, so these are
 |---|---|--:|--:|--:|--:|--:|--:|--:|---|
 | 2026-12-24 | teams stage | 2038 | 188 | 99 | 189 | 75 | 96.7 | 23 | golden match: looked at, never tuned on |
 
+## Who is who on training matches: development checks without labels
+
+Free checks (configs/identity.yaml), where the identity settings are chosen: a guide, not a test. Free check (`saha identity bakeoff`): crops of one piece 2 s or more apart are one person, pieces of one team seen together are two; AUC is the chance a same-person pair is more alike than a two-people pair, and rank-1 how often a piece's first third finds its last third among the pieces of its team seen together with it. Free grouping check (`saha identity check-grouping`): long pieces lose their middle third and are split in two (rejoined: the two parts end up in one group), and half the pairs seen together are hidden from the grouping (two people joined: they end up in one group anyway).
+
+### free check: 2026-11-11
+
+Labeled: 262429 pairs, 1454 pieces.
+
+| Date | Model | AUC % | Same person found at 1% false % | Same person found at 5% false % | Rank-1 % | Notes |
+|---|---|--:|--:|--:|--:|---|
+| 2026-12-24 | colour | 81.7 | 21.4 | 41.3 | 56.0 |  |
+| 2026-12-24 | dinov2-small (facebook/dinov2-small) | 72.5 | 12.2 | 27.5 | 44.8 |  |
+| 2026-12-24 | dinov2-base (facebook/dinov2-base) | 69.8 | 10.8 | 24.6 | 37.2 |  |
+| 2026-12-24 | siglip-base (google/siglip-base-patch16-224) | 79.1 | 17.9 | 36.4 | 57.0 |  |
+| 2026-12-24 | colour+siglip | 84.3 | 25.3 | 46.9 | 60.0 |  |
+| 2026-12-24 | colour2+siglip | 83.5 | 24.4 | 45.3 | 58.3 |  |
+| 2026-12-24 | head on colour + siglip-base, trained without the match (`identity-head/2026-12-24_v1`) | **88.6** | **32.3** | **58.2** | **77.6** | the same 2 times |
+| 2026-12-24 | colour + siglip-base joined (the head's input) | 84.3 | 25.3 | 46.9 | 60.0 | the same 2 times |
+
+### free check: 2026-11-26
+
+Labeled: 253201 pairs, 1184 pieces.
+
+| Date | Model | AUC % | Same person found at 1% false % | Same person found at 5% false % | Rank-1 % | Notes |
+|---|---|--:|--:|--:|--:|---|
+| 2026-12-24 | colour | 82.7 | 24.2 | 44.5 | 59.8 |  |
+| 2026-12-24 | dinov2-small (facebook/dinov2-small) | 69.1 | 10.4 | 23.8 | 35.8 |  |
+| 2026-12-24 | dinov2-base (facebook/dinov2-base) | 67.3 | 8.6 | 21.8 | 31.0 |  |
+| 2026-12-24 | siglip-base (google/siglip-base-patch16-224) | 74.6 | 13.0 | 29.8 | 44.3 |  |
+| 2026-12-24 | colour+siglip | 83.1 | 24.3 | 44.8 | 56.8 |  |
+| 2026-12-24 | colour2+siglip | 83.4 | 24.9 | 45.4 | 58.0 |  |
+| 2026-12-24 | head on colour + siglip-base, trained without the match (`identity-head/2026-12-24_v1`) | **92.2** | **38.5** | **69.2** | **81.9** | the same 2 times |
+| 2026-12-24 | colour + siglip-base joined (the head's input) | 83.1 | 24.3 | 44.7 | 56.8 | the same 2 times |
+
+### free check: 2026-12-02
+
+Labeled: 251981 pairs, 1165 pieces.
+
+| Date | Model | AUC % | Same person found at 1% false % | Same person found at 5% false % | Rank-1 % | Notes |
+|---|---|--:|--:|--:|--:|---|
+| 2026-12-24 | colour | 84.7 | 27.3 | 48.8 | 62.7 |  |
+| 2026-12-24 | dinov2-small (facebook/dinov2-small) | 70.7 | 11.1 | 24.7 | 41.4 |  |
+| 2026-12-24 | dinov2-base (facebook/dinov2-base) | 68.4 | 9.0 | 21.8 | 34.6 |  |
+| 2026-12-24 | siglip-base (google/siglip-base-patch16-224) | 76.0 | 14.4 | 31.8 | 51.4 |  |
+| 2026-12-24 | colour+siglip | 85.1 | 27.5 | 49.7 | 62.3 |  |
+| 2026-12-24 | colour2+siglip | 85.5 | 28.3 | 50.5 | 61.9 |  |
+| 2026-12-24 | head on colour + siglip-base, trained without the match (`identity-head/2026-12-24_v1`) | **91.8** | **39.0** | **67.2** | **80.9** | the same 2 times |
+| 2026-12-24 | colour + siglip-base joined (the head's input) | 85.1 | 27.5 | 49.7 | 62.3 | the same 2 times |
+
+### free check: 2026-12-09
+
+Labeled: 248671 pairs, 1125 pieces.
+
+| Date | Model | AUC % | Same person found at 1% false % | Same person found at 5% false % | Rank-1 % | Notes |
+|---|---|--:|--:|--:|--:|---|
+| 2026-12-24 | colour | 84.7 | 28.6 | 49.8 | 65.9 |  |
+| 2026-12-24 | dinov2-small (facebook/dinov2-small) | 69.7 | 11.3 | 24.9 | 46.4 |  |
+| 2026-12-24 | dinov2-base (facebook/dinov2-base) | 68.0 | 10.4 | 23.7 | 40.1 |  |
+| 2026-12-24 | siglip-base (google/siglip-base-patch16-224) | 76.3 | 16.5 | 34.5 | 56.0 |  |
+| 2026-12-24 | colour+siglip | 84.8 | 29.0 | 50.5 | 65.4 |  |
+| 2026-12-24 | colour2+siglip | 85.3 | 30.1 | 51.0 | 65.9 |  |
+| 2026-12-24 | head on colour + siglip-base, trained without the match (`identity-head/2026-12-24_v1`) | **93.3** | **43.5** | **74.0** | **87.6** | the same 2 times |
+| 2026-12-24 | colour + siglip-base joined (the head's input) | 84.8 | 29.0 | 50.5 | 65.4 | the same 2 times |
+
+### free check: 4 training matches together
+
+Labeled: 1016282 pairs, 4928 pieces.
+
+| Date | Model | AUC % | Same person found at 1% false % | Same person found at 5% false % | Rank-1 % | Notes |
+|---|---|--:|--:|--:|--:|---|
+| 2026-12-24 | colour | 82.3 | 24.8 | 44.9 | 60.8 |  |
+| 2026-12-24 | dinov2-small (facebook/dinov2-small) | 70.5 | 11.2 | 25.1 | 42.2 |  |
+| 2026-12-24 | dinov2-base (facebook/dinov2-base) | 68.5 | 9.7 | 23.1 | 35.8 |  |
+| 2026-12-24 | siglip-base (google/siglip-base-patch16-224) | 76.6 | 15.2 | 33.0 | 52.4 |  |
+| 2026-12-24 | colour+siglip | 83.8 | 25.9 | 47.0 | 61.0 |  |
+| 2026-12-24 | colour2+siglip | 83.6 | 26.2 | 47.1 | 60.8 |  |
+| 2026-12-24 | head on colour + siglip-base, trained without the match (`identity-head/2026-12-24_v1`) | **91.3** | **36.9** | **65.7** | **81.7** | the same 2 times |
+| 2026-12-24 | colour + siglip-base joined (the head's input) | 83.8 | 25.9 | 47.0 | 61.0 | the same 2 times |
+
+### free grouping check: 2026-11-11
+
+Labeled: 1368 split pieces, 2824 hidden pairs.
+
+| Date | Model | Split pieces rejoined % | Two people joined % | Groups, team A | Groups, team B | Notes |
+|---|---|--:|--:|--:|--:|---|
+| 2026-12-24 | head, bar at the 0.7 quantile | **51.1** | **2.2** | 34 | 40 |  |
+| 2026-12-24 | colour+siglip, bar at the 0.7 quantile | 40.6 | 3.4 | 46 | 65 |  |
+| 2026-12-24 | colour, bar at the 0.7 quantile | 32.9 | 3.2 | 46 | 61 |  |
+
+### free grouping check: 2026-11-26
+
+Labeled: 1133 split pieces, 2566 hidden pairs.
+
+| Date | Model | Split pieces rejoined % | Two people joined % | Groups, team A | Groups, team B | Notes |
+|---|---|--:|--:|--:|--:|---|
+| 2026-12-24 | head, bar at the 0.7 quantile | **61.4** | **1.7** | 25 | 32 |  |
+| 2026-12-24 | colour+siglip, bar at the 0.7 quantile | 45.0 | 2.6 | 45 | 52 |  |
+| 2026-12-24 | colour, bar at the 0.7 quantile | 43.7 | 3.0 | 41 | 44 |  |
+
+### free grouping check: 2026-12-02
+
+Labeled: 1111 split pieces, 2413 hidden pairs.
+
+| Date | Model | Split pieces rejoined % | Two people joined % | Groups, team A | Groups, team B | Notes |
+|---|---|--:|--:|--:|--:|---|
+| 2026-12-24 | head, bar at the 0.7 quantile | **60.9** | **1.7** | 24 | 23 |  |
+| 2026-12-24 | colour+siglip, bar at the 0.7 quantile | 50.1 | 2.8 | 55 | 36 |  |
+| 2026-12-24 | colour, bar at the 0.7 quantile | 45.7 | 2.6 | 47 | 30 |  |
+
+### free grouping check: 2026-12-09
+
+Labeled: 1070 split pieces, 1973 hidden pairs.
+
+| Date | Model | Split pieces rejoined % | Two people joined % | Groups, team A | Groups, team B | Notes |
+|---|---|--:|--:|--:|--:|---|
+| 2026-12-24 | head, bar at the 0.7 quantile | **67.9** | **2.1** | 20 | 26 |  |
+| 2026-12-24 | colour+siglip, bar at the 0.7 quantile | 49.6 | 3.4 | 47 | 57 |  |
+| 2026-12-24 | colour, bar at the 0.7 quantile | 46.3 | 4.1 | 45 | 46 |  |
+
+### free grouping check: 4 training matches together
+
+Labeled: 4682 split pieces, 9776 hidden pairs.
+
+| Date | Model | Split pieces rejoined % | Two people joined % | Notes |
+|---|---|--:|--:|---|
+| 2026-12-24 | head, bar at the 0.7 quantile | **59.8** | **1.9** |  |
+| 2026-12-24 | colour+siglip, bar at the 0.7 quantile | 46.0 | 3.0 |  |
+| 2026-12-24 | colour, bar at the 0.7 quantile | 41.6 | 3.2 |  |
+
 ## Labeling helpers
 
 How often the dots placed before the captain's review were right, checked against the captain's labels.

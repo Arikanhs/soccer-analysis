@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Who is who</title>
+<style>
+  :root { --ink: #1d232a; --muted: #66707a; --line: #dde1e5; --bg: #f6f7f8; --card: #fff; --sel: #1f6feb; --warn: #d4772c; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); }
+  header { position: sticky; top: 0; z-index: 5; background: var(--card); border-bottom: 1px solid var(--line); padding: 10px 16px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0 8px 0 0; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .seg button { border: 0; background: none; padding: 4px 10px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+  .seg button.on { background: var(--ink); color: #fff; }
+  .sw { width: 12px; height: 12px; border-radius: 3px; border: 1px solid #0003; display: inline-block; }
+  button.primary { background: var(--sel); color: #fff; border: 0; border-radius: 6px; padding: 6px 14px; cursor: pointer; font-weight: 600; }
+  button.plain { background: none; border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+  #status { color: var(--muted); }
+  #status.dirty { color: var(--warn); font-weight: 600; }
+  #toolbar { position: sticky; top: 53px; z-index: 4; background: #e8f0fe; border-bottom: 1px solid #c6d7f7; padding: 8px 16px; display: none; gap: 10px; align-items: center; }
+  #toolbar.show { display: flex; }
+  main { padding: 12px 16px 80px; }
+  h2 { font-size: 15px; margin: 22px 0 8px; display: flex; align-items: center; gap: 8px; }
+  .help { color: var(--muted); max-width: 980px; margin: 4px 0 0; }
+  .group { background: var(--card); border: 1px solid var(--line); border-radius: 8px; margin: 8px 0; display: grid; grid-template-columns: 230px 1fr; }
+  .meta { padding: 10px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+  .gid { font-weight: 700; display: flex; align-items: center; gap: 6px; }
+  .meta input { width: 100%; padding: 4px 6px; border: 1px solid var(--line); border-radius: 5px; font: inherit; }
+  .meta .stats { color: var(--muted); font-size: 12px; }
+  .suggest { font-size: 12px; background: #eef6ee; border: 1px solid #cfe6cf; border-radius: 5px; padding: 2px 6px; cursor: pointer; }
+  .meta select { font: inherit; font-size: 12px; }
+  .tiles { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px; align-content: flex-start; }
+  .tile { width: 60px; cursor: pointer; border: 2px solid transparent; border-radius: 4px; position: relative; background: #eee; }
+  .tile img { width: 56px; height: 112px; object-fit: cover; display: block; border-radius: 2px; }
+  .tile .t { font-size: 10px; color: var(--muted); text-align: center; }
+  .tile.low { border-bottom-color: var(--warn); }
+  .tile.keeper::after { content: "K"; position: absolute; top: 2px; right: 2px; font-size: 10px; font-weight: 700; background: #fff; border-radius: 3px; padding: 0 3px; }
+  .tile.sel { border-color: var(--sel); box-shadow: 0 0 0 2px #1f6feb55; }
+  .small .group { grid-template-columns: 1fr; }
+  #modal { position: fixed; inset: 0; background: #000a; display: none; align-items: center; justify-content: center; z-index: 10; }
+  #modal.show { display: flex; }
+  #modal .box { background: #fff; border-radius: 8px; padding: 14px; max-width: 90vw; }
+  #modal .crops { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  #modal img { width: 112px; height: 224px; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Who is who</h1>
+  <span>Our team: <span class="seg" id="ours"></span></span>
+  <span>Show: <span class="seg" id="show"></span></span>
+  <label><input type="checkbox" id="hideSmall" checked> fold groups of 1–2 pieces</label>
+  <span style="flex:1"></span>
+  <span id="status"></span>
+  <button class="primary" id="save">Save</button>
+</header>
+<div id="toolbar">
+  <b id="selCount"></b>
+  <span>Move to</span><select id="moveTo"></select>
+  <button class="plain" id="moveBtn">Move</button>
+  <button class="plain" id="newBtn">New group</button>
+  <button class="plain" id="mixedBtn" title="a piece that holds a swap: two or more people">Two or more people</button>
+  <button class="plain" id="clearBtn">Clear selection</button>
+</div>
+<main id="main"><p>Loading…</p></main>
+<div id="modal"><div class="box" id="modalBox"></div></div>
+<script>
+let S = null, groups = [], selected = new Set(), dirty = false, ours = null, show = "all";
+const actions = { moved: 0, merged: 0, named: 0, team_changed: 0, new_groups: 0, mixed: 0 };
+const $ = (id) => document.getElementById(id);
+const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const teamName = (t) => t === "mixed" ? "Two or more people in one piece" : t === "referee" ? "Referee" : t === ours ? `Our team (${t})` : ours ? `Opponents (${t})` : `Team ${t}`;
+
+function setDirty(d) { dirty = d; $("status").textContent = d ? "unsaved changes" : (S.saved_at ? `saved ${new Date(S.saved_at).toLocaleString()}` : "not saved yet: pre-filled by the identity stage"); $("status").className = d ? "dirty" : ""; }
+
+async function load() {
+  S = await (await fetch("/api/state")).json();
+  groups = S.groups.map((g) => ({ ...g, pieces: [...g.pieces] }));
+  ours = S.ours;
+  $("title").textContent = `Who is who — ${S.match_id}`;
+  document.title = `Who is who — ${S.match_id}`;
+  setDirty(false); renderHeader(); render();
+}
+
+function renderHeader() {
+  $("ours").innerHTML = "";
+  for (const t of ["A", "B"]) {
+    const b = document.createElement("button");
+    b.innerHTML = `<span class="sw" style="background:${S.colours[t] || "#ccc"}"></span>${t}`;
+    b.className = ours === t ? "on" : "";
+    b.onclick = () => { ours = t; setDirty(true); renderHeader(); render(); };
+    $("ours").appendChild(b);
+  }
+  $("show").innerHTML = "";
+  for (const [k, label] of [["all", "all"], ["ours", "ours"], ["theirs", "theirs"], ["referee", "referee"]]) {
+    const b = document.createElement("button");
+    b.textContent = label; b.className = show === k ? "on" : "";
+    b.onclick = () => { show = k; renderHeader(); render(); };
+    $("show").appendChild(b);
+  }
+}
+
+function groupSeconds(g) { return g.pieces.reduce((a, k) => a + (S.pieces[k]?.seconds || 0), 0); }
+function teamOrder() {
+  const theirs = ours ? (ours === "A" ? "B" : "A") : null;
+  let order = ours ? [ours, theirs, "referee"] : ["A", "B", "referee"];
+  if (show === "ours") order = [ours]; else if (show === "theirs") order = [theirs]; else if (show === "referee") order = ["referee"];
+  if (show === "all") order.push("mixed");
+  return order.filter(Boolean);
+}
+
+function tile(k) {
+  const p = S.pieces[k];
+  const d = document.createElement("div");
+  d.className = "tile" + (selected.has(k) ? " sel" : "") + (p.fit !== null && p.fit < lowFit ? " low" : "") + (p.role === "goalkeeper" ? " keeper" : "");
+  const mid = p.crops[Math.floor(p.crops.length / 2)];
+  d.innerHTML = `<img loading="lazy" src="/crop/${mid}.jpg" alt=""><div class="t">${mmss(p.first_s)}</div>`;
+  d.title = `piece ${k} · ${mmss(p.first_s)} · ${p.seconds}s on screen · ${p.role}` + (p.fit !== null ? ` · fit ${p.fit}` : "") + "\nclick: select · double-click: all its crops";
+  d.onclick = () => { selected.has(k) ? selected.delete(k) : selected.add(k); d.classList.toggle("sel"); renderToolbar(); };
+  d.ondblclick = (e) => { e.preventDefault(); openPiece(k); };
+  return d;
+}
+
+let lowFit = 0;
+function render() {
+  const fits = Object.values(S.pieces).map((p) => p.fit).filter((f) => f !== null).sort((a, b) => a - b);
+  lowFit = fits.length ? fits[Math.floor(fits.length * 0.1)] : 0;  // the least fitting tenth is marked
+  const main = $("main"); main.innerHTML = "";
+  const intro = document.createElement("p"); intro.className = "help";
+  intro.innerHTML = "Each row is one player as the identity stage grouped them; each crop is one piece of a track, in time order. " +
+    "Name our players' rows. Select crops that are someone else (click), then move them to the right row or to a new one. " +
+    "Merge rows that are the same player. A crop that is two or more people (a swap inside the piece): select it and press <b>Two or more people</b>. Crops with an orange edge fit their row least; <b>K</b> marks a keeper's piece. Double-click a crop to see all of it.";
+  main.appendChild(intro);
+  for (const team of teamOrder()) {
+    const mine = groups.filter((g) => g.team === team && g.pieces.length).sort((a, b) => groupSeconds(b) - groupSeconds(a));
+    if (!mine.length) continue;
+    const h = document.createElement("h2");
+    h.innerHTML = `<span class="sw" style="background:${S.colours[team] || "#ccc"}"></span>${teamName(team)} · ${team === "mixed" ? `${mine[0].pieces.length} pieces` : `${mine.length} groups`}`;
+    main.appendChild(h);
+    const fold = $("hideSmall").checked && team !== "mixed";
+    const big = fold ? mine.filter((g) => g.pieces.length > 2) : mine;
+    const small = fold ? mine.filter((g) => g.pieces.length <= 2) : [];
+    for (const g of big) main.appendChild(groupCard(g, mine));
+    if (small.length) {
+      const det = document.createElement("details"); det.className = "small";
+      det.innerHTML = `<summary>${small.length} small groups (1–2 pieces): select crops and move them into a row above</summary>`;
+      const box = document.createElement("div"); box.className = "group";
+      const tiles = document.createElement("div"); tiles.className = "tiles";
+      small.flatMap((g) => g.pieces).sort((a, b) => S.pieces[a].first_s - S.pieces[b].first_s).forEach((k) => tiles.appendChild(tile(k)));
+      box.appendChild(tiles); det.appendChild(box); main.appendChild(det);
+    }
+  }
+  renderToolbar();
+}
+
+function groupCard(g, mine) {
+  const card = document.createElement("div"); card.className = "group";
+  const meta = document.createElement("div"); meta.className = "meta";
+  const secs = groupSeconds(g);
+  const firsts = g.pieces.map((k) => S.pieces[k].first_s);
+  meta.innerHTML = `<div class="gid"><span class="sw" style="background:${S.colours[g.team] || "#ccc"}"></span>${g.id}</div>` +
+    `<div class="stats">${g.pieces.length} pieces · ${(secs / 60).toFixed(1)} min on screen · ${mmss(Math.min(...firsts))}–${mmss(Math.max(...firsts))}</div>`;
+  if (g.team !== "referee" && g.team !== "mixed") {
+    const inp = document.createElement("input");
+    inp.placeholder = g.team === ours ? "name (our player)" : "name (optional)";
+    inp.value = g.name || ""; inp.setAttribute("list", "roster");
+    inp.onchange = () => { if (!g.name && inp.value) actions.named++; g.name = inp.value.trim(); setDirty(true); };
+    meta.appendChild(inp);
+    const sug = S.suggestions[g.id];
+    if (sug && !g.name) {
+      const s = document.createElement("span"); s.className = "suggest";
+      s.textContent = `suggested: ${sug.name} (similarity ${sug.similarity}) ✓`;
+      s.onclick = () => { g.name = sug.name; actions.named++; setDirty(true); render(); };
+      meta.appendChild(s);
+    }
+  }
+  const merge = document.createElement("select");
+  merge.innerHTML = `<option value="">merge into…</option>` + mine.filter((o) => o !== g).map((o) => `<option value="${o.id}">${o.id}${o.name ? " · " + o.name : ""}</option>`).join("");
+  merge.onchange = () => { const t = groups.find((o) => o.id === merge.value); if (!t) return; t.pieces.push(...g.pieces); g.pieces = []; if (!t.name && g.name) t.name = g.name; actions.merged++; setDirty(true); render(); };
+  meta.appendChild(merge);
+  const all = document.createElement("button"); all.className = "plain"; all.textContent = "select all";
+  all.onclick = () => { g.pieces.forEach((k) => selected.add(k)); render(); };
+  meta.appendChild(all);
+  const tiles = document.createElement("div"); tiles.className = "tiles";
+  [...g.pieces].sort((a, b) => S.pieces[a].first_s - S.pieces[b].first_s).forEach((k) => tiles.appendChild(tile(k)));
+  card.appendChild(meta); card.appendChild(tiles);
+  return card;
+}
+
+function renderToolbar() {
+  $("toolbar").classList.toggle("show", selected.size > 0);
+  $("selCount").textContent = `${selected.size} selected`;
+  const opts = teamOrder().flatMap((t) => groups.filter((g) => g.team === t && g.pieces.length).sort((a, b) => groupSeconds(b) - groupSeconds(a)));
+  $("moveTo").innerHTML = opts.map((g) => `<option value="${g.id}">${g.id}${g.name ? " · " + g.name : ""} (${g.pieces.length})</option>`).join("") +
+    ["A", "B", "referee"].map((t) => `<option value="new:${t}">new group in ${teamName(t)}</option>`).join("") +
+    `<option value="mixed">${teamName("mixed")}</option>`;
+}
+
+function moveSelected(target) {
+  for (const g of groups) g.pieces = g.pieces.filter((k) => !selected.has(k));
+  for (const k of selected) { if (target.team !== "mixed" && S.pieces[k].team !== target.team) actions.team_changed++; }
+  if (target.team === "mixed") actions.mixed += selected.size;
+  target.pieces.push(...selected); actions.moved += selected.size; selected.clear(); setDirty(true); render();
+}
+function newGroup(team) {
+  let n = 1; while (groups.some((g) => g.id === `${team === "referee" ? "R" : team}-new${n}`)) n++;
+  const g = { id: `${team === "referee" ? "R" : team}-new${n}`, team, name: "", pieces: [] };
+  groups.push(g); actions.new_groups++; return g;
+}
+$("moveBtn").onclick = () => { const v = $("moveTo").value; if (!v) return; moveSelected(v.startsWith("new:") ? newGroup(v.slice(4)) : v === "mixed" ? mixedGroup() : groups.find((g) => g.id === v)); };
+$("newBtn").onclick = () => { const first = [...selected][0]; if (first) moveSelected(newGroup(S.pieces[first].team || "A")); };
+function mixedGroup() {
+  let g = groups.find((o) => o.team === "mixed");
+  if (!g) { g = { id: "mixed", team: "mixed", name: "", pieces: [] }; groups.push(g); }
+  return g;
+}
+$("mixedBtn").onclick = () => moveSelected(mixedGroup());
+$("clearBtn").onclick = () => { selected.clear(); render(); };
+$("hideSmall").onchange = render;
+
+function openPiece(k) {
+  const p = S.pieces[k];
+  $("modalBox").innerHTML = `<b>Piece ${k}</b> · from ${mmss(p.first_s)} · ${p.seconds}s on screen · ${p.role}` + (p.fit !== null ? ` · fit ${p.fit}` : "") +
+    ` <button class="plain" style="float:right" onclick="document.getElementById('modal').classList.remove('show')">close</button>` +
+    `<div class="crops">${p.crops.map((c) => `<img src="/crop/${c}.jpg" alt="">`).join("")}</div>`;
+  $("modal").classList.add("show");
+}
+$("modal").onclick = (e) => { if (e.target.id === "modal") $("modal").classList.remove("show"); };
+
+async function save() {
+  const body = { ours, actions, groups: groups.filter((g) => g.pieces.length).map((g) => ({ id: g.id, team: g.team, name: g.name || "", pieces: g.pieces })) };
+  const r = await fetch("/api/save", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) { alert("Not saved: " + (await r.text())); return; }
+  S.saved_at = (await r.json()).saved_at; setDirty(false);
+}
+$("save").onclick = save;
+document.addEventListener("keydown", (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key === "s") { e.preventDefault(); save(); }
+  if (e.key === "Escape") { selected.clear(); $("modal").classList.remove("show"); render(); }
+});
+window.addEventListener("beforeunload", (e) => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+load().then(() => {
+  const dl = document.createElement("datalist"); dl.id = "roster";
+  dl.innerHTML = S.roster.map((n) => `<option value="${n.replace(/"/g, "&quot;")}">`).join("");
+  document.body.appendChild(dl);
+});
+</script>
+</body>
+</html>

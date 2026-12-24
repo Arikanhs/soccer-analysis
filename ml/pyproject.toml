@@ -13,6 +13,7 @@ dependencies = [
     "rfdetr>=1.12.1",               # the detector: RF-DETR Large, fine-tuned on our frames (ADR 0007)
     "scipy>=1.18",                  # least squares for the camera fit (M3); already pulled in by trackers
     "trackers==2.7.0",              # ByteTrack (Apache-2.0); 2.7.1 needs a pydeprecate rfdetr 1.12 refuses
+    "transformers>=5.26",           # appearance embedders for identity (DINOv2, SigLIP); was via rfdetr
     "typer>=0.16",                  # the `saha` CLI
     "yt-dlp>=2026.11",              # downloads match videos from YouTube
     "yt-dlp-ejs>=0.8",              # lets yt-dlp solve YouTube's JS challenges (needs Node or Deno)

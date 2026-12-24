@@ -31,7 +31,11 @@ Training runs (in Colab) are picked up from models/ the next time it runs on the
 - data/reports/pitch/*/results.json (area `golden`, `test`): `saha pitch eval`, a pitch keypoint
   model on a golden match's keypoints;
 - data/reports/camera_fit/*/results.json: `saha pitch eval-fit`, a match's camera fit on labeled
-  keypoints: area `golden` (`test`) on golden labels, else `camera` (`development`).
+  keypoints: area `golden` (`test`) on golden labels, else `camera` (`development`);
+- data/reports/identity/bakeoff_*/results.json and grouping_*/results.json (area `identity`,
+  `development`): appearance embedders on the free check, and the free grouping check;
+- data/reports/identity/eval_*/results.json: `saha identity eval`, the identity stage against
+  the captain's identities: area `golden` (`test`) on a golden match, else `identity`.
 
 A few early results came from one-off checks, entered once by hand with their source (`check`).
 """
@@ -251,6 +255,8 @@ def _detector_validation(folder: Path, backend: str) -> dict[str, float] | None:
 def from_training(path: Path) -> list[Entry]:
     """A training run's train.json: its score on its own validation slice."""
     t = json.loads(path.read_text())
+    if t.get("task") == "identity-head":
+        return _identity_head(path, t)
     run = t.get("run") or {}
     folder = path.parent
     datasets = sorted(t.get("datasets") or {})
@@ -305,6 +311,37 @@ def from_training(path: Path) -> list[Entry]:
         return []
     frames = len(t.get("valid_frames") or [])
     return [entry(area="detector", metrics=scores, labeled={"frames": frames}, **common)]
+
+
+def _identity_head(path: Path, t: dict[str, Any]) -> list[Entry]:
+    """`saha identity train-head`: the free check on each training match, scored by a head
+    trained without it; and the joined input embeddings it starts from, on the same match."""
+    weights = path.parent.relative_to(models_dir()).as_posix()
+    out = []
+    for what, subject, w in (
+        ("held_out", f"head on {' + '.join(t['of'])}, trained without the match", weights),
+        ("joined_input", f"{' + '.join(t['of'])} joined (the head's input)", None),
+    ):
+        res = t[what]
+        per = [(f"free check: {m}", s) for m, s in res["per_match"].items()]
+        per.append((f"free check: {len(t['matches'])} training matches together", res["all"]))
+        for bench, s in per:
+            out.append(
+                entry(
+                    area="identity",
+                    kind="development",
+                    benchmark=bench,
+                    subject=subject,
+                    weights=w,
+                    date=t["created_at"],
+                    source=_source(path),
+                    git_commit=t.get("git_commit"),
+                    metrics={k: s.get(k) for k in ("auc", "tpr_at_fpr_1", "tpr_at_fpr_5", "rank1")},
+                    labeled={"pairs": (s.get("positive_pairs") or 0) + (s.get("negative_pairs") or 0),
+                             "pieces": s.get("rank1_pieces") or 0},
+                )
+            )  # fmt: skip
+    return out
 
 
 def from_track(path: Path, golden: Iterable[str] = ()) -> list[Entry]:
@@ -598,6 +635,100 @@ def from_teams(path: Path, golden: Iterable[str] = ()) -> list[Entry]:
     return out
 
 
+def from_identity_bakeoff(path: Path) -> list[Entry]:
+    """`saha identity bakeoff`: appearance embedders on the free check, per training match and
+    over all of them."""
+    r = json.loads(path.read_text())
+    out = []
+    for name, res in r["results"].items():
+        spec = r["embedders"].get(name, {})
+        subject = name if spec.get("kind") != "hf" else f"{name} ({spec.get('model')})"
+        per = [(f"free check: {m}", s) for m, s in res["per_match"].items()]
+        per.append((f"free check: {len(r['matches'])} training matches together", res["all"]))
+        for bench, s in per:
+            out.append(
+                entry(
+                    area="identity",
+                    kind="development",
+                    benchmark=bench,
+                    subject=subject,
+                    date=r["created_at"],
+                    source=_source(path),
+                    git_commit=r.get("git_commit"),
+                    metrics={
+                        "auc": s.get("auc"),
+                        "tpr_at_fpr_1": s.get("tpr_at_fpr_1"),
+                        "tpr_at_fpr_5": s.get("tpr_at_fpr_5"),
+                        "rank1": s.get("rank1"),
+                    },
+                    labeled={"pairs": (s.get("positive_pairs") or 0) + (s.get("negative_pairs") or 0),
+                             "pieces": s.get("rank1_pieces") or 0},
+                )
+            )  # fmt: skip
+    return out
+
+
+def from_identity_grouping(path: Path) -> list[Entry]:
+    """`saha identity check-grouping`: pieces grouped into players, the free grouping check."""
+    r = json.loads(path.read_text())
+    q = r["settings"]["group"]["link_quantile"]
+    out = []
+    for name, res in r["results"].items():
+        per = [(f"free grouping check: {m}", s) for m, s in res["per_match"].items()]
+        per.append(
+            (f"free grouping check: {len(r['matches'])} training matches together", res["all"])
+        )
+        for bench, s in per:
+            teams = s.get("groups_per_team") or {}
+            out.append(
+                entry(
+                    area="identity",
+                    kind="development",
+                    benchmark=bench,
+                    subject=f"{name}, bar at the {q:g} quantile",
+                    date=r["created_at"],
+                    source=_source(path),
+                    git_commit=r.get("git_commit"),
+                    metrics={
+                        "rejoined": s.get("rejoined"),
+                        "wrongly_joined": s.get("wrongly_joined"),
+                        "groups_a": teams.get("A"),
+                        "groups_b": teams.get("B"),
+                    },
+                    labeled={"split pieces": s.get("split_pieces") or 0,
+                             "hidden pairs": s.get("hidden_pairs") or 0},
+                )
+            )  # fmt: skip
+    return out
+
+
+def from_identity_eval(path: Path) -> list[Entry]:
+    """`saha identity eval`: the identity stage against the captain's identities."""
+    r = json.loads(path.read_text())
+    a = r["results"]["all"]
+    actions = r["labels"].get("actions") or {}
+    fixes = sum(v for v in actions.values() if isinstance(v, int))
+    return [
+        entry(
+            area="golden" if r["golden"] else "identity",
+            kind="test" if r["golden"] else "development",
+            benchmark=f"{r['match_id']}: the captain's identities",
+            subject=f"identity stage ({r['identity'].get('embedder')})",
+            date=r["created_at"],
+            source=_source(path),
+            git_commit=r.get("git_commit"),
+            metrics={
+                "identity_accuracy": a.get("identity_accuracy"),
+                "purity": a.get("purity"),
+                "completeness": a.get("completeness"),
+                "named_accuracy": r["results"].get("named_accuracy"),
+            },
+            labeled={"boxes": a.get("boxes") or 0, "people": a.get("people") or 0},
+            notes=[f"the captain's corrections: {fixes} actions"] if actions else [],
+        )
+    ]
+
+
 def collect(log: Callable[[str], None] = print) -> list[Entry]:
     """Every result in the reports and training records on disk now."""
     from saha_ml.ingest.sampler import golden_matches
@@ -612,6 +743,18 @@ def collect(log: Callable[[str], None] = print) -> list[Entry]:
         *((p, from_golden) for p in sorted((reports / "eval").glob("*/results.json"))),
         *((p, from_pitch_eval) for p in sorted((reports / "pitch").glob("*/results.json"))),
         *((p, from_fit_eval) for p in sorted((reports / "camera_fit").glob("*/results.json"))),
+        *(
+            (p, from_identity_bakeoff)
+            for p in sorted((reports / "identity").glob("bakeoff_*/results.json"))
+        ),
+        *(
+            (p, from_identity_grouping)
+            for p in sorted((reports / "identity").glob("grouping_*/results.json"))
+        ),
+        *(
+            (p, from_identity_eval)
+            for p in sorted((reports / "identity").glob("eval_*/results.json"))
+        ),
         *(
             (p, lambda q: from_track(q, golden))
             for p in sorted((data_dir() / "matches").glob("*/track/track.json"))
@@ -699,6 +842,13 @@ FIT_COLUMNS = [  # the camera fit (`saha pitch eval-fit`)
     _pct("match_flagged_share", "Match frames flagged %", "low"),
 ]
 
+IDENTITY_COLUMNS = [  # `saha identity eval` on the captain's identities
+    _pct("identity_accuracy", "Identity accuracy %"),
+    _pct("purity", "Group purity %"),
+    _pct("completeness", "Person completeness %"),
+    _pct("named_accuracy", "Our players named right %"),
+]
+
 COLUMNS: dict[tuple[str, str], list[Col]] = {
     # Two tables per golden match (`from_golden`): each shows only the columns it has.
     ("golden", "test"): [
@@ -717,6 +867,7 @@ COLUMNS: dict[tuple[str, str], list[Col]] = {
         _pct("frames_4_share", "Frames with 4+ found %"),
         Col("threshold", "Threshold", "num2", None),
         *FIT_COLUMNS,
+        *IDENTITY_COLUMNS,
     ],
     ("camera", "development"): FIT_COLUMNS,
     ("detector", "test"): [
@@ -779,6 +930,17 @@ COLUMNS: dict[tuple[str, str], list[Col]] = {
         Col("referee_pieces_by_detector", "Referee pieces from the detector", "int", None),
         _pct("boxes_with_team_share", "Kept boxes with a team %", None),
         Col("halftime_min", "Halftime (video min)", "num", None),
+    ],
+    ("identity", "development"): [
+        _pct("auc", "AUC %"),
+        _pct("tpr_at_fpr_1", "Same person found at 1% false %"),
+        _pct("tpr_at_fpr_5", "Same person found at 5% false %"),
+        _pct("rank1", "Rank-1 %"),
+        _pct("rejoined", "Split pieces rejoined %"),
+        _pct("wrongly_joined", "Two people joined %", "low"),
+        Col("groups_a", "Groups, team A", "int", None),
+        Col("groups_b", "Groups, team B", "int", None),
+        *IDENTITY_COLUMNS,
     ],
     ("labeling", "check"): [
         Col("dots", "Dots", "int", None),
@@ -886,6 +1048,20 @@ SECTIONS = [
         "Counts from `saha run-match --stage teams`. No labels are involved, so these are a "
         "measure, not accuracy. Cuts: pieces cut where a tracker swap shows in the kit colour or "
         "in the detector's role.",
+    ),
+    (
+        "identity",
+        "development",
+        "Who is who on training matches: development checks without labels",
+        "Free checks (configs/identity.yaml), where the identity settings are chosen: a guide, "
+        "not a test. Free check (`saha identity bakeoff`): crops of one piece 2 s or more apart "
+        "are one person, pieces of one team seen together are two; AUC is the chance a same-"
+        "person pair is more alike than a two-people pair, and rank-1 how often a piece's first "
+        "third finds its last third among the pieces of its team seen together with it. Free "
+        "grouping check (`saha identity check-grouping`): long pieces lose their middle third "
+        "and are split in two (rejoined: the two parts end up in one group), and half the pairs "
+        "seen together are hidden from the grouping (two people joined: they end up in one "
+        "group anyway).",
     ),
     (
         "labeling",

@@ -34,6 +34,8 @@ ball_app = typer.Typer(no_args_is_help=True, help="The multi-frame ball model (P
 app.add_typer(ball_app, name="ball")
 pitch_app = typer.Typer(no_args_is_help=True, help="Pitch registration (Phase M3).")
 app.add_typer(pitch_app, name="pitch")
+identity_app = typer.Typer(no_args_is_help=True, help="Who is who (Phase M4).")
+app.add_typer(identity_app, name="identity")
 
 CheckOption = Annotated[
     bool, typer.Option("--check", help="Only report stale files (exit 1); write nothing.")
@@ -162,6 +164,7 @@ def config_check() -> None:
                 )
     from saha_ml.ball.config import BallConfig
     from saha_ml.detect.bakeoff import DetectConfig
+    from saha_ml.identity.config import IdentityConfig
     from saha_ml.ingest.sampler import GoldenConfig, SamplerConfig
     from saha_ml.ingest.settings import IngestConfig
     from saha_ml.labeling.cvat import CvatConfig
@@ -186,6 +189,7 @@ def config_check() -> None:
         ("camera_fit", CameraFitConfig),
         ("positions", PositionsConfig),
         ("teams", TeamsConfig),
+        ("identity", IdentityConfig),
         ("progress", ProgressConfig),
     ):
         path = config_dir() / f"{name}.yaml"
@@ -389,9 +393,10 @@ def cvat_pull(
 
 
 STAGES = (
-    "quality", "detect", "ball-model", "track", "pitch-keypoints", "camera-fit", "positions", "teams"
+    "quality", "detect", "ball-model", "track", "pitch-keypoints", "camera-fit", "positions", "teams",
+    "appearance", "identity",
 )  # fmt: skip
-"""Pipeline stages in order. Identity and events join in M4-M6."""
+"""Pipeline stages in order. Events join in M5-M6."""
 
 
 @app.command("run-match")
@@ -479,10 +484,23 @@ def run_match(
                 from saha_ml.team.assign import run_teams
 
                 run_teams(match, log=typer.echo)
+            elif name == "appearance":
+                from saha_ml.identity.config import load_identity_config
+                from saha_ml.identity.crops import load_crops, run_crops
+                from saha_ml.identity.embed import embed_match
+
+                cfg = load_identity_config()
+                if force or load_crops(match) is None:
+                    run_crops(match, config=cfg, log=typer.echo)
+                embed_match(match, cfg.embedder, cfg, log=typer.echo)
+            elif name == "identity":
+                from saha_ml.identity.group import run_identity
+
+                run_identity(match, log=typer.echo)
     except (IngestError, RuntimeError) as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from exc
-    if {"track", "positions", "teams"} & set(chosen):
+    if {"track", "positions", "teams", "identity"} & set(chosen):
         _record_progress()
 
 
@@ -538,9 +556,24 @@ def render_coverage(
 
 
 @app.command()
-def review(what: Annotated[str, typer.Argument(help="What to review, e.g. identities")]) -> None:
-    """Open a local review tool on localhost (Phase M4)."""
-    _not_yet("review", "M4")
+def review(
+    what: Annotated[str, typer.Argument(help="What to review: identities")],
+    match: Annotated[str, typer.Argument(help="Match id")],
+    port: Annotated[int, typer.Option("--port", help="Port on localhost")] = 8765,
+    no_open: Annotated[bool, typer.Option("--no-open", help="Don't open the browser")] = False,
+) -> None:
+    """Open a local review tool on localhost. identities: check and fix who is who in a match
+    (name our players, move pieces, merge groups); Save writes labels/identities.json."""
+    if what != "identities":
+        typer.echo(f"error: nothing to review called {what!r}; try identities", err=True)
+        raise typer.Exit(1)
+    from saha_ml.review.identities import serve
+
+    try:
+        serve(match, port=port, open_browser=not no_open, log=typer.echo)
+    except RuntimeError as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
 
 
 @app.command()
@@ -946,5 +979,83 @@ def pitch_eval(
     try:
         run_pitch_eval(model, match_id=match, device=device, log=typer.echo)
     except (RuntimeError, ValueError, FileNotFoundError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
+@identity_app.command("bakeoff")
+def identity_bakeoff_cmd(
+    match: Annotated[
+        list[str] | None,
+        typer.Option("--match", help="Training matches (default: identity.yaml's bakeoff)"),
+    ] = None,
+    only: Annotated[
+        list[str] | None, typer.Option("--only", help="Only these embedders (identity.yaml)")
+    ] = None,
+) -> None:
+    """Compare appearance embedders on the free check: crops of one piece are one person,
+    pieces of one team seen together are two (configs/identity.yaml). Training matches only."""
+    from saha_ml.identity.bakeoff import run_bakeoff
+
+    try:
+        run_bakeoff(matches=match, only=only, log=typer.echo)
+    except RuntimeError as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
+@identity_app.command("check-grouping")
+def identity_check_grouping_cmd(
+    match: Annotated[
+        list[str] | None,
+        typer.Option("--match", help="Training matches (default: identity.yaml's bakeoff)"),
+    ] = None,
+    embedder: Annotated[
+        list[str] | None,
+        typer.Option("--embedder", help="Embedders to group with (default: identity.yaml's)"),
+    ] = None,
+) -> None:
+    """The free grouping check: long pieces split in two (are they rejoined?) and pairs seen
+    together hidden (are two people joined?), with identity.yaml's grouping settings."""
+    from saha_ml.identity.groupcheck import run_group_check
+
+    try:
+        run_group_check(matches=match, embedders=embedder, log=typer.echo)
+    except RuntimeError as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
+@identity_app.command("train-head")
+def identity_train_head_cmd(
+    run: Annotated[str, typer.Argument(help="Run name, its folder under models/")],
+    tag: Annotated[str, typer.Option("--tag", help="Folder tag: <date>_<tag>")] = "v1",
+    match: Annotated[
+        list[str] | None,
+        typer.Option("--match", help="Training matches (default: identity.yaml's bakeoff)"),
+    ] = None,
+) -> None:
+    """Train a head on frozen appearance embeddings with the free labels (identity.yaml's
+    head): leaving each match out in turn and scoring it there, then on all of them."""
+    from saha_ml.identity.head import run_train_head
+
+    try:
+        run_train_head(run, tag=tag, matches=match, log=typer.echo)
+    except (RuntimeError, FileExistsError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
+@identity_app.command("eval")
+def identity_eval_cmd(
+    match: Annotated[str, typer.Argument(help="Match id with saved identities")],
+) -> None:
+    """Score the identity stage on the captain's saved identities (labels/identities.json):
+    identity accuracy, group purity, person completeness, our players named right."""
+    from saha_ml.identity.evaluate import run_eval
+
+    try:
+        run_eval(match, log=typer.echo)
+    except RuntimeError as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from exc

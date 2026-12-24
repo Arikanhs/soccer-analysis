@@ -1,0 +1,99 @@
+"""Settings of the identity stages (configs/identity.yaml)."""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import Field, model_validator
+
+from saha_ml.config import ConfigModel, load_config
+
+
+class Embedder(ConfigModel):
+    kind: Literal["hf", "colour", "concat", "head"]
+    model: str | None = None  # Hugging Face model id (kind hf)
+    input: tuple[int, int] | None = None  # height, width fed to the model (kind hf)
+    parts: bool = False  # kind hf: patch tokens averaged per horizontal band, not overall
+    of: list[str] | None = None  # kind concat: other embedders, joined
+    weights: list[float] | None = None  # kind concat: each one's weight in the cosine
+    run: str | None = None  # kind head: its folder under models/ (<run>/<date>_<tag>)
+
+    @model_validator(mode="after")
+    def _complete(self) -> Embedder:
+        if self.kind == "hf" and not (self.model and self.input):
+            raise ValueError("an hf embedder needs model and input")
+        if self.kind == "concat" and not (
+            self.of and self.weights and len(self.of) == len(self.weights)
+        ):
+            raise ValueError("a concat embedder needs of and weights, one weight each")
+        if self.kind == "head" and not self.run:
+            raise ValueError("a head embedder needs run (its folder under models/)")
+        return self
+
+
+class Bakeoff(ConfigModel):
+    matches: list[str]
+    min_gap_s: float = Field(gt=0)
+    min_together_s: float = Field(gt=0)
+    max_together_iou: float = Field(ge=0, le=1)
+    min_piece_crops: int = Field(ge=3)
+    max_pairs: int = Field(ge=1000)
+
+
+class Group(ConfigModel):
+    min_common_frames: int = Field(ge=1)
+    max_common_iou: float = Field(ge=0, le=1)
+    max_speed_mps: float = Field(gt=0)
+    position_slack_m: float = Field(ge=0)
+    link_quantile: float = Field(gt=0, le=1)
+
+
+class Head(ConfigModel):
+    of: list[str]
+    hidden: int = Field(ge=8)
+    dim: int = Field(ge=8)
+    steps: int = Field(ge=1)
+    pieces_per_batch: int = Field(ge=4)
+    crops_per_piece: int = Field(ge=2)
+    learning_rate: float = Field(gt=0)
+    temperature: float = Field(gt=0)
+    seed: int
+
+
+class GroupCheck(ConfigModel):
+    split_min_crops: int = Field(ge=3)
+    hidden_share: float = Field(gt=0, lt=1)
+
+
+class IdentityConfig(ConfigModel):
+    every_n_frames: int = Field(ge=1)
+    min_height_px: float = Field(gt=0)
+    max_overlap: float = Field(ge=0, le=1)
+    edge_px: float = Field(ge=0)
+    crops_per_piece: int = Field(ge=1)
+    crop_size: tuple[int, int]
+    jpeg_quality: int = Field(ge=50, le=100)
+    embedder: str
+    embedders: dict[str, Embedder]
+    batch_size: int = Field(ge=1)
+    device: str
+    bakeoff: Bakeoff
+    group: Group
+    group_check: GroupCheck
+    head: Head
+
+    @model_validator(mode="after")
+    def _known(self) -> IdentityConfig:
+        if self.embedder not in self.embedders:
+            raise ValueError(f"embedder {self.embedder!r} is not in embedders")
+        for name, spec in self.embedders.items():
+            if spec.kind == "concat" and any(
+                o not in self.embedders or self.embedders[o].kind in ("concat", "head")
+                for o in spec.of or ()
+            ):
+                raise ValueError(f"{name}: concat joins other embedders, not concat or head")
+        return self
+
+
+def load_identity_config() -> IdentityConfig:
+    return load_config("identity", IdentityConfig)

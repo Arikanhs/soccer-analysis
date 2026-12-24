@@ -1,0 +1,193 @@
+"""Identity (Phase M4): crops per piece, the free check of embedders, grouping pieces into
+players under constraints, the free grouping check, and the gallery's name suggestions."""
+
+from __future__ import annotations
+
+import numpy as np
+
+from saha_ml.identity import freecheck as fc
+from saha_ml.identity.config import Bakeoff, Group
+from saha_ml.identity.crops import pick_crops
+from saha_ml.identity.gallery import suggest
+from saha_ml.identity.group import constrained_linkage, unreachable
+
+BAKEOFF = Bakeoff(
+    matches=["m"], min_gap_s=1.0, min_together_s=1.0, max_together_iou=0.3, min_piece_crops=6,
+    max_pairs=100_000,
+)  # fmt: skip
+GROUP = Group(
+    min_common_frames=3, max_common_iou=0.3, max_speed_mps=8.0, position_slack_m=3.0,
+    link_quantile=0.9,
+)  # fmt: skip
+
+
+def test_crops_are_spread_over_a_piece_and_the_tallest_of_each_slice() -> None:
+    frame = np.arange(20)
+    track = np.array([1] * 12 + [2] * 8)
+    piece = np.zeros(20, int)
+    h = np.array([10, 30, 20, 10, 50, 20, 10, 10, 40, 10, 10, 20, 5, 6, 7, 8, 9, 10, 11, 12])
+    boxes = np.column_stack([np.zeros(20), np.zeros(20), np.ones(20), h]).astype(float)
+    rows = pick_crops(np.arange(20), frame, track, piece, boxes, per_piece=3)
+    assert rows.tolist() == [1, 4, 8, 14, 17, 19]  # slices 0-3, 4-7, 8-11; 12-14, 15-17, 18-19
+
+
+def test_pieces_seen_together_are_two_people_unless_their_boxes_coincide() -> None:
+    frame = np.r_[np.arange(10), np.arange(10), np.arange(10), np.arange(10)]
+    track = np.repeat([1, 2, 3, 4], 10)
+    piece = np.zeros(40, int)
+    team = np.array(["A"] * 30 + ["B"] * 10, object)
+    boxes = np.zeros((40, 4))
+    boxes[:, 2:] = 10
+    boxes[10:20, [0, 2]] += 100  # track 2 far from track 1
+    # track 3 sits on track 1's box (a second track on the same person); track 4 is team B
+    pairs = fc.together(frame, track, piece, team, boxes, min_frames=5, max_iou=0.3)
+    assert pairs == {((1, 0), (2, 0)), ((2, 0), (3, 0))}
+
+
+def test_the_free_check_scores_an_embedding_that_tells_people_apart() -> None:
+    rng = np.random.default_rng(0)
+    people = rng.normal(size=(4, 16))
+    key, frame, emb = [], [], []
+    for p in range(4):
+        for i in range(8):
+            key.append((p, 0))
+            frame.append(i * 30)
+            emb.append(people[p] + rng.normal(0, 0.3, 16))
+    emb = np.asarray(emb)
+    emb /= np.linalg.norm(emb, axis=1, keepdims=True)
+    pairs = {((0, 0), (1, 0)), ((2, 0), (3, 0)), ((0, 0), (2, 0))}
+    good = fc.free_check(np.asarray(key), np.asarray(frame), emb, pairs, 30.0, BAKEOFF)
+    assert good["auc"] > 0.95 and good["rank1"] == 1.0 and good["rank1_pieces"] == 4
+    noise = rng.normal(size=emb.shape)
+    noise /= np.linalg.norm(noise, axis=1, keepdims=True)
+    bad = fc.free_check(np.asarray(key), np.asarray(frame), noise, pairs, 30.0, BAKEOFF)
+    assert bad["auc"] < 0.7
+
+
+def test_linkage_merges_alike_items_but_never_across_a_constraint() -> None:
+    # items 0-2 alike, 3-4 alike; 1 and 2 were seen together
+    v = np.array([[1, 0], [0.99, 0.1], [0.98, -0.1], [0, 1], [0.1, 0.99]])
+    v /= np.linalg.norm(v, axis=1, keepdims=True)
+    cannot = np.zeros((5, 5), bool)
+    cannot[1, 2] = cannot[2, 1] = True
+    label = constrained_linkage(v @ v.T, np.ones(5), cannot, threshold=0.9)
+    assert label[3] == label[4] and label[0] != label[3]
+    assert label[1] != label[2]  # never one group
+    assert label[0] in (label[1], label[2])
+    # a high bar merges nothing
+    assert len(set(constrained_linkage(v @ v.T, np.ones(5), cannot, 0.9999))) == 5
+
+
+def test_a_piece_too_far_to_reach_in_time_is_someone_else() -> None:
+    first = np.array([0, 100, 400])
+    last = np.array([90, 200, 500])
+    start = np.array([[0, 0], [40, 0], [5, 0]], float)
+    end = np.array([[1, 0], [41, 0], [6, 0]], float)
+    far = unreachable(first, last, start, end, fps=10.0, cfg=GROUP)
+    # 0 ends at x=1, 1 starts at x=40 one second later: 39 m in 1 s, too far
+    assert far[0, 1] and far[1, 0]
+    # 0 to 2: 4 m in 31 s; 1 to 2: 36 m in 20 s, reachable
+    assert not far[0, 2] and not far[1, 2]
+
+
+def test_names_are_suggested_once_each_most_alike_first() -> None:
+    gallery = {
+        "players": ["P", "Q"],
+        "owners": ["P", "Q", "Q"],
+        "matches": ["m1", "m1", "m2"],
+        "centroids": np.array([[1.0, 0.0], [0.0, 1.0], [0.6, 0.8]]),
+    }
+    groups = {"A1": np.array([0.0, 1.0]), "A2": np.array([0.8, 0.6]), "A3": np.array([0.7, 0.7])}
+    out = suggest(groups, gallery)
+    assert out["A1"]["name"] == "Q" and out["A2"]["name"] == "P"
+    assert "A3" not in out  # each name once
+    assert out["A1"]["similarity"] == 1.0
+
+
+def test_identity_scores_count_boxes_one_group_to_one_person() -> None:
+    from saha_ml.identity.evaluate import score
+
+    label = np.array(["p", "p", "p", "p", "q", "q", None, "r"], object)
+    group = np.array(["A1", "A1", "A2", "A2", "A1", "A3", "A1", None], object)
+    s = score(label, group)
+    assert s["boxes"] == 6 and s["people"] == 2 and s["groups"] == 3
+    # A1 holds p p q: purity 2/3; A2 p p: 1; A3 q: 1 -> (2 + 2 + 1) / 6
+    assert abs(s["purity"] - 5 / 6) < 1e-9
+    # p: 2 in A1, 2 in A2 -> 2; q: 1 and 1 -> 1 -> 3 / 6
+    assert abs(s["completeness"] - 3 / 6) < 1e-9
+    # one to one: p-A1 (2) or p-A2 (2), q-A3 (1) or q-A1 (1) -> 3 / 6
+    assert abs(s["identity_accuracy"] - 3 / 6) < 1e-9
+
+
+def test_a_long_piece_is_split_in_two_without_its_middle() -> None:
+    from saha_ml.identity.groupcheck import SPLIT, split_pieces
+
+    frame = np.arange(30)
+    box = {
+        "frame": frame,
+        "track": np.ones(30, np.int64),
+        "piece": np.zeros(30, np.int64),
+        "team": np.array(["A"] * 30, object),
+        "kept": np.ones(30, bool),
+        "xy": np.zeros((30, 2)),
+        "boxes": np.zeros((30, 4)),
+    }
+    pieces = {
+        "track_id": np.array([1]),
+        "piece": np.array([0]),
+        "team": np.array(["A"], object),
+        "role": np.array(["player"], object),
+        "boxes": np.array([30]),
+        "first_frame": np.array([0]),
+        "last_frame": np.array([29]),
+    }
+    crop_key = np.array([[1, 0]] * 9)
+    crop_frame = np.array([0, 3, 6, 10, 13, 16, 22, 25, 29])
+    box2, pieces2, key2, keep, split = split_pieces(box, pieces, crop_key, crop_frame, 9)
+    assert split == [(1, 0)]
+    assert keep.tolist() == [True] * 3 + [False] * 3 + [True] * 3
+    assert key2[-3:, 1].tolist() == [SPLIT] * 3
+    assert not box2["kept"][7:22].any() and box2["kept"][:7].all() and box2["kept"][22:].all()
+    assert (box2["piece"][22:] == SPLIT).all() and (box2["piece"][:7] == 0).all()
+    assert pieces2["piece"].tolist() == [0, SPLIT]
+    assert pieces2["last_frame"].tolist() == [6, 29] and pieces2["first_frame"].tolist() == [0, 22]
+    assert pieces2["boxes"].tolist() == [7, 8]
+    assert box["kept"].all()  # the inputs are untouched
+
+
+def test_the_eval_leaves_out_pieces_holding_two_people(monkeypatch, tmp_path) -> None:
+    import json
+
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    from saha_ml.identity import evaluate, gallery
+    from saha_ml.ingest import sampler
+
+    monkeypatch.setenv("SAHA_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(gallery, "suggest_names", lambda match_id: {})
+    monkeypatch.setattr(sampler, "golden_matches", lambda: [])
+    folder = tmp_path / "matches" / "m"
+    (folder / "identity").mkdir(parents=True)
+    (folder / "labels").mkdir()
+    # pieces (1,0) (2,0) one person, grouped together; (3,0) holds two people
+    boxes = {
+        "frame": [0, 1, 2, 3, 4, 5],
+        "track_id": [1, 1, 2, 2, 3, 3],
+        "piece": [0, 0, 0, 0, 0, 0],
+        "group": ["A1", "A1", "A1", "A1", "A2", "A2"],
+    }
+    pq.write_table(pa.table(boxes), folder / "identity" / "boxes.parquet")
+    (folder / "identity" / "groups.json").write_text("{}")
+    labels = {
+        "ours": "A",
+        "groups": [
+            {"id": "A1", "team": "A", "name": "", "pieces": [[1, 0], [2, 0]]},
+            {"id": "mixed", "team": "mixed", "name": "", "pieces": [[3, 0]]},
+        ],
+    }
+    (folder / "labels" / "identities.json").write_text(json.dumps(labels))
+    out = evaluate.run_eval("m", log=lambda _: None)
+    result = json.loads((out / "results.json").read_text())["results"]
+    assert result["all"]["boxes"] == 4 and result["all"]["identity_accuracy"] == 1.0
+    assert abs(result["mixed_share"] - 2 / 6) < 1e-9

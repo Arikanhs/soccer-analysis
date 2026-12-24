@@ -1,0 +1,92 @@
+# Identity (Phase M4): who is who. Crops of each teams-stage piece from the full video, an
+# appearance embedding per crop, then pieces grouped into players per match
+# (`saha run-match <id> --stage appearance --stage identity`, saha_ml/identity/).
+# Settings are chosen on training matches, never golden.
+
+# Crops: candidate boxes on every every_n_frames-th frame, kept by the positions stage with
+# their feet on the turf or hidden by the near boards (not cut by the picture's edge), at least
+# min_height_px tall in the video, overlapping another person's box by at most max_overlap of
+# their area (the crop would show them too), and at least edge_px inside the picture. Per piece
+# up to crops_per_piece, spread over its time: the piece is split into that many slices and the
+# tallest candidate of each is taken. Crops are stored as JPEG at crop_size (height, width;
+# a box is stretched to it, as person re-identification usually does).
+every_n_frames: 6
+min_height_px: 60
+max_overlap: 0.15
+edge_px: 4
+crops_per_piece: 12
+crop_size: [224, 112]
+jpeg_quality: 90
+
+# Embedders, compared by `saha identity bakeoff` on the free check (below); `embedder` is the one
+# the identity stage uses. hf: a Hugging Face vision model (weights cached in models/, licences
+# in docs/licenses.md), fed `input` (height, width; letterboxed to it if the aspect differs from
+# crop_size), the CLS token and the mean patch token concatenated. colour: a baseline, Lab
+# histograms of five horizontal bands of the crop (head, chest, belly, shorts, legs and shoes).
+# concat: others joined, each weighted in the cosine. head: a head trained on the free labels
+# (`saha identity train-head`) over the embedders it names.
+embedder: head
+embedders:
+  colour: {kind: colour}
+  dinov2-small: {kind: hf, model: facebook/dinov2-small, input: [224, 112]}
+  dinov2-base: {kind: hf, model: facebook/dinov2-base, input: [224, 112]}
+  siglip-base: {kind: hf, model: google/siglip-base-patch16-224, input: [224, 224]}
+  colour+siglip: {kind: concat, of: [colour, siglip-base], weights: [1, 1]}
+  colour2+siglip: {kind: concat, of: [colour, siglip-base], weights: [2, 1]}
+  head: {kind: head, run: identity-head/2026-12-24_v1}
+batch_size: 64
+device: auto
+
+# The free check (`saha identity bakeoff`): no labels needed. Two crops of one piece at least
+# min_gap_s apart are the same person; two pieces of the same team seen together for at least
+# min_together_s (boxes overlapping by less than max_together_iou: not two tracks on one person)
+# are two people. Piece retrieval: a piece's first third against its last third, among the
+# pieces of its team seen together with it, each with at least min_piece_crops crops.
+bakeoff:
+  matches: ["2026-11-11", "2026-11-26", "2026-12-02", "2026-12-09"]
+  min_gap_s: 2.0
+  min_together_s: 1.0
+  max_together_iou: 0.3
+  min_piece_crops: 6
+  max_pairs: 200000
+
+# Grouping pieces into players (`--stage identity`), per match and per team (A, B and the
+# referee apart; keepers in their team). A piece is described by the mean of its crops'
+# embeddings (pieces without a crop are left out). Two pieces can never be one person if they
+# were seen together in min_common_frames frames or more with boxes overlapping by less than
+# max_common_iou, or if one ends too far from where the other starts to get there in time
+# (max_speed_mps, plus position_slack_m for errors in the positions). Pieces are merged most
+# similar first (average similarity between the two groups' pieces, each weighted by its crops),
+# never across those constraints, while the similarity is at least the link_quantile of the
+# similarities between pieces of the team seen together (two people): each match sets its own
+# bar, in its own light.
+group:
+  min_common_frames: 3
+  max_common_iou: 0.3
+  max_speed_mps: 8.0
+  position_slack_m: 3.0
+  link_quantile: 0.7
+# The free grouping check (`saha identity check-grouping`): pieces with split_min_crops crops or
+# more lose their middle third and become two pieces (do they end up in one group again?), and
+# hidden_share of the pairs seen together are hidden from the grouping (do two people end up in
+# one group?). Training matches only.
+group_check:
+  split_min_crops: 9
+  hidden_share: 0.5
+
+# A head trained on the free labels (`saha identity train-head <run>`): a small network on the
+# frozen embeddings of `of` (joined), trained so that crops of one piece come together and pieces
+# of one team seen together come apart (a contrastive loss over known pairs only: two pieces not
+# seen together may be one player, so they're never pushed apart). Leave-one-match-out on the
+# bakeoff matches first, scored with the free check on the match left out; then one head on all
+# of them, saved in models/<run>/<date>_<tag>/. An embedder of kind head uses it.
+head:
+  of: [colour, siglip-base]
+  hidden: 512
+  dim: 128
+  steps: 3000
+  pieces_per_batch: 32
+  crops_per_piece: 4
+  learning_rate: 0.001
+  temperature: 0.1
+  seed: 0

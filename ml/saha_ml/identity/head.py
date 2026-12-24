@@ -1,0 +1,239 @@
+"""A head on frozen appearance embeddings, trained on the free labels (Phase M4).
+
+`saha identity train-head <run>` (configs/identity.yaml, `head`): the embeddings of `head.of`
+(cached per match, joined) go through a small network (`hidden`, then `dim`, L2-normalised).
+Each batch holds `pieces_per_batch` pieces of one training match, mostly a piece and the pieces
+of its team seen together with it, `crops_per_piece` crops each. The loss pulls crops of one
+piece together and pushes apart only pairs known to be two people (pieces of one team seen
+together, or of two teams): pieces never seen together may be one player, so they're left out
+of the loss (a masked supervised contrastive loss, `temperature`).
+
+First, one head per bakeoff match left out, scored with the free check on that match: the
+honest numbers, kept in train.json and the accuracy history. Then the head used from then on,
+trained on all of them, in models/<run>/<date>_<tag>/ (head.pt, train.json), with the heads left
+out (head_without_<match>.pt). An embedder of kind `head` names that folder; on a match the head
+was trained on, it uses the head trained without that match, so the grouping check and the
+review pre-fill on training matches stay honest. Golden is never trained on.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable, Sequence
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from saha_ml.identity.config import Head, IdentityConfig, load_identity_config
+from saha_ml.paths import git_commit, models_dir
+
+
+def network(d_in: int, cfg: Head) -> Any:
+    import torch
+
+    return torch.nn.Sequential(
+        torch.nn.Linear(d_in, cfg.hidden),
+        torch.nn.GELU(),
+        torch.nn.Dropout(0.1),
+        torch.nn.Linear(cfg.hidden, cfg.dim),
+    )
+
+
+def base_features(match_id: str, cfg: IdentityConfig, names: Sequence[str]) -> np.ndarray:
+    from saha_ml.identity.embed import embed_match
+
+    return np.concatenate([embed_match(match_id, n, cfg, log=lambda _: None) for n in names], 1)
+
+
+def match_data(match_id: str, cfg: IdentityConfig, names: Sequence[str]) -> dict[str, Any]:
+    """A training match's features, crops per piece, and the pieces known to differ."""
+    from saha_ml.identity.bakeoff import match_pairs
+    from saha_ml.identity.crops import load_crops
+
+    crops = load_crops(match_id)
+    if crops is None:
+        raise RuntimeError(f"{match_id}: no crops; run the appearance stage")
+    key = np.column_stack([crops["track_id"].to_numpy(), crops["piece"].to_numpy()])
+    team = np.asarray(crops["team"].to_pylist(), object)
+    ids = {k: i for i, k in enumerate(sorted({(int(a), int(b)) for a, b in key}))}
+    piece = np.array([ids[(int(a), int(b))] for a, b in key])
+    piece_team = {int(p): t for p, t in zip(piece, team, strict=True)}
+    pairs, fps = match_pairs(match_id, cfg)
+    known: dict[int, set[int]] = {}
+    for k1, k2 in pairs:
+        if k1 in ids and k2 in ids:
+            known.setdefault(ids[k1], set()).add(ids[k2])
+            known.setdefault(ids[k2], set()).add(ids[k1])
+    return {
+        "feats": base_features(match_id, cfg, names),
+        "key": key,
+        "frame": crops["frame"].to_numpy(),
+        "piece": piece,
+        "piece_team": piece_team,
+        "rows": {p: np.flatnonzero(piece == p) for p in range(len(ids))},
+        "known": known,
+        "pairs": pairs,
+        "fps": fps,
+    }
+
+
+def train(
+    data: Sequence[dict[str, Any]], cfg: Head, device: str, log: Callable[[str], None] = print
+) -> Any:
+    """A head trained on the matches' free labels."""
+    import torch
+
+    torch.manual_seed(cfg.seed)
+    rng = np.random.default_rng(cfg.seed)
+    head = network(data[0]["feats"].shape[1], cfg).to(device)
+    opt = torch.optim.AdamW(head.parameters(), lr=cfg.learning_rate, weight_decay=1e-4)
+    feats = [torch.from_numpy(d["feats"]).float().to(device) for d in data]
+    head.train()
+    for step in range(cfg.steps):
+        m = int(rng.integers(len(data)))
+        d = data[m]
+        anchors = list(d["known"])
+        first = anchors[int(rng.integers(len(anchors)))]
+        chosen = [first, *rng.permutation(list(d["known"][first]))[: cfg.pieces_per_batch // 2]]
+        while len(chosen) < cfg.pieces_per_batch:
+            q = anchors[int(rng.integers(len(anchors)))]
+            if q not in chosen:
+                chosen.append(q)
+        idx, lab = [], []
+        for p in chosen:
+            rows = d["rows"][int(p)]
+            if len(rows) < 2:
+                continue
+            pick = rng.choice(rows, min(cfg.crops_per_piece, len(rows)), replace=False)
+            idx += list(pick)
+            lab += [int(p)] * len(pick)
+        lab_a = np.asarray(lab)
+        teams = np.array([d["piece_team"].get(p) for p in lab_a], object)
+        differ = np.array([[b in d["known"].get(a, ()) for b in lab_a] for a in lab_a])
+        differ |= (
+            (teams[:, None] != teams[None, :])
+            & np.isin(teams, ("A", "B"))[:, None]
+            & np.isin(teams, ("A", "B"))[None, :]
+        )
+        z = torch.nn.functional.normalize(head(feats[m][np.asarray(idx)]), dim=-1)
+        sim = z @ z.T / cfg.temperature
+        same = torch.from_numpy(lab_a[:, None] == lab_a[None, :]).to(device)
+        eye = torch.eye(len(lab_a), dtype=torch.bool, device=device)
+        pos = same & ~eye
+        neg = torch.from_numpy(differ).to(device)
+        logits = sim.masked_fill(~(pos | neg), -1e9)
+        logprob = logits - torch.logsumexp(logits, 1, keepdim=True)
+        has = pos.any(1) & neg.any(1)
+        if not bool(has.any()):
+            continue
+        loss = (-(logprob * pos).sum(1)[has] / pos.sum(1)[has]).mean()
+        opt.zero_grad()
+        loss.backward()
+        opt.step()
+        if step % 1000 == 0:
+            log(f"  step {step}: loss {loss.item():.3f}")
+    return head.eval()
+
+
+def apply(head: Any, feats: np.ndarray, device: str) -> np.ndarray:
+    import torch
+
+    with torch.no_grad():
+        z = head(torch.from_numpy(feats).float().to(device))
+        return torch.nn.functional.normalize(z, dim=-1).cpu().numpy().astype(np.float32)
+
+
+def held_out_name(match_id: str) -> str:
+    return f"head_without_{match_id}.pt"
+
+
+def load_head(run: str, device: str, without: str | None = None) -> tuple[Any, dict[str, Any]]:
+    """The head in models/<run>; for a match it was trained on (`without`), the head trained
+    without that match instead, so checks on training matches stay honest."""
+    import torch
+
+    folder = models_dir() / run
+    meta = json.loads((folder / "train.json").read_text())
+    cfg = Head.model_validate(meta["settings"])
+    head = network(meta["input_dim"], cfg)
+    weights = folder / "head.pt"
+    if without in meta["matches"]:
+        weights = folder / held_out_name(without)
+        if not weights.exists():
+            raise RuntimeError(f"{run} was trained on {without} and has no head without it")
+    head.load_state_dict(torch.load(weights, map_location="cpu", weights_only=True))
+    return head.to(device).eval(), meta
+
+
+def run_train_head(
+    run: str,
+    *,
+    tag: str = "v1",
+    matches: Sequence[str] | None = None,
+    log: Callable[[str], None] = print,
+) -> Path:
+    import torch
+
+    from saha_ml.detect.backends import pick_device
+    from saha_ml.identity.freecheck import free_check, pool
+    from saha_ml.ingest.sampler import golden_matches
+
+    cfg = load_identity_config()
+    matches = list(matches or cfg.bakeoff.matches)
+    if set(matches) & set(golden_matches()):
+        raise RuntimeError("a head is trained on training matches only, never golden")
+    device = pick_device(cfg.device)
+    data = {m: match_data(m, cfg, cfg.head.of) for m in matches}
+    held_out: dict[str, dict[str, Any]] = {}
+    base: dict[str, dict[str, Any]] = {}
+    without: dict[str, dict[str, Any]] = {}
+    for test in matches:
+        log(f"head without {test}:")
+        head = train([data[m] for m in matches if m != test], cfg.head, device, log)
+        without[test] = {k: v.cpu() for k, v in head.state_dict().items()}
+        d = data[test]
+        z = apply(head, d["feats"], device)
+        joined = d["feats"] / np.linalg.norm(d["feats"], axis=1, keepdims=True)
+        base[test] = free_check(d["key"], d["frame"], joined, d["pairs"], d["fps"], cfg.bakeoff)
+        held_out[test] = free_check(d["key"], d["frame"], z, d["pairs"], d["fps"], cfg.bakeoff)
+        b, h = base[test], held_out[test]
+        log(
+            f"{test}: joined input AUC {b['auc']:.3f}, rank-1 {b['rank1']:.3f} -> head AUC "
+            f"{h['auc']:.3f}, rank-1 {h['rank1']:.3f}"
+        )
+    log("head on all of them:")
+    head = train(list(data.values()), cfg.head, device, log)
+    stamp = datetime.now(UTC)
+    folder = models_dir() / run / f"{stamp:%Y-%m-%d}_{tag}"
+    folder.mkdir(parents=True, exist_ok=False)
+    torch.save(head.cpu().state_dict(), folder / "head.pt")
+    for m, state in without.items():
+        torch.save(state, folder / held_out_name(m))
+    clean = lambda r: {k: v for k, v in r.items() if not k.startswith("_")}  # noqa: E731
+    meta = {
+        "task": "identity-head",
+        "run": run,
+        "of": cfg.head.of,
+        "input_dim": int(next(iter(data.values()))["feats"].shape[1]),
+        "settings": cfg.head.model_dump(),
+        "matches": matches,
+        "held_out": {
+            "all": pool(held_out),
+            "per_match": {m: clean(r) for m, r in held_out.items()},
+        },
+        "joined_input": {"all": pool(base), "per_match": {m: clean(r) for m, r in base.items()}},
+        "created_at": stamp.isoformat(timespec="seconds"),
+        "git_commit": git_commit(),
+    }
+    (folder / "train.json").write_text(json.dumps(meta, indent=1) + "\n", encoding="utf-8")
+    a, b = meta["held_out"]["all"], meta["joined_input"]["all"]
+    log(
+        f"left out in turn, all together: joined input AUC {b['auc']:.3f}, rank-1 {b['rank1']:.3f}"
+        f" -> head AUC {a['auc']:.3f}, rank-1 {a['rank1']:.3f}; saved {folder}"
+    )
+    from saha_ml.progress import sync
+
+    sync(log)
+    return folder

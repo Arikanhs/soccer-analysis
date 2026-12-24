@@ -368,6 +368,96 @@ The captain went through the crop sheets of the four training matches (2026-12-2
   - Swaps between two players of the same team, and the short mixed pieces above: these need appearance (M4's step 2).
   - `2026-12-09` had two referees (yellow and neon). Both are "referee".
 
+### Who is who by look (the appearance and identity stages, M4, 2026-12-24)
+
+M4's step 2. Players are often far away, running or turned, so a shirt number is rarely readable, and appearance is the main signal: `saha run-match <id> --stage appearance --stage identity` (`configs/identity.yaml`, `saha_ml/identity/`). Every setting was chosen on the four training matches. Golden was run with them fixed; only its review page was opened, to check that it renders.
+
+- **Crops:** up to 12 per teams-stage piece, from the full 1080p video. The piece is split into 12 slices in time, and each slice gives its tallest box. A box qualifies if its feet are on the turf or hidden by the near boards, it is at least 60 px tall, and no more than 15% of it is covered by another person's box. That gives 15–19 thousand crops a match (95–118 MB), in about a minute.
+
+#### The free check: no labels needed
+
+Labels for who is who don't exist yet, but a match gives two kinds for free:
+- **Same person:** two crops of one piece at least 2 s apart.
+- **Two people:** two pieces of one team seen together for 1 s or more, with boxes apart (IoU under 0.3). Two tracks on one person overlap, so they don't count.
+
+The scores are AUC, the share of same-person pairs found at 1% and 5% of two-people pairs let through, and rank-1: whether a piece's first third finds its own last third among the pieces of its team seen together with it. `saha identity bakeoff`, pooled over `2026-11-11`, `2026-11-26`, `2026-12-02` and `2026-12-09` (4,928 pieces for rank-1):
+
+| Embedder | AUC | Found at 1% | Found at 5% | Rank-1 |
+|---|--:|--:|--:|--:|
+| Colour histograms (5 bands, turf masked) | 0.823 | 24.7% | 44.9% | 60.8% |
+| SigLIP base (pretrained) | 0.766 | 15.2% | 33.0% | 52.4% |
+| DINOv2 small (pretrained) | 0.705 | 11.2% | 25.1% | 42.2% |
+| DINOv2 base (pretrained) | 0.685 | 9.7% | 23.0% | 35.8% |
+| Colour + SigLIP, joined | 0.838 | 25.9% | 47.0% | 61.0% |
+| **Head on colour + SigLIP, each match held out** | **0.913** | **36.9%** | **65.7%** | **81.7%** |
+
+- The pretrained models trail a plain colour histogram. All of a team wears one shirt colour, so teammates differ mostly in small things: skin, hair, shorts, socks, shoes.
+- **The head** (`saha identity train-head`) is a two-layer network on the frozen colour and SigLIP features. It is trained on the free labels with a masked contrastive loss:
+  - crops of one piece are pulled together;
+  - pieces known to be two people (seen together, or on two teams) are pushed apart;
+  - pieces never seen together are left out, since they may be one player.
+
+  It was trained four times, each time without one match, and scored on that match:
+
+  | Held-out match | AUC: joined → head | Rank-1: joined → head |
+  |---|--:|--:|
+  | `2026-11-11` | 0.843 → 0.886 | 60.0% → 77.6% |
+  | `2026-11-26` | 0.831 → 0.922 | 56.8% → 81.9% |
+  | `2026-12-02` | 0.851 → 0.918 | 62.3% → 80.9% |
+  | `2026-12-09` | 0.848 → 0.933 | 65.4% → 87.6% |
+
+  Training takes about 2 minutes a head on the Mac. The head the stage uses, `models/identity-head/2026-12-24_v1/`, is trained on all four matches. On a training match, the stage uses the head trained without that match, so the checks there stay held out.
+- **The check's bias:** a piece's crops share a moment, with the same light, place and distance from the camera. A feature that recognises the moment scores well here without recognising the person, and the head learns from exactly these pairs. The grouping check below, and later the captain's labels, measure people across pieces.
+
+#### Grouping pieces into players
+
+Per match and per team (A, B and the referee apart; keepers in their team), pieces are merged most alike first: average linkage on each piece's mean embedding. Two pieces are never merged when they:
+- were seen together, or
+- are too far apart to be one person: the distance between one's end and the other's start is more than 8 m/s × the time between them + 3 m.
+
+Merging stops at a bar: a quantile (`link_quantile`) of the similarities between the team's pieces seen together, so each match sets its own bar. Groups are named A1, A2, … by screen time.
+
+**The free grouping check** (`saha identity check-grouping`, the four training matches):
+- **Rejoined:** every piece with 9 or more crops loses its middle third and becomes two pieces. Rejoined is the share whose two parts end up in one group again.
+- **Wrongly joined:** half the pairs seen together are hidden from the grouping, and this is the share of them that end up in one group. Those pairs are two people that only their looks keep apart.
+
+| Embedder | Bar | Rejoined | Wrongly joined | Groups per team |
+|---|--:|--:|--:|--:|
+| Colour | 0.7 | 41.6% | 3.2% | — |
+| Colour + SigLIP | 0.9 | 35.3% | 1.6% | 79–184 |
+| Colour + SigLIP | 0.7 | 46.0% | 3.0% | 36–65 |
+| Colour + SigLIP | 0.5 | 48.9% | 3.6% | 23–33 |
+| Head | 0.9 | 56.3% | 1.5% | 29–85 |
+| **Head** | **0.7** | **59.8%** | **1.9%** | **20–40** |
+| Head | 0.5 | 60.1% | 2.1% | 16–28 |
+
+The stage uses the head at 0.7. Going down to 0.5 gives fewer groups and hardly more rejoined pieces, at the cost of more wrong merges. For the captain, moving a wrong piece out costs more than merging two groups.
+
+- **Why rejoined stops near 60%:** on `2026-11-11`, 644 of the 707 split pieces that didn't rejoin were blocked: their two halves' groups hold two pieces seen together. A sheet of 13 of them showed two causes:
+  - Some pieces already held two people, a swap the cuts missed: 3 clearly, a few more possibly. The check counts these as failures, though keeping their halves apart is right.
+  - Some groups mix teammates in look-alike dark shirts.
+- **Tried and dropped:** a pass after the merges that moved each piece to the group it fits best, then merged groups again. It can undo early wrong merges, but on `2026-11-11` with colour at a 0.9 bar, rejoined fell from 27.9% to 25.1% and wrongly joined rose from 1.7% to 2.5%.
+
+#### Results
+
+| Match | Crops | Pieces with crops | Groups (A / B / referee) | Kept boxes with a group |
+|---|--:|--:|--:|--:|
+| `2026-10-21` (golden) | 18,085 | 1,697 of 2,038 | 24 / 30 / 8 | 95.2% |
+| `2026-11-11` | 19,154 | 1,858 of 2,210 | 35 / 35 / 3 | 96.6% |
+| `2026-11-26` | 15,027 | 1,375 of 1,572 | 25 / 25 / 3 | 97.7% |
+| `2026-12-02` | 14,986 | 1,412 of 1,570 | 23 / 24 / 5 | 98.0% |
+| `2026-12-09` | 15,392 | 1,474 of 1,731 | 19 / 30 / 10 | 96.7% |
+
+- Pieces without a crop are short, or always small or covered; their boxes have no group.
+- **Review** (`saha review identities <match>`, served on localhost only): each team's groups as rows of crops, one per piece. The captain names our players, moves wrong pieces, merges groups that are one player, and puts pieces that hold two or more people in their own bin. Save writes `labels/identities.json` in the match folder (never in git). Golden's saved labels are what identity accuracy is scored on (`saha identity eval`): purity, completeness, and one-to-one accuracy over boxes. The bin's pieces are left out and counted.
+- **Names across matches:** a training match's saved names build a gallery (one mean look per player per match). A new match's groups of our team get suggested names, each name at most once. The gallery is untested: no names are saved yet.
+- **Not done yet:**
+  - identity accuracy on golden, which needs the captain's check of its pre-filled groups;
+  - names (the roster);
+  - shirt numbers (step 3);
+  - a fine-tune on confirmed pieces;
+  - linking a piece to one that starts where it ended moments before.
+
 ## Test matches
 
 A test match gives held-out labels only: no model trains on it, so a held-out set can measure a match no model has seen. Unlike a golden match, it isn't labeled end to end. Test matches are listed under `test_matches` in `ml/configs/golden.yaml`.

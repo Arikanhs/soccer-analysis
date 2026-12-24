@@ -105,3 +105,35 @@ def check_labels(
         "measures": {k: {"right": r, "total": n} for k, (r, n) in sorted(counts.items())},
         "wrong": wrong,
     }
+
+
+def our_letter(match_id: str) -> str | None:
+    """Which letter (A or B) is our team in the match's current teams run: from the check on
+    the captain's labelled boxes, from the letter the captain saw if the run is the same, or
+    from the shirt colours the captain called ours (nearest team kit). None if not said."""
+    from saha_ml.team.assign import INFO, teams_dir
+
+    info_path = teams_dir(match_id) / INFO
+    path = labels_path(match_id)
+    if not info_path.exists() or not path.exists():
+        return None
+    info = json.loads(info_path.read_text())
+    labels = json.loads(path.read_text())
+    check = info.get("labels_check") or {}
+    if check.get("our_letter"):
+        return str(check["our_letter"])
+    ours = labels.get("our_team") or {}
+    if ours.get("letter_in_run") and ours.get("run_created_at") == info.get("created_at"):
+        return str(ours["letter_in_run"])
+    shirts = ours.get("kit_shirts_cielab")
+    if shirts:
+        kits = [k for k in info.get("kits", []) if k.get("team") in ("A", "B") and k.get("boxes")]
+        if kits:
+            best = min(
+                kits,
+                key=lambda k: min(
+                    float(np.linalg.norm(np.subtract(k["shirt"], s))) for s in shirts
+                ),
+            )
+            return str(best["team"])
+    return None
