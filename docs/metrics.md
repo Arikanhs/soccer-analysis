@@ -54,6 +54,9 @@ Labeled: 426 keypoints, 48 frames.
 | 2026-12-24 | identity stage (head), our team | 320067 boxes, 11 people | 49.1 | 95.0 | 49.4 | – | the captain's corrections: 92 actions; our team: 11 people in 27 groups |
 | 2026-12-24 | identity stage (head), our team | 321810 boxes, 11 people | 48.9 | 94.9 | 49.1 | – | the captain's corrections: 116 actions; our team: 11 people in 30 groups |
 | 2026-12-24 | identity stage (head), our team | 321810 boxes, 11 people | 48.6 | 94.6 | 48.9 | 11.8 | the captain's corrections: 1 actions; our team: 11 people in 30 groups |
+| 2026-12-24 | identity stage (head), our team | 321810 boxes, 11 people | 48.6 | 94.6 | 48.9 | 15.9 | the captain's corrections: 1 actions; our team: 11 people in 30 groups |
+| 2026-12-24 | identity stage (head), our team | 321810 boxes, 11 people | 48.6 | 94.6 | 48.9 | **23.8** | the captain's corrections: 1 actions; our team: 11 people in 30 groups |
+| 2026-12-24 | identity stage (head), our team | 321810 boxes, 11 people | 48.6 | 94.6 | 48.9 | **23.8** | the captain's corrections: 1 actions; our team: 11 people in 30 groups; names by look and shirt number |
 
 ## Detector
 
@@ -625,6 +628,9 @@ Labeled: 323300 boxes, 17 people.
 | Date | Model | Identity accuracy % | Group purity % | Person completeness % | Our players named right % | Notes |
 |---|---|--:|--:|--:|--:|---|
 | 2026-12-24 | identity stage (head), our team | 43.9 | 90.2 | 44.3 | 15.4 | the captain's corrections: 244 actions; our team: 17 people in 41 groups |
+| 2026-12-24 | identity stage (head), our team | 43.9 | 90.2 | 44.3 | **47.4** | the captain's corrections: 244 actions; our team: 17 people in 41 groups |
+| 2026-12-24 | identity stage (head), our team | 43.9 | 90.2 | 44.3 | 43.1 | the captain's corrections: 244 actions; our team: 17 people in 41 groups |
+| 2026-12-24 | identity stage (head), our team | 43.9 | 90.2 | 44.3 | 43.1 | the captain's corrections: 244 actions; our team: 17 people in 41 groups; names by look and shirt number |
 
 ## Labeling helpers
 

@@ -1,0 +1,34 @@
+# Shirt numbers (Phase M4 step 3; `saha run-match <id> --stage numbers`, saha_ml/numbers/).
+# PARSeq (Apache-2.0, code in saha_ml/numbers/parseq/ with its LICENSE and NOTICE; the base
+# model's pretrained weights, checked by their hash) reads each crop of the appearance stage.
+# Settings are chosen on training matches (2026-11-11, with the captain's names and the roster's
+# numbers), never golden.
+
+# The base model's weights, downloaded once into models/<folder>/.
+model:
+  url: https://github.com/baudm/parseq/releases/download/v1.0.0/parseq-bb5792a6.pt
+  folder: parseq
+
+# Where on a crop (the box, stretched to the crop size) a number is read: [y0, y1, x0, x1] as
+# shares of its height and width; each window is squeezed to the model's 32 x 128 input, as its
+# training words were. Per crop the most confident read of 1-2 digits is kept. On 2026-11-11's
+# crops of named players with a roster number, zero-shot, at min_confidence 0.9: mid alone read
+# 2.4% of crops, 84% of them the player's number; mid and upper 3.8%, 82%; with the whole torso
+# too 5.4%, 67%.
+windows:
+  mid: [0.25, 0.55, 0.2, 0.8]
+  upper: [0.12, 0.42, 0.2, 0.8]
+batch_size: 256
+device: auto
+min_confidence: 0.9
+
+# A group of our team takes the number most read on its crops if it has min_votes reads or more
+# and min_share or more of the group's reads; the roster turns it into a name (one player with
+# that number), or the look chooses among the players who share it. On 2026-11-11's 37 groups of
+# our team (the identity stage's, before the captain's fixes): min_confidence 0.9, 5 votes and
+# half the reads numbered 10 groups, all 10 with the number of the player the captain named most
+# of their crops, 32% of our crops; 2 votes numbered 16 groups, 10 right (0.8-0.95, 2-5 votes and
+# 0.4-0.7 tried).
+vote:
+  min_votes: 5
+  min_share: 0.5

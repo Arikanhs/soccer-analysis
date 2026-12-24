@@ -1,0 +1,8 @@
+Scene Text Recognition Model Hub
+Copyright 2022 Darwin Bautista
+
+This folder holds the PARSeq model (strhub/models/parseq/model.py and modules.py, and the
+Tokenizer of strhub/data/utils.py) from https://github.com/baudm/parseq at commit
+1902db043c029a7e03a3818c616c06600af574be, licensed under the Apache License 2.0 (LICENSE).
+Changes: inference only, the files merged into model.py, and private torch and timm helpers
+replaced; the architecture and weight names are unchanged.

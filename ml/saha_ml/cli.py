@@ -168,6 +168,7 @@ def config_check() -> None:
     from saha_ml.ingest.sampler import GoldenConfig, SamplerConfig
     from saha_ml.ingest.settings import IngestConfig
     from saha_ml.labeling.cvat import CvatConfig
+    from saha_ml.numbers.config import NumbersConfig
     from saha_ml.pitch.config import KeypointsConfig
     from saha_ml.pitch.fit import CameraFitConfig
     from saha_ml.pitch.positions import PositionsConfig
@@ -190,6 +191,7 @@ def config_check() -> None:
         ("positions", PositionsConfig),
         ("teams", TeamsConfig),
         ("identity", IdentityConfig),
+        ("numbers", NumbersConfig),
         ("progress", ProgressConfig),
     ):
         path = config_dir() / f"{name}.yaml"
@@ -394,7 +396,7 @@ def cvat_pull(
 
 STAGES = (
     "quality", "detect", "ball-model", "track", "pitch-keypoints", "camera-fit", "positions", "teams",
-    "appearance", "identity",
+    "appearance", "numbers", "identity",
 )  # fmt: skip
 """Pipeline stages in order. Events join in M5-M6."""
 
@@ -493,6 +495,10 @@ def run_match(
                 if force or load_crops(match) is None:
                     run_crops(match, config=cfg, log=typer.echo)
                 embed_match(match, cfg.embedder, cfg, log=typer.echo)
+            elif name == "numbers":
+                from saha_ml.numbers.read import run_numbers
+
+                run_numbers(match, log=typer.echo)
             elif name == "identity":
                 from saha_ml.identity.group import run_identity
 

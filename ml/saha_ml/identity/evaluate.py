@@ -65,6 +65,19 @@ def score(
     }
 
 
+def _numbers_info(match_id: str) -> dict[str, Any] | None:
+    """The numbers stage's run whose reads named groups, if any (names by number and look)."""
+    from saha_ml.numbers.read import load_numbers
+
+    if load_numbers(match_id) is None:
+        return None
+    from saha_ml.identity.crops import identity_dir
+    from saha_ml.numbers.read import NUMBERS_INFO
+
+    info = json.loads((identity_dir(match_id) / NUMBERS_INFO).read_text())
+    return {k: info.get(k) for k in ("created_at", "confident_reads", "crops")}
+
+
 def run_eval(match_id: str, *, log: Callable[[str], None] = print) -> Path:
     from saha_ml.identity.crops import identity_dir
     from saha_ml.identity.gallery import suggest_names
@@ -137,6 +150,7 @@ def run_eval(match_id: str, *, log: Callable[[str], None] = print) -> Path:
         "golden": match_id in set(golden_matches()),
         "labels": {"saved_at": labels.get("saved_at"), "actions": labels.get("actions", {})},
         "identity": {"created_at": info.get("created_at"), "embedder": info.get("embedder")},
+        "numbers": _numbers_info(match_id),
         "results": result,
         "created_at": stamp.isoformat(timespec="seconds"),
         "git_commit": git_commit(),

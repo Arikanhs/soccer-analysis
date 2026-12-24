@@ -100,40 +100,70 @@ def suggest(
     min_similarity: float = -1.0,
     min_margin: float = 0.0,
     conflicts: set[frozenset[str]] | None = None,
+    numbers: dict[str, tuple[str, int, list[str]]] | None = None,
 ) -> dict[str, dict[str, Any]]:
-    """Suggested names for groups: {group: {"name", "similarity", "margin"}}. Most similar first,
-    a group gets its most alike player if the similarity is at least `min_similarity` and beats
-    the next player's by `min_margin`, unless a group in `conflicts` with it (seen together) has
-    that name already."""
+    """Suggested names for groups: {group: {"name", "source", "similarity", "margin", ...}}.
+
+    Groups with a shirt number (`numbers`: {group: (number, votes, the roster's players who wear
+    it)}) go first, most votes first: the one player who wears it, or among several the one the
+    group looks most like if all of them are in the gallery and it beats the next by `min_margin`
+    (else no name, and the wearers as `options` for the captain). Then by look, most similar first: a group
+    gets its most alike player if the similarity is at least `min_similarity` and beats the next
+    player's by `min_margin`. Never a name to a group in `conflicts` (seen together) with a group
+    that has it already."""
     players = gallery["players"]
-    if not players or not group_centroids:
-        return {}
     groups = list(group_centroids)
-    g = np.stack([group_centroids[k] for k in groups])
-    c = gallery["centroids"]
-    if c.shape[1] != g.shape[1]:
-        return {}
-    sim_c = g @ c.T
-    owners = np.asarray(gallery["owners"])
-    sim = np.stack([sim_c[:, owners == p].max(1) for p in players], 1)
+    sim = None
+    if players and groups and gallery["centroids"].shape[1] == len(group_centroids[groups[0]]):
+        g = np.stack([group_centroids[k] for k in groups])
+        sim_c = g @ gallery["centroids"].T
+        owners = np.asarray(gallery["owners"])
+        sim = np.stack([sim_c[:, owners == p].max(1) for p in players], 1)
+    row = {k: i for i, k in enumerate(groups)}
+    col = {p: j for j, p in enumerate(players)}
+    conflicts = conflicts or set()
+    taken: dict[str, list[str]] = {}
+    out: dict[str, dict[str, Any]] = {}
+
+    def give(group: str, name: str, **info: Any) -> None:
+        if any(frozenset((group, o)) in conflicts for o in taken.get(name, [])):
+            return
+        taken.setdefault(name, []).append(group)
+        out[group] = {"name": name, **info}
+
+    for group, (number, n, names) in sorted((numbers or {}).items(), key=lambda kv: -kv[1][1]):
+        look = {
+            c: float(sim[row[group], col[c]])
+            for c in names
+            if sim is not None and group in row and c in col
+        }
+        if len(names) > 1:
+            # a shared number: the look chooses only if every wearer's look is known and one
+            # stands out; players change shirts between matches, so otherwise the captain does
+            ranked_names = sorted(look, key=lambda c: -look[c])
+            if len(look) < len(names) or look[ranked_names[0]] - look[ranked_names[1]] < min_margin:
+                out[group] = {"name": None, "options": sorted(names), "source": "number",
+                              "number": number, "votes": n}  # fmt: skip
+                continue
+        name = names[0] if len(names) == 1 else max(look, key=lambda c: look[c])
+        similarity = round(look[name], 3) if name in look else None
+        give(group, name, source="number", number=number, votes=n, similarity=similarity)
+    if sim is None:
+        return out
     top = sim.argmax(1)
     ranked = np.sort(sim, 1)
     margin = ranked[:, -1] - (ranked[:, -2] if len(players) > 1 else -1.0)
-    conflicts = conflicts or set()
-    taken: dict[int, list[str]] = {}
-    out: dict[str, dict[str, Any]] = {}
     for r in np.argsort(-sim[np.arange(len(groups)), top], kind="stable"):
-        j, s = int(top[r]), float(sim[r, top[r]])
-        if s < min_similarity or margin[r] < min_margin:
+        j, v = int(top[r]), float(sim[r, top[r]])
+        if groups[r] in out or v < min_similarity or margin[r] < min_margin:
             continue
-        if any(frozenset((groups[r], o)) in conflicts for o in taken.get(j, [])):
-            continue
-        taken.setdefault(j, []).append(groups[r])
-        out[groups[r]] = {
-            "name": players[j],
-            "similarity": round(s, 3),
-            "margin": round(float(margin[r]), 3),
-        }
+        give(
+            groups[r],
+            players[j],
+            source="look",
+            similarity=round(v, 3),
+            margin=round(float(margin[r]), 3),
+        )
     return out
 
 
@@ -165,17 +195,19 @@ def seen_together(
 
 
 def suggest_names(match_id: str) -> dict[str, dict[str, Any]]:
-    """Suggested names for the match's groups of our team, from the other matches' labels."""
+    """Suggested names for the match's groups of our team: by shirt number (the numbers stage
+    and the roster), and by look from the other matches' labels."""
     from saha_ml.identity.config import load_identity_config
     from saha_ml.identity.crops import identity_dir
     from saha_ml.identity.group import PIECES
+    from saha_ml.numbers.vote import roster_numbers
     from saha_ml.team.check import our_letter
 
     cfg = load_identity_config()
     gallery = load_gallery(exclude=match_id)
     ours = our_letter(match_id)
     path = identity_dir(match_id) / PIECES
-    if not gallery["players"] or ours is None or not path.exists():
+    if not (gallery["players"] or roster_numbers()) or ours is None or not path.exists():
         return {}
     index = _crop_index(match_id)
     if index is None:
@@ -193,12 +225,41 @@ def suggest_names(match_id: str) -> dict[str, dict[str, Any]]:
     centroids = {
         g: _centroid(emb, r) for g, r in members.items() if len(r) >= cfg.gallery.min_crops
     }
+    numbers = group_numbers(match_id, members)
     return suggest(
         centroids,
         gallery,
         min_similarity=cfg.gallery.min_similarity,
         min_margin=cfg.gallery.min_margin,
         conflicts=seen_together(
-            match_id, list(centroids), cfg.group.min_common_frames, cfg.gallery.max_together_share
+            match_id,
+            sorted(set(centroids) | set(numbers)),
+            cfg.group.min_common_frames,
+            cfg.gallery.max_together_share,
         ),
+        numbers=numbers,
     )
+
+
+def group_numbers(
+    match_id: str, members: dict[str, list[int]]
+) -> dict[str, tuple[str, int, list[str]]]:
+    """Groups (their crops' rows) with a shirt number by vote that the roster knows: {group:
+    (number, votes, the players who wear it)}; empty without the numbers stage or a roster."""
+    from saha_ml.numbers.config import load_numbers_config
+    from saha_ml.numbers.read import load_numbers
+    from saha_ml.numbers.vote import group_number, roster_numbers, votes
+
+    reads = load_numbers(match_id)
+    wearers = roster_numbers()
+    if reads is None or not wearers:
+        return {}
+    cfg = load_numbers_config()
+    num = reads["number"].to_pylist()
+    conf = reads["confidence"].to_numpy()
+    out = {}
+    for g, rows in members.items():
+        res = group_number(votes(((num[i], conf[i]) for i in rows), cfg.min_confidence), cfg.vote)
+        if res and res[0] in wearers:
+            out[g] = (res[0], res[1], wearers[res[0]])
+    return out

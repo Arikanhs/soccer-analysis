@@ -166,7 +166,7 @@ function render() {
   intro.innerHTML = "Each row is one player as the identity stage grouped them; each crop is one piece of a track, in time order. " +
     "Only our team is identified: the opponents need no names or checks. " +
     "Name our players' rows. Select crops that are someone else (click), then move them to the right row or to a new one. " +
-    "Merge rows that are the same player. A crop that is two or more people (a swap inside the piece): select it and press <b>Two or more people</b>. Crops with an orange edge fit their row least; <b>K</b> marks a keeper's piece. Double-click a crop to see all of it. Suggested names come from other matches; rows given the same name become one row. Under our team, <b>Maybe ours</b> lists rows filed under the opponents or the referee that look like our players.";
+    "Merge rows that are the same player. A crop that is two or more people (a swap inside the piece): select it and press <b>Two or more people</b>. Crops with an orange edge fit their row least; <b>K</b> marks a keeper's piece. Double-click a crop to see all of it. Suggested names come from shirt numbers (with the roster) and from looks in other matches; rows given the same name become one row. Under our team, <b>Maybe ours</b> lists rows filed under the opponents or the referee that look like our players.";
   main.appendChild(intro);
   for (const team of teamOrder()) {
     renderTeam(main, team);
@@ -175,8 +175,9 @@ function render() {
   renderToolbar();
 }
 
-const pending = (g) => (!g.name && S.suggestions[g.id] ? S.suggestions[g.id] : null);  // a suggested name not yet accepted
-const label = (g) => g.name || pending(g)?.name || "";
+const pending = (g) => (!g.name && S.suggestions[g.id]?.name ? S.suggestions[g.id] : null);  // a suggested name not yet accepted
+const choices = (g) => (!g.name && S.suggestions[g.id]?.options ? S.suggestions[g.id] : null);  // a shared number: its wearers
+const label = (g) => g.name || pending(g)?.name || choices(g)?.options.join(" or ") || "";
 function renderTeam(main, team) {
   const bySeconds = (a, b) => groupSeconds(b) - groupSeconds(a);
   // our team: named and suggested rows first, by name (one player's rows side by side), then the rest
@@ -299,10 +300,21 @@ function groupCard(g, mine) {
     const sug = pending(g);
     if (sug) {
       const s = document.createElement("span"); s.className = "suggest";
-      s.textContent = `suggested: ${sug.name} (similarity ${sug.similarity}) ✓`;
-      s.title = `Looks like ${sug.name} in another match, more than any other player by ${sug.margin}. Click to accept.`;
+      s.textContent = sug.source === "number" ? `suggested: ${sug.name} (number ${sug.number} read ${sug.votes}×) ✓` : `suggested: ${sug.name} (similarity ${sug.similarity}) ✓`;
+      s.title = sug.source === "number" ? `Number ${sug.number} read on ${sug.votes} of this row's crops; the roster says ${sug.name} wears it. Click to accept.` : `Looks like ${sug.name} in another match, more than any other player by ${sug.margin}. Click to accept.`;
       s.onclick = () => nameGroup(g, sug.name);
       meta.appendChild(s);
+    }
+    const opt = choices(g);
+    if (opt) {
+      const box = document.createElement("div"); box.className = "stats";
+      box.textContent = `number ${opt.number} read ${opt.votes}×, worn by: `;
+      for (const n of opt.options) {
+        const s = document.createElement("span"); s.className = "suggest"; s.textContent = `${n} ✓`;
+        s.onclick = () => nameGroup(g, n);
+        box.appendChild(s); box.appendChild(document.createTextNode(" "));
+      }
+      meta.appendChild(box);
     }
   }
   const merge = document.createElement("select");

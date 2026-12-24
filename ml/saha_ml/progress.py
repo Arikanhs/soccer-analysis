@@ -712,6 +712,8 @@ def from_identity_eval(path: Path) -> list[Entry]:
     notes = [f"the captain's corrections: {fixes} actions"] if actions else []
     if ours:
         notes.append(f"our team: {a.get('people')} people in {a.get('groups')} groups")
+    if r["results"].get("named_accuracy") is not None:
+        notes.append("names by look and shirt number" if r.get("numbers") else "names by look")
     else:
         notes.append("all teams, the unchecked ones included")
     return [

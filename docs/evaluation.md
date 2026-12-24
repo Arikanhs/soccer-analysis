@@ -489,6 +489,26 @@ The stage uses the head at 0.7, after the cuts inside pieces. The check barely s
   - a fine-tune on confirmed pieces, and the head retrained on the cut pieces (its training pairs still hold the swaps the cuts now find);
   - linking a piece to one that starts where it ended moments before.
 
+### Shirt numbers (the numbers stage, M4 step 3, 2026-12-24)
+
+`saha run-match <id> --stage numbers` (`configs/numbers.yaml`, `saha_ml/numbers/`) reads shirt numbers on the appearance stage's crops with PARSeq (Bautista and Atienza, ECCV 2022), the base model's pretrained weights, zero-shot.
+
+- **Reading:** each crop (the box stretched to 224 × 112) is cut to two torso windows, each squeezed to the model's 32 × 128 input as its training words were; per crop the most confident read of one or two digits is kept. Our copy of the model code gives the same reads and confidences as the original on the same images. A lone digit with a lot of empty space around it is often read twice ("7" as "77"), with low confidence, so cutting close matters.
+- **Windows and threshold,** chosen on `2026-11-11` with the captain's names and the roster's numbers (6,819 crops of named players with a number): at confidence 0.9, the middle torso alone read 2.4% of crops, 84% of them the player's number; the middle and upper windows 3.8%, 82%; the whole torso added 5.4%, 67%. Some "wrong" reads may be other shirts: numbers are worn only sometimes.
+- **Confident reads per match:** `2026-11-11` 3.6% of crops, golden 2.2%, the other three 1.2–1.8%.
+- **The vote** (per group of our team): the most read number with 5+ reads at 0.9 and half of the group's reads. On `2026-11-11`'s 37 groups (before the captain's fixes) it numbered 10, all with the number of the player most of the group is, 32% of our crops; 2 votes numbered 16 groups, 10 right.
+- **From number to name:** the roster in `data/roster.json` (never in git). Numbers go before looks. A number two of our players share is named by look only if one wearer beats the other by the gallery's margin, else the page offers both. Players change shirts between matches, so a look from another match can't settle a shared number: on golden, before this rule, four groups of one player were all given the other wearer's name.
+- **Names given automatically, each labelled match named from the other one only** (`named_accuracy` of `saha identity eval`: our players' boxes whose group gets their right name; unnamed boxes count as wrong):
+
+| Match | Looks only | Looks and numbers | Names given (right) | Offered as a choice |
+|---|--:|--:|--:|--:|
+| golden `2026-10-21` (test) | 11.8% | **23.8%** | 5 groups (4) | 4 groups |
+| `2026-11-11` (the vote tuned here) | 15.4% | 43.2% | 12 groups (12) | 2 groups |
+
+- The one wrong name on golden is a group three quarters one player and a quarter another, whose number was read: the captain's fix of the group fixes it.
+- On `2026-11-26` (not labelled yet) the page opens with 8 suggested names: one by number alone, two shared numbers settled by look, and five by look.
+- **Not done yet:** more reads per player (12 crops a piece now; reading more frames of each tall box would add votes), and the reader trained on our shirts (labels from the captain's names and the roster).
+
 ## Test matches
 
 A test match gives held-out labels only: no model trains on it, so a held-out set can measure a match no model has seen. Unlike a golden match, it isn't labeled end to end. Test matches are listed under `test_matches` in `ml/configs/golden.yaml`.
