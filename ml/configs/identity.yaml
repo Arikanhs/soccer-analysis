@@ -42,6 +42,8 @@ embedders:
   head-round2: {kind: head, run: identity-head/2026-12-25_v5}
   # v6: round 3's answers too; not used: 3 points under v5 on the training matches over 3 seeds
   head-round3: {kind: head, run: identity-head/2026-12-25_v6}
+  # v7: rounds 1-5, the strip fixes and the quick crops' answers (2026-09-23, 2026-12-23)
+  head-round5: {kind: head, run: identity-head/2026-12-25_v7}
 batch_size: 64
 device: auto
 
@@ -127,7 +129,10 @@ head:
 # training matches (2026-12-25, after round 2; named right on 2026-11-11 and 2026-11-26):
 # head-round2 without taught looks 58.5% and 87.0%, with them 60.5% and 82.7%; head-names 60.1% and
 # 79.3%; head-clean 50.2% and 73.3%. head-taught learned from answers to questions picked with
-# golden's names, so it isn't used. The yes answers still teach the head. Looks compare in one
+# golden's names, so it isn't used. The yes answers still teach the head. After round 5 (2026-12-25,
+# mean of 3 seeds each): head-round5 without taught looks 63.0% and 90.2%, with them 65.8% and
+# 90.2% (every seed 1-2 points up); head-round2 without 59.0% and 83.7%. With 5 rounds of answers
+# the yes pieces help as looks too. Looks compare in one
 # space: the head trained on all matches, or, naming a match it was trained on, its copy trained
 # without that match, for every match; a match's own labels never suggest its names. A group of our
 # team with min_crops crops or more is offered its most alike player's name if that similarity is
@@ -140,12 +145,12 @@ head:
 # are alike to within 0.03-0.1 (2026-11-11: one right and three wrong rows, all at 0.07-0.09), so
 # only a margin of 0.15 or more is offered: the keeper and the distinctive shirts.
 gallery:
-  embedder: head-round2
+  embedder: head-round5
   min_crops: 6
   min_similarity: 0.85
   min_margin: 0.15
   max_together_share: 0.2
-  taught: false
+  taught: true
 
 # The review page (`saha review identities`). Only our players are named and checked (captain,
 # 2026-12-24: the opponents aren't identified for now), so the page opens on our team. A row
