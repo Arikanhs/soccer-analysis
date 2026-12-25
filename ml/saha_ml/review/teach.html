@@ -251,6 +251,15 @@ fetch("/api/state").then(r => r.json()).then(s => {
     if (q.answer === "yes") yesBy[pkey(q)] = p.name;
     if (q.not_frames.length) removed[k] = new Set(q.not_frames);
   }
+  // since the page started (a reload keeps them): rows found while it ran, then the answers
+  for (const e of s.extra || []) s.players.find(p => p.name === e.player)?.questions.unshift(e.row);
+  for (const a of s.answered || []) {
+    const q = {match: a.match, piece: a.piece}, k = key(q, a.player);
+    answers[k] = a.answer; saved++;
+    if (a.answer === "yes") yesBy[pkey(q)] = a.player;
+    else if (yesBy[pkey(q)] === a.player) delete yesBy[pkey(q)];
+    removed[k] = new Set(a.not_frames || []);
+  }
   render();
 });
 </script>

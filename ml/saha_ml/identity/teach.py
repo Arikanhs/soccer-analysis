@@ -664,6 +664,9 @@ def serve(
     rows = QuickRows(crops_of)
     state["quick_matches"] = [m for m in quick_matches() if f"{m}~quick" in crops_of]
     state["quick_more_rows"] = rows.cfg.quick.more_rows
+    # what happened since the page started, so a reload of the page keeps it: the answers given
+    # and the rows found while it ran (more like these, a person picked)
+    state["answered"], state["extra"] = [], []
 
     class Handler(BaseHTTPRequestHandler):
         def _send(self, status: int, body: bytes, kind: str, cache: bool = False) -> None:
@@ -685,16 +688,23 @@ def serve(
                 if path in ("/", "/index.html"):
                     self._send(HTTPStatus.OK, page, "text/html; charset=utf-8")
                 elif path == "/api/state":
-                    self._json(state)
+                    with lock:
+                        self._json(state)
                 elif path == "/api/more":
                     with lock:
-                        self._json({"row": rows.more(q["match"], q["player"])})
+                        row = rows.more(q["match"], q["player"])
+                        if row:
+                            state["extra"].append({"player": q["player"], "row": row})
+                        self._json({"row": row})
                 elif path == "/api/people":
                     with lock:
                         self._json({"groups": rows.people(q["match"])})
                 elif path == "/api/group":
                     with lock:
-                        self._json({"row": rows.group(q["match"], q["player"], int(q["id"]))})
+                        row = rows.group(q["match"], q["player"], int(q["id"]))
+                        if row:
+                            state["extra"].append({"player": q["player"], "row": row})
+                        self._json({"row": row})
                 elif path.startswith("/crop/"):
                     m, _, name = path.removeprefix("/crop/").partition("/")
                     try:
@@ -715,6 +725,12 @@ def serve(
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
                 with lock:
                     save_from_page(body, crops_of)
+                    state["answered"].append(
+                        {
+                            k: body.get(k)
+                            for k in ("match", "piece", "player", "answer", "not_frames")
+                        }
+                    )
                 self._send(HTTPStatus.OK, b'{"ok": true}', "application/json")
             except (ValueError, KeyError, TypeError, OSError) as exc:
                 self._send(HTTPStatus.BAD_REQUEST, str(exc).encode(), "text/plain")
