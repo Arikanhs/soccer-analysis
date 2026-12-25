@@ -621,6 +621,22 @@ PARSeq read our shirts zero-shot: on `2026-11-11` the numbers stage read the pla
 | **v5** | **no** | 58.5% | **87.0%** | **72.8%** |
 
   The yes answers teach the head better than they serve as looks: as looks they add centroids that narrow the margin a name needs. Golden, scored once with the choice: **62.2%** named right (56.1% before teaching; identity accuracy unchanged, 48.6%). Per player over the three checked matches: named right 64% → **69%**, offered 6%, wrong 2%, blank 28% → 24%; a name given is right 97% of the time. Four of the eight players under 70% gained 7–23 points; the players with no or few yes answers (seen only on golden, or not found on the unchecked matches) didn't move, and one player is named after a teammate a little more (2% → 7% of their time).
+- **Round 3** (2026-12-25): the captain chose the players (`saha review teach --player …`; names stay on the command line): the four missed most, and the two sharing 10, whom the captain wants named by look ("people change shirts"). 102 questions. For a shared number's wearers, the pieces that look most like each of them come first. A read number no longer picks a question where the piece clearly looks like someone else, as with the keeper's shirt reading an outfield player's number. 103 answers: 32 yes for 5 players, 71 no, and 21 crops removed from 3 pieces. The sixth player got only 2 questions and no yes: their number is never read on the unchecked matches.
+- **Round 3 results:** head v6 (`identity-head/2026-12-25_v6`, `head-round3`) was taught the clean answers of rounds 1–3. Its free check is AUC 0.908 and rank-1 82.6%. On the training matches it did worse than v5: 70.8% (62.4% / 79.3%) with the yes pieces also used as looks, 67.1% (55.0% / 79.3%) without. A head's results also move with its training seed, so v5 and v6 were each trained twice more with other seeds. Names given right, gallery without taught looks:
+
+| Look head | Seed | `2026-11-11` | `2026-11-26` | Mean |
+|---|---|--:|--:|--:|
+| v5 (rounds 1–2) | 0 | 58.5% | 87.0% | 72.8% |
+| v5 | 1 | 58.5% | 87.0% | 72.8% |
+| v5 | 2 | 60.0% | 77.0% | 68.5% |
+| v6 (rounds 1–3) | 0 | 55.0% | 79.3% | 67.1% |
+| v6 | 1 | 52.8% | 83.6% | 68.2% |
+| v6 | 2 | 55.0% | 83.6% | 69.3% |
+| **v5, mean of 3 seeds** | | **59.0%** | **83.7%** | **71.3%** |
+| v6, mean of 3 seeds | | 54.3% | 82.1% | 68.2% |
+
+  Averaged over seeds, v6 is 3 points under v5, more than the spread between v6's own seeds (2.1 points). So v5 stays. Golden isn't scored again, because nothing used to name it changed. The round-3 answers stay in `teach.json`, and the head after round 4 is compared with v5 the same way.
+- **Round 4** (open, 2026-12-25): the three players with the fewest examples, chosen by the captain. When players are named on the command line, rows already named that player are asked about too, up to `teach.per_group_asked` (6) pieces a row, and the page marks them "already named …: confirm". A confirmed piece is an example however it was named. 46 questions: 20, 20 and 6. One player's number is never read on either unchecked match, and the pieces that look like them match only weakly. They likely didn't play those matches, so their examples need a new match.
 - **Separation:** golden is the test: no question, gallery, head or reader that names it has seen its labels. `2026-11-11` and `2026-11-26` are both training data and development checks, each scored by models trained without it; questions are picked with their names, so their scores choose settings and golden's is the honest one.
 
 ## Test matches

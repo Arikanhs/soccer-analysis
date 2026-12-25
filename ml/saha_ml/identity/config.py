@@ -104,6 +104,7 @@ class Teach(ConfigModel):
     focus_below: float = Field(gt=0, le=1)
     per_player: int = Field(ge=1)
     per_group: int = Field(ge=1)
+    per_group_asked: int = Field(ge=1)
     min_crops: int = Field(ge=1)
     min_similarity: float = Field(ge=-1, le=1)
     crops_shown: int = Field(ge=1)

@@ -83,7 +83,7 @@ function card(q, p, j, list, next) {
   const k = key(q, p.name), a = answers[k], gone = removed[k] || new Set(), said = other(q, p.name);
   const why = said && !a ? `you said this is ${said}` : list === "earlier"
     ? [`you said yes`, q.match].join(" · ")
-    : [q.number_reads ? `number ${p.number} read ${q.number_reads}×` : "", q.similarity ? `looks ${Math.round(q.similarity * 100)}% like ${p.name}` : "", `${q.seconds} s`, q.match].filter(Boolean).join(" · ");
+    : [q.row_named ? `already named ${p.name}: confirm` : "", q.number_reads ? `number ${p.number} read ${q.number_reads}×` : "", q.similarity ? `looks ${Math.round(q.similarity * 100)}% like ${p.name}` : "", `${q.seconds} s`, q.match].filter(Boolean).join(" · ");
   const crops = q.crops.map((c, i) =>
     `<div class="c ${gone.has(q.frames[i]) ? "gone" : ""}" title="Click if this isn't ${p.name}" onclick="toggle('${list}', ${j}, ${i})">${img(q.match, c)}</div>`).join("");
   const note = gone.size ? ` · <b>${gone.size} of ${q.crops.length} crops removed: someone else</b>` : "";

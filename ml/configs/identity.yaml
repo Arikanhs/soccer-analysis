@@ -40,6 +40,8 @@ embedders:
   # v4: the answers to questions picked without golden; v5: round 2's answers and removed crops too
   head-clean: {kind: head, run: identity-head/2026-12-25_v4}
   head-round2: {kind: head, run: identity-head/2026-12-25_v5}
+  # v6: round 3's answers too; not used: 3 points under v5 on the training matches over 3 seeds
+  head-round3: {kind: head, run: identity-head/2026-12-25_v6}
 batch_size: 64
 device: auto
 
@@ -171,6 +173,7 @@ teach:
   focus_below: 0.7
   per_player: 20
   per_group: 2
+  per_group_asked: 6 # players asked about by name: rows already named them are asked too
   min_crops: 4
   min_similarity: 0.6
   crops_shown: 12

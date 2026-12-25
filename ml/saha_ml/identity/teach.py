@@ -275,7 +275,9 @@ def build_state(
     shows, per match. Golden's saved names never pick, show or rank anything here. Questions go
     to `players_asked` if given (roster spelling), else to the players named right under
     `teach.focus_below`. A player whose number others of ours wear too gets the pieces that look
-    most like them first (the look tells the wearers apart), not the most read."""
+    most like them first (the look tells the wearers apart), not the most read. For players asked
+    about by name, pieces in rows already named them are asked too (quick yeses that become
+    examples), up to `teach.per_group_asked` a row."""
     import pyarrow.parquet as pq
 
     from saha_ml.identity.config import load_identity_config
@@ -413,7 +415,8 @@ def build_state(
             j = names.index(name) if name in names else None
             cands = []
             for i, (tr, pc) in enumerate(keys):
-                if (tr, pc, name) in last or (groups[i] and named.get(groups[i]) == name):
+                already = bool(groups[i]) and named.get(groups[i]) == name
+                if (tr, pc, name) in last or (already and not players_asked):
                     continue
                 read = reads.get(f"{tr}:{pc}", Counter()).get(number, 0) if number else 0
                 sim, margin, close = 0.0, 0.0, False
@@ -432,9 +435,10 @@ def build_state(
             else:
                 cands.sort(key=lambda c: (-c[0], -c[1]))
             per_group: Counter[str] = Counter()
+            cap = t.per_group_asked if players_asked else t.per_group
             for read, sim, margin, i in cands:
                 grp = groups[i] or f"none{i}"
-                if per_group[grp] >= t.per_group:
+                if per_group[grp] >= cap:
                     continue
                 per_group[grp] += 1
                 tr, pc = keys[i]
@@ -448,6 +452,7 @@ def build_state(
                     "seconds": round(seconds[i] / fps, 1),
                     "crops": crops,
                     "frames": frames(m, crops),
+                    "row_named": bool(groups[i]) and named.get(groups[i]) == name,
                 })  # fmt: skip
         log(f"{m}: questions found")
     out_players = []
