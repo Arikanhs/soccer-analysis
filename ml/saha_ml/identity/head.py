@@ -92,12 +92,13 @@ NOT = "not:"  # a piece the captain said isn't this player (the teaching page)
 def named_pieces(match_id: str) -> list[tuple[str, np.ndarray]]:
     """The captain's named pieces of our team on a match: (name in the roster's spelling, its
     crops' rows) per piece with two crops or more. On a checked match, its saved identities; on
-    an unchecked one, the teaching page's answers: "yes" pieces under the player's name, "no"
+    an unchecked one, the teaching page's answers: "yes" pieces under the player's name (without
+    the crops the captain removed), each removed crop alone under NOT + the name, and "no"
     pieces under NOT + the name."""
     from saha_ml.identity.crops import load_crops
     from saha_ml.identity.roster import canonical, load_roster
     from saha_ml.identity.split import crop_pieces
-    from saha_ml.identity.teach import answered
+    from saha_ml.identity.teach import answered, yes_crops
     from saha_ml.review.identities import labels_path
 
     path = labels_path(match_id)
@@ -110,6 +111,7 @@ def named_pieces(match_id: str) -> list[tuple[str, np.ndarray]]:
         rows.setdefault((int(t), int(p)), []).append(i)
     roster = load_roster()
     named: list[tuple[str, list[tuple[int, int]]]] = []
+    out = []
     if path.exists():
         labels = json.loads(path.read_text())
         for g in labels["groups"]:
@@ -118,9 +120,14 @@ def named_pieces(match_id: str) -> list[tuple[str, np.ndarray]]:
                     (canonical(g["name"], roster), [(int(t), int(p)) for t, p in g["pieces"]])
                 )
     else:  # an unchecked match: the pieces answered on the teaching page
-        named += [(n, ps) for n, ps in answered(match_id, "yes").items()]
+        keyed = {f"{t}:{p}": r for (t, p), r in rows.items()}
+        frames = crops["frame"].to_numpy()
+        for n, parts in yes_crops(match_id, keyed, frames).items():
+            for kept, gone in parts:
+                if len(kept) >= 2:
+                    out.append((n, np.asarray(kept)))
+                out += [(NOT + n, np.asarray([g])) for g in gone]  # each may be someone else
         named += [(NOT + n, ps) for n, ps in answered(match_id, "no").items()]
-    out = []
     for name, pieces in named:
         for t, p in pieces:
             r = rows.get((t, p), [])

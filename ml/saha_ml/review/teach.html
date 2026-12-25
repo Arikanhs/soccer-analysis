@@ -10,28 +10,36 @@
   header { position: sticky; top: 0; z-index: 5; background: var(--card); border-bottom: 1px solid var(--line); padding: 10px 16px; display: flex; gap: 16px; align-items: center; }
   header h1 { font-size: 16px; margin: 0; }
   #status { color: var(--muted); }
-  .layout { display: grid; grid-template-columns: 220px 1fr; min-height: calc(100vh - 50px); }
+  .layout { display: grid; grid-template-columns: 230px 1fr; min-height: calc(100vh - 50px); }
   nav { border-right: 1px solid var(--line); background: var(--card); padding: 8px; }
+  nav h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 10px 8px 4px; }
   nav button { display: flex; width: 100%; justify-content: space-between; gap: 6px; border: 0; background: none; padding: 6px 8px; border-radius: 6px; cursor: pointer; font: inherit; text-align: left; }
   nav button.on { background: var(--ink); color: #fff; }
-  nav .left { color: var(--muted); font-size: 12px; }
+  nav .left { color: var(--muted); font-size: 12px; white-space: nowrap; }
   nav button.on .left { color: #ddd; }
   main { padding: 14px 18px 80px; }
   h2 { font-size: 18px; margin: 0 0 4px; }
-  .help { color: var(--muted); max-width: 900px; margin: 0 0 12px; }
+  h4 { font-size: 14px; margin: 22px 0 4px; }
+  .help { color: var(--muted); max-width: 950px; margin: 0 0 12px; }
   .refs { display: flex; gap: 4px; flex-wrap: wrap; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin-bottom: 16px; }
   .refs figure { margin: 0; text-align: center; font-size: 10px; color: var(--muted); }
   img.crop { width: 64px; height: 128px; object-fit: cover; display: block; border-radius: 3px; background: #eee; }
   .q { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin: 8px 0; display: grid; grid-template-columns: 1fr 170px; gap: 10px; align-items: center; }
   .q.next { border-color: var(--sel); box-shadow: 0 0 0 2px #1f6feb33; }
   .q .crops { display: flex; gap: 4px; flex-wrap: wrap; }
+  .q .crops .c { position: relative; cursor: pointer; border-radius: 4px; outline: 2px solid transparent; }
+  .q .crops .c:hover { outline-color: #c6282855; }
+  .q .crops .c.gone { outline-color: var(--no); }
+  .q .crops .c.gone img { opacity: .3; filter: grayscale(1); }
+  .q .crops .c.gone::after { content: "✕"; position: absolute; inset: 0; display: grid; place-items: center; color: var(--no); font-size: 34px; font-weight: 700; }
   .q .info { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .q .info b { color: var(--no); font-weight: 600; }
   .q .btns { display: flex; flex-direction: column; gap: 6px; }
   .q button { border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 6px; cursor: pointer; font: inherit; font-weight: 600; }
   .q button.yes.on { background: var(--yes); color: #fff; border-color: var(--yes); }
   .q button.no.on { background: var(--no); color: #fff; border-color: var(--no); }
   .q button.unsure.on { background: var(--muted); color: #fff; border-color: var(--muted); }
-  .q.done { opacity: .55; }
+  .q.done:not(:hover) { opacity: .6; }
   .empty { color: var(--muted); }
   button.primary { background: var(--sel); color: #fff; border: 0; border-radius: 6px; padding: 6px 14px; cursor: pointer; font-weight: 600; }
 </style>
@@ -48,63 +56,117 @@
 <script>
 let state = null, current = 0;
 const answers = {};  // "match|t:p|player" -> answer
+const removed = {};  // same key -> Set of frames of crops that show someone else
 const key = (q, p) => `${q.match}|${q.piece[0]}:${q.piece[1]}|${p}`;
+const pkey = q => `${q.match}|${q.piece[0]}:${q.piece[1]}`;
+const yesBy = {};  // "match|t:p" -> the player you said it is
+const other = (q, name) => yesBy[pkey(q)] && yesBy[pkey(q)] !== name ? yesBy[pkey(q)] : null;
+const open = (q, name) => !answers[key(q, name)] && !other(q, name);
+const pct = v => v === null || v === undefined ? "" : Math.round(v * 100) + "%";
 const img = (m, i) => `<img class="crop" loading="lazy" src="/crop/${m}/${i}.jpg">`;
+let saved = 0;
 
-function left(p) { return p.questions.filter(q => !answers[key(q, p.name)]).length; }
+function left(p) { return p.questions.filter(q => open(q, p.name)).length; }
 
 function nav() {
-  document.getElementById("players").innerHTML = state.players.map((p, i) =>
-    `<button class="${i === current ? "on" : ""}" onclick="pick(${i})"><span>${p.name}${p.number ? " #" + p.number : ""}</span>` +
-    `<span class="left">${p.questions.length ? left(p) + " left" : "none"}</span></button>`).join("");
-  const n = Object.keys(answers).length;
-  document.getElementById("status").textContent = `${n} answered this session · each answer is saved at once`;
+  const row = (p, i) => `<button class="${i === current ? "on" : ""}" onclick="pick(${i})"><span>${p.name}${p.number ? " #" + p.number : ""}</span>` +
+    `<span class="left">${p.focus ? (p.questions.length ? left(p) + " left" : "none") + (p.named_right !== null ? " · " + pct(p.named_right) : "") : p.earlier.length + " yes"}</span></button>`;
+  const asked = state.players.map((p, i) => [p, i]).filter(([p]) => p.focus);
+  const rest = state.players.map((p, i) => [p, i]).filter(([p]) => !p.focus);
+  document.getElementById("players").innerHTML =
+    (asked.length ? `<h3>Questions</h3>` + asked.map(([p, i]) => row(p, i)).join("") : "") +
+    (rest.length ? `<h3>Earlier yes answers only</h3>` + rest.map(([p, i]) => row(p, i)).join("") : "");
+  document.getElementById("status").textContent = `${saved} saved this session · each answer is saved at once`;
+}
+
+function card(q, p, j, list, next) {
+  const k = key(q, p.name), a = answers[k], gone = removed[k] || new Set(), said = other(q, p.name);
+  const why = said && !a ? `you said this is ${said}` : list === "earlier"
+    ? [`you said yes`, q.match].join(" · ")
+    : [q.number_reads ? `number ${p.number} read ${q.number_reads}×` : "", q.similarity ? `looks ${Math.round(q.similarity * 100)}% like ${p.name}` : "", `${q.seconds} s`, q.match].filter(Boolean).join(" · ");
+  const crops = q.crops.map((c, i) =>
+    `<div class="c ${gone.has(q.frames[i]) ? "gone" : ""}" title="Click if this isn't ${p.name}" onclick="toggle('${list}', ${j}, ${i})">${img(q.match, c)}</div>`).join("");
+  const note = gone.size ? ` · <b>${gone.size} of ${q.crops.length} crops removed: someone else</b>` : "";
+  return `<div class="q ${a || said ? "done" : ""} ${next ? "next" : ""}">
+    <div><div class="crops">${crops}</div><div class="info">${why}${note}</div></div>
+    <div class="btns">${["yes", "no", "unsure"].map(v =>
+      `<button class="${v} ${a === v ? "on" : ""}" onclick="answer('${list}', ${j}, '${v}')">${{yes: "Yes, " + p.name + (gone.size ? " (the rest)" : "") + " (Y)", no: "No (N)", unsure: "Not sure (U)"}[v]}</button>`).join("")}</div>
+  </div>`;
 }
 
 function render() {
   const p = state.players[current];
-  const next = p.questions.find(q => !answers[key(q, p.name)]);
+  const next = p.questions.find(q => open(q, p.name));
   const refs = p.references.map(r => `<figure>${img(r.match, r.crop)}${r.match.slice(5)}</figure>`).join("");
-  const qs = p.questions.map((q, j) => {
-    const a = answers[key(q, p.name)];
-    const why = [q.number_reads ? `number ${p.number} read ${q.number_reads}×` : "", `looks ${Math.round(q.similarity * 100)}% like ${p.name}`, `${q.seconds} s`, q.match].filter(Boolean).join(" · ");
-    return `<div class="q ${a ? "done" : ""} ${q === next ? "next" : ""}">
-      <div><div class="crops">${q.crops.map(i => img(q.match, i)).join("")}</div><div class="info">${why}</div></div>
-      <div class="btns">${["yes", "no", "unsure"].map(v =>
-        `<button class="${v} ${a === v ? "on" : ""}" onclick="answer(${j}, '${v}')">${{yes: "Yes, " + p.name + " (Y)", no: "No (N)", unsure: "Not sure (U)"}[v]}</button>`).join("")}</div>
-    </div>`;
-  }).join("");
+  const qs = p.questions.map((q, j) => card(q, p, j, "questions", q === next)).join("");
+  const old = p.earlier.map((q, j) => card(q, p, j, "earlier", false)).join("");
   document.getElementById("main").innerHTML = `
     <h2>Is this ${p.name}${p.number ? " (#" + p.number + ")" : ""}?</h2>
-    <p class="help">Above: ${p.name} on matches you checked. Below: pieces from matches you haven't checked that may be ${p.name}. Answer each one; "No" helps as much as "Yes". ${p.examples} examples of ${p.name} so far.</p>
-    <div class="refs">${refs || '<span class="empty">no checked examples yet</span>'}</div>
-    ${qs || '<p class="empty">No questions for this player now.</p>'}
+    <p class="help">Above: ${p.name} on checked matches. Below: pieces from matches you haven't checked that may be ${p.name}.
+      <b>If one crop in a row is someone else, click it</b> (it gets a red ✕), then answer for the rest: "Yes" then counts only the crops you kept.
+      If most of the row is someone else, answer "No". "No" helps as much as "Yes".
+      ${p.named_right !== null && p.focus ? `${p.name} is named right ${pct(p.named_right)} of the time now; ` : ""}${p.examples} examples so far.</p>
+    <div class="refs">${refs || '<span class="empty">no checked examples (golden is never shown here)</span>'}</div>
+    ${p.focus ? (qs || '<p class="empty">No new questions for this player: nothing on the unchecked matches looks like them or reads their number.</p>') : ""}
+    ${p.earlier.length ? `<h4>Your earlier "yes" answers (${p.earlier.length})</h4><p class="help">Click any crop that isn't ${p.name}; it's saved at once. Change the answer if the row is wrong.</p>${old}` : ""}
     <p><button class="primary" onclick="pick(${(current + 1) % state.players.length})">Next player →</button></p>`;
   nav();
 }
 
 function pick(i) { current = i; render(); window.scrollTo(0, 0); }
 
-async function answer(j, v) {
-  const p = state.players[current], q = p.questions[j];
+async function send(q, p, v) {
+  const k = key(q, p.name);
+  const not_frames = v === "yes" ? [...(removed[k] || [])] : [];
   const r = await fetch("/api/answer", {method: "POST", headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({match: q.match, piece: q.piece, player: p.name, answer: v})});
-  if (!r.ok) { alert("Not saved: " + await r.text()); return; }
-  answers[key(q, p.name)] = v;
+    body: JSON.stringify({match: q.match, piece: q.piece, player: p.name, answer: v, not_frames})});
+  if (!r.ok) { alert("Not saved: " + await r.text()); return false; }
+  answers[k] = v; saved++;
+  if (v === "yes") yesBy[pkey(q)] = p.name;
+  else if (yesBy[pkey(q)] === p.name) delete yesBy[pkey(q)];
+  return true;
+}
+
+async function answer(list, j, v) {
+  const p = state.players[current], q = p[list][j];
+  if (v === "yes" && (removed[key(q, p.name)] || new Set()).size >= q.crops.length) {
+    alert("Every crop is removed: answer No instead."); return;
+  }
+  if (!await send(q, p, v)) return;
   render();
   const nextCard = document.querySelector(".q.next");
-  if (nextCard) nextCard.scrollIntoView({block: "center", behavior: "smooth"});
+  if (list === "questions" && nextCard) nextCard.scrollIntoView({block: "center", behavior: "smooth"});
+}
+
+async function toggle(list, j, i) {
+  const p = state.players[current], q = p[list][j], k = key(q, p.name), f = q.frames[i];
+  const gone = removed[k] || (removed[k] = new Set());
+  gone.has(f) ? gone.delete(f) : gone.add(f);
+  if (answers[k] === "yes") {  // already a yes: save the crops kept now
+    if (gone.size >= q.crops.length) { gone.delete(f); alert("Every crop is removed: answer No instead."); }
+    else if (!await send(q, p, "yes")) { gone.has(f) ? gone.delete(f) : gone.add(f); }
+  }
+  render();
 }
 
 document.addEventListener("keydown", e => {
   const v = {y: "yes", n: "no", u: "unsure"}[e.key.toLowerCase()];
   if (!v || !state) return;
   const p = state.players[current];
-  const j = p.questions.findIndex(q => !answers[key(q, p.name)]);
-  if (j >= 0) answer(j, v);
+  const j = p.questions.findIndex(q => open(q, p.name));
+  if (j >= 0) answer("questions", j, v);
 });
 
-fetch("/api/state").then(r => r.json()).then(s => { state = s; current = 0; render(); });
+fetch("/api/state").then(r => r.json()).then(s => {
+  state = s; current = 0;
+  for (const p of s.players) for (const q of p.earlier) {
+    const k = key(q, p.name);
+    answers[k] = q.answer;
+    yesBy[pkey(q)] = p.name;
+    if (q.not_frames.length) removed[k] = new Set(q.not_frames);
+  }
+  render();
+});
 </script>
 </body>
 </html>

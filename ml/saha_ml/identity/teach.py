@@ -1,25 +1,35 @@
 """`saha review teach`: quick yes/no questions that teach the models our players (Phase M4).
 
 The captain doesn't check every match. Instead, for each player of the roster, the page shows a
-strip of the player from the matches already checked, and a few pieces from matches not checked
-(no saved identities; never golden) that may be them: pieces whose look is near the player's
-(the gallery's space, as names are suggested: the player first or second, at
-`teach.min_similarity` or more), and pieces where the player's shirt number was read; pieces in
-a group already suggested as the player are skipped (an answer there teaches little). Players
-with the fewest examples come first. Each answer is saved at once to
+strip of the player from the matches already checked, and pieces from matches not checked (no
+saved identities; never golden) that may be them: pieces whose look is near the player's (the
+gallery's space, as names are suggested: the player first or second, at `teach.min_similarity`
+or more), and pieces where the player's shirt number was read; pieces in a group already
+suggested as the player, and pieces said to be another player, are skipped. With a
+`saha identity players` report on disk, only players named right less than `teach.focus_below`
+of their time get new questions (the weakest first); every player's earlier "yes" pieces are
+shown again, to remove crops. Each answer is saved at once to
 data/matches/<match_id>/labels/teach.json (never in git):
 
     {"match_id": ..., "by": "captain",
      "answers": [{"piece": [track_id, piece], "player": "...", "answer": "yes" | "no" | "unsure",
-                  "at": ...}, ...]}
+                  "not_frames": [frame, ...], "at": ...}, ...]}
 
 A later answer about the same piece and player replaces the earlier one. A piece answered "yes"
-for one player is that player: the look head is taught it as a named piece
-(saha_ml/identity/head.py), the gallery holds it (names are suggested from it on other matches),
-and the number reader is taught its boxes (saha_ml/numbers/tune.py). A "no" teaches the head
-that the piece isn't that player. These matches have no full check, so they never count as
-checked matches: `saha identity eval` and `saha identity players` don't score them, and they
-only ever add training examples for the checked matches' honest scores.
+for one player is that player, except the crops the captain removed (`not_frames`, the frames of
+crops showing someone else: a piece can hold a swap): the look head is taught its other crops as
+a named piece and each removed crop as not that player (saha_ml/identity/head.py), the gallery
+holds its other crops (names are suggested from them on other matches), and the number reader is
+taught its boxes, but not those nearer in time to a removed crop than to a kept one
+(saha_ml/numbers/tune.py). A "no" teaches the head that the piece isn't that player.
+
+Training and scoring stay apart: golden is never asked about, shown, or used to pick questions
+(its saved names are left out of the page's gallery). The first round (2026-12-25) picked its
+questions with golden's names in the gallery; the answers to the 39 questions that wouldn't have
+been picked without them are listed under "picked_with_golden" in teach.json, kept (they aren't
+asked again) but never taught. These matches have no full check, so
+they never count as checked matches: `saha identity eval` and `saha identity players` don't
+score them, and they only ever add training examples for the checked matches' honest scores.
 """
 
 from __future__ import annotations
@@ -65,10 +75,27 @@ def latest(answers: list[dict[str, Any]]) -> dict[tuple[int, int, str], str]:
     return out
 
 
+def golden_picked(match_id: str) -> set[tuple[int, int, str]]:
+    """(track_id, piece, player) of answers to questions picked with golden's names: never
+    taught."""
+    from saha_ml.identity.roster import canonical, load_roster
+
+    path = teach_path(match_id)
+    if not path.exists():
+        return set()
+    roster = load_roster()
+    return {
+        (int(t), int(p), canonical(n, roster))
+        for t, p, n in json.loads(path.read_text()).get("picked_with_golden", [])
+    }
+
+
 def answered(match_id: str, answer: str) -> dict[str, list[tuple[int, int]]]:
-    """Player -> pieces answered `answer` for them on the match. A piece said to be one player
-    is never also kept as another ("yes" twice: the piece is left out)."""
-    last = latest(load_answers(match_id))
+    """Player -> pieces answered `answer` for them on the match, to teach. A piece said to be
+    one player is never also kept as another ("yes" twice: the piece is left out), and answers
+    to questions picked with golden's names are left out."""
+    skip = golden_picked(match_id)
+    last = {k: v for k, v in latest(load_answers(match_id)).items() if k not in skip}
     out: dict[str, list[tuple[int, int]]] = {}
     yes_for: dict[tuple[int, int], set[str]] = {}
     for (t, p, name), a in last.items():
@@ -92,21 +119,100 @@ def taught_matches() -> list[str]:
     )
 
 
-def save_answer(match_id: str, piece: tuple[int, int], player: str, answer: str) -> Path:
+def removed_frames(match_id: str) -> dict[tuple[int, int, str], set[int]]:
+    """(track_id, piece, player) -> frames of the crops the captain removed from a piece whose
+    last answer for that player is "yes"."""
+    from saha_ml.identity.roster import canonical, load_roster
+
+    roster = load_roster()
+    out: dict[tuple[int, int, str], set[int]] = {}
+    for a in load_answers(match_id):
+        t, p = a["piece"]
+        key = (int(t), int(p), canonical(a["player"], roster))
+        out[key] = {int(f) for f in a.get("not_frames", [])} if a["answer"] == "yes" else set()
+    return {k: v for k, v in out.items() if v}
+
+
+def yes_crops(
+    match_id: str, rows: dict[str, list[int]], frames: np.ndarray
+) -> dict[str, list[tuple[list[int], list[int]]]]:
+    """Player -> per piece answered yes for them (as `answered`): its crops' rows kept, and the
+    rows the captain removed. `rows`: "track_id:piece" -> crop rows; `frames`: frame per crop
+    row."""
+    removed = removed_frames(match_id)
+    out: dict[str, list[tuple[list[int], list[int]]]] = {}
+    for name, pieces in answered(match_id, "yes").items():
+        for t, p in pieces:
+            r = rows.get(f"{t}:{p}", [])
+            gone = removed.get((t, p, name), set())
+            out.setdefault(name, []).append((
+                [i for i in r if int(frames[i]) not in gone],
+                [i for i in r if int(frames[i]) in gone],
+            ))  # fmt: skip
+    return out
+
+
+def near_kept(box_frames: np.ndarray, crop_frames: np.ndarray, removed: set[int]) -> np.ndarray:
+    """Per box of a piece, True unless the piece's crop nearest in time is one the captain
+    removed (ties go to the earlier crop)."""
+    box_frames = np.asarray(box_frames)
+    if not removed or len(crop_frames) == 0:
+        return np.ones(len(box_frames), bool)
+    c = np.sort(np.asarray(crop_frames))
+    nearest = c[np.abs(box_frames[:, None] - c[None, :]).argmin(1)]
+    return ~np.isin(nearest, sorted(removed))
+
+
+def crop_frames(match_id: str) -> np.ndarray:
+    """The frame of each crop row of the match's crops table."""
+    import pyarrow.parquet as pq
+
+    from saha_ml.identity.crops import CROPS, identity_dir
+
+    return pq.read_table(identity_dir(match_id) / CROPS, columns=["frame"])["frame"].to_numpy()
+
+
+def focus_players(below: float) -> dict[str, float] | None:
+    """Players named right less than `below` of their time in the latest `saha identity players`
+    report, with that share; None without a report."""
+    folder = data_dir() / "reports" / "identity"
+    reports = sorted(folder.glob("players_*/results.json")) if folder.exists() else []
+    if not reports:
+        return None
+    players = json.loads(reports[-1].read_text())["players"]
+    return {
+        p: float(s["named_right"] or 0.0)
+        for p, s in players.items()
+        if (s["named_right"] or 0.0) < below
+    }
+
+
+def save_answer(
+    match_id: str,
+    piece: tuple[int, int],
+    player: str,
+    answer: str,
+    not_frames: list[int] | None = None,
+) -> Path:
     if answer not in ANSWERS:
         raise ValueError(f"answer {answer!r}: one of {ANSWERS}")
+    if not_frames and answer != "yes":
+        raise ValueError("crops are removed only from a yes answer")
     path = teach_path(match_id)
     doc = (
         json.loads(path.read_text())
         if path.exists()
         else {"match_id": match_id, "by": "captain", "answers": []}
     )
-    doc["answers"].append({
+    entry: dict[str, Any] = {
         "piece": [int(piece[0]), int(piece[1])],
         "player": player,
         "answer": answer,
-        "at": datetime.now(UTC).isoformat(timespec="seconds"),
-    })  # fmt: skip
+    }
+    if not_frames:
+        entry["not_frames"] = sorted({int(f) for f in not_frames})
+    entry["at"] = datetime.now(UTC).isoformat(timespec="seconds")
+    doc["answers"].append(entry)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(doc, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -165,7 +271,8 @@ def piece_reads(match_id: str) -> dict[str, Counter[str]]:
 def build_state(
     log: Callable[[str], None] = print,
 ) -> tuple[dict[str, Any], dict[str, dict[int, bytes]]]:
-    """The page's players (references and questions) and the crops it shows, per match."""
+    """The page's players (references, questions and earlier yes answers) and the crops it
+    shows, per match. Golden's saved names never pick, show or rank anything here."""
     import pyarrow.parquet as pq
 
     from saha_ml.identity.config import load_identity_config
@@ -180,25 +287,41 @@ def build_state(
     from saha_ml.identity.group import PIECES
     from saha_ml.identity.roster import canonical, load_roster
     from saha_ml.ingest.pipeline import load_ingested
+    from saha_ml.ingest.sampler import golden_matches
     from saha_ml.numbers.vote import roster_numbers
     from saha_ml.review.identities import labels_path
     from saha_ml.team.check import our_letter
 
     cfg = load_identity_config()
     t = cfg.teach
+    golden = set(golden_matches())
     roster = load_roster()
     number_of = {n: k for k, names in roster_numbers().items() for n in names}
     players = [p["name"] for p in roster]
+    focus = focus_players(t.focus_below)
+    if focus is None:
+        log("no `saha identity players` report: questions for every player")
+    else:
+        log(f"questions for players named right under {t.focus_below:.0%}: {len(focus)}")
     crops_of: dict[str, dict[int, bytes]] = {}
     shown: dict[str, set[int]] = {}
+    frames_of: dict[str, np.ndarray] = {}
 
     def show(m: str, rows: list[int]) -> list[int]:
         shown.setdefault(m, set()).update(rows)
         return rows
 
-    # references: each player's biggest named pieces on the checked matches, and pieces said yes
+    def frames(m: str, rows: list[int]) -> list[int]:
+        if m not in frames_of:
+            frames_of[m] = crop_frames(m)
+        return [int(frames_of[m][i]) for i in rows]
+
+    # references: each player's biggest named pieces on the checked matches (not golden), and
+    # the crops kept of pieces said yes
     examples: dict[str, list[tuple[str, list[int]]]] = {p: [] for p in players}
     for m in labelled_matches():
+        if m in golden:
+            continue
         labels = json.loads(labels_path(m).read_text())
         index = _crop_index(m)
         if index is None:
@@ -212,36 +335,56 @@ def build_state(
                     if r:
                         examples.setdefault(name, []).append((m, r))
     asked = {m: latest(load_answers(m)) for m in unchecked_matches()}
-    for m, last in asked.items():
+    earlier: dict[str, list[dict[str, Any]]] = {p: [] for p in players}
+    for m in asked:
         index = _crop_index(m)
         if index is None:
             continue
         rows, _ = index
-        for (tr, pc, name), a in last.items():
-            if a == "yes" and rows.get(f"{tr}:{pc}"):
-                examples.setdefault(name, []).append((m, rows[f"{tr}:{pc}"]))
+        removed = removed_frames(m)
+        for (tr, pc), name in (
+            ((tp[0], tp[1]), n) for n, tps in answered(m, "yes").items() for tp in tps
+        ):
+            r = rows.get(f"{tr}:{pc}", [])
+            if not r:
+                continue
+            gone = removed.get((tr, pc, name), set())
+            kept = [i for i, f in zip(r, frames(m, r), strict=True) if f not in gone]
+            if kept:
+                examples.setdefault(name, []).append((m, kept))
+            crops = show(m, spread(r, t.crops_shown))
+            earlier.setdefault(name, []).append({
+                "match": m,
+                "piece": [tr, pc],
+                "crops": crops,
+                "frames": frames(m, crops),
+                "not_frames": sorted(gone),
+                "answer": "yes",
+            })  # fmt: skip
     # questions: pieces of our team on unchecked matches that may be each player
     questions: dict[str, list[dict[str, Any]]] = {p: [] for p in players}
     for m in unchecked_matches():
         ours = our_letter(m)
         index = _crop_index(m, space=m)
-        gallery = load_gallery(exclude=m)
+        gallery = load_gallery(exclude=m, skip=golden)
         if index is None or ours is None or not gallery["players"]:
             continue
         rows, emb = index
         pieces = pq.read_table(identity_dir(m) / PIECES).to_pydict()
-        named = {g: v.get("name") for g, v in suggest_names(m).items()}  # already named: skip
+        named = {g: v.get("name") for g, v in suggest_names(m, skip=golden).items()}
         reads = piece_reads(m)
         fps = load_ingested(m).video.fps_value
         owners = np.asarray(gallery["owners"])
         names = list(gallery["players"])
+        last = asked.get(m, {})
+        someone = {(tr, pc) for (tr, pc, _), a in last.items() if a == "yes"}
         keys, groups, cents, seconds = [], [], [], []
         for tr, pc, team, grp, boxes in zip(
             pieces["track_id"], pieces["piece"], pieces["team"], pieces["group"],
             pieces["boxes"], strict=True,
         ):  # fmt: skip
             r = rows.get(f"{tr}:{pc}", [])
-            if team != ours or len(r) < t.min_crops:
+            if team != ours or len(r) < t.min_crops or (int(tr), int(pc)) in someone:
                 continue
             keys.append((int(tr), int(pc)))
             groups.append(grp)
@@ -252,20 +395,24 @@ def build_state(
         sims = np.stack(cents) @ gallery["centroids"].T
         best = np.stack([sims[:, owners == n].max(1) for n in names], axis=1)  # piece x player
         order = np.argsort(-best, axis=1)
-        last = asked.get(m, {})
-        for j, name in enumerate(names):
-            if name not in questions:
+        for name in players:
+            if focus is not None and name not in focus:
                 continue
             number = number_of.get(name)
+            j = names.index(name) if name in names else None
             cands = []
             for i, (tr, pc) in enumerate(keys):
                 if (tr, pc, name) in last or (groups[i] and named.get(groups[i]) == name):
                     continue
-                rank = int(np.where(order[i] == j)[0][0])
                 read = reads.get(f"{tr}:{pc}", Counter()).get(number, 0) if number else 0
-                if (rank <= 1 and best[i, j] >= t.min_similarity) or read:
+                sim, margin, close = 0.0, 0.0, False
+                if j is not None:
+                    rank = int(np.where(order[i] == j)[0][0])
                     other = best[i, order[i][1] if rank == 0 else order[i][0]]
-                    cands.append((read, float(best[i, j]), float(best[i, j] - other), i))
+                    sim, margin = float(best[i, j]), float(best[i, j] - other)
+                    close = rank <= 1 and sim >= t.min_similarity
+                if close or read:
+                    cands.append((read, sim, margin, i))
             cands.sort(key=lambda c: (-c[0], -c[1]))
             per_group: Counter[str] = Counter()
             for read, sim, margin, i in cands:
@@ -274,6 +421,7 @@ def build_state(
                     continue
                 per_group[grp] += 1
                 tr, pc = keys[i]
+                crops = show(m, spread(rows[f"{tr}:{pc}"], t.crops_shown))
                 questions[name].append({
                     "match": m,
                     "piece": [tr, pc],
@@ -281,22 +429,32 @@ def build_state(
                     "margin": round(margin, 3),
                     "number_reads": read,
                     "seconds": round(seconds[i] / fps, 1),
-                    "crops": show(m, spread(rows[f"{tr}:{pc}"], t.crops_shown)),
+                    "crops": crops,
+                    "frames": frames(m, crops),
                 })  # fmt: skip
         log(f"{m}: questions found")
     out_players = []
     for name in players:
+        q = sorted(questions[name], key=lambda c: (-c["number_reads"], -c["similarity"]))
+        if focus is not None and name not in focus and not earlier.get(name):
+            continue
         ex = sorted(examples.get(name, []), key=lambda e: -len(e[1]))
         refs = [{"match": m, "crop": show(m, spread(r, 1))[0]} for m, r in ex[: t.references]]
-        q = sorted(questions[name], key=lambda c: (-c["number_reads"], -c["similarity"]))
         out_players.append({
             "name": name,
             "number": number_of.get(name),
             "examples": len(ex),
+            "named_right": None if focus is None else focus.get(name),
+            "focus": focus is None or name in focus,
             "references": refs,
-            "questions": q[: t.per_player],
+            "questions": q[: t.per_player] if focus is None or name in focus else [],
+            "earlier": earlier.get(name, []),
         })  # fmt: skip
-    out_players.sort(key=lambda p: p["examples"])
+    # the players asked about first, the least often named right first; then earlier answers
+    out_players.sort(
+        key=lambda p: (not p["focus"], p["named_right"] if p["named_right"] is not None else 0,
+                       p["examples"])
+    )  # fmt: skip
     for m, idx in shown.items():
         crops = load_crops(m)
         assert crops is not None
@@ -349,8 +507,12 @@ def serve(
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
                 if body["match"] not in crops_of:
                     raise ValueError(f"no questions on {body['match']}")
+                not_frames = [int(f) for f in body.get("not_frames") or []]
                 with lock:
-                    save_answer(body["match"], tuple(body["piece"]), body["player"], body["answer"])
+                    save_answer(
+                        body["match"], tuple(body["piece"]), body["player"], body["answer"],
+                        not_frames,
+                    )  # fmt: skip
                 self._send(HTTPStatus.OK, b'{"ok": true}', "application/json")
             except (ValueError, KeyError, TypeError, OSError) as exc:
                 self._send(HTTPStatus.BAD_REQUEST, str(exc).encode(), "text/plain")

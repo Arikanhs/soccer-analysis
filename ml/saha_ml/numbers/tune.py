@@ -275,9 +275,13 @@ def match_data(match_id: str, cfg: NumbersConfig, log: Callable[[str], None] = p
         from saha_ml.identity.teach import answered
 
         who = {tp: name for name, pieces in answered(match_id, "yes").items() for tp in pieces}
-    b = pq.read_table(identity_dir(match_id) / BOXES, columns=["track_id", "piece", "group"])
+    b = pq.read_table(
+        identity_dir(match_id) / BOXES, columns=["frame", "track_id", "piece", "group"]
+    )
     track, piece, group = (b[c].to_pylist() for c in ("track_id", "piece", "group"))
     names = [who.get((int(track[r]), int(piece[r]))) for r in rows]
+    if not labels_path(match_id).exists():
+        names = _without_removed(match_id, rows, names, b["frame"].to_numpy(), track, piece)
     number_of = {n: k for k, ns in roster_numbers().items() for n in ns}
     return MatchData(
         match_id,
@@ -287,6 +291,45 @@ def match_data(match_id: str, cfg: NumbersConfig, log: Callable[[str], None] = p
         [group[r] for r in rows],
         [number_of.get(n, "") if n else "" for n in names],
     )
+
+
+def _without_removed(
+    match_id: str,
+    rows: np.ndarray,
+    names: list[str | None],
+    frame: np.ndarray,
+    track: list[int],
+    piece: list[int],
+) -> list[str | None]:
+    """`names` without the boxes of yes pieces nearer in time to a crop the captain removed
+    (someone else) than to a kept one."""
+    from saha_ml.identity.crops import load_crops
+    from saha_ml.identity.split import crop_pieces
+    from saha_ml.identity.teach import near_kept, removed_frames
+
+    removed = removed_frames(match_id)
+    if not removed:
+        return names
+    crops = load_crops(match_id)
+    assert crops is not None
+    crop_at: dict[tuple[int, int], list[int]] = {}
+    for t, p, f in zip(
+        crops["track_id"].to_numpy(), crop_pieces(match_id, crops), crops["frame"].to_numpy(),
+        strict=True,
+    ):  # fmt: skip
+        crop_at.setdefault((int(t), int(p)), []).append(int(f))
+    out = list(names)
+    at: dict[tuple[int, int, str], list[int]] = {}
+    for i, (r, n) in enumerate(zip(rows, names, strict=True)):
+        key = (int(track[r]), int(piece[r]), n or "")
+        if n and key in removed:
+            at.setdefault(key, []).append(i)
+    for (t, p, n), idx in at.items():
+        keep = near_kept(frame[rows[idx]], np.asarray(crop_at.get((t, p), [])), removed[(t, p, n)])
+        for i, k in zip(idx, keep, strict=True):
+            if not k:
+                out[i] = None
+    return out
 
 
 def decoys(numbers: list[str], seed: int) -> list[str]:

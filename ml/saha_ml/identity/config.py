@@ -100,6 +100,7 @@ class Players(ConfigModel):
 class Teach(ConfigModel):
     """`saha review teach`: yes/no questions about pieces of unchecked matches."""
 
+    focus_below: float = Field(gt=0, le=1)
     per_player: int = Field(ge=1)
     per_group: int = Field(ge=1)
     min_crops: int = Field(ge=1)

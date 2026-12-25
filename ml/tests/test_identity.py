@@ -393,6 +393,47 @@ def test_teaching_answers_keep_the_latest_and_drop_a_piece_said_to_be_two_player
         teach.save_answer("m", (5, 0), "A", "maybe")
 
 
+def test_crops_removed_from_a_yes_are_kept_apart_and_dropped_with_their_nearest_boxes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from saha_ml.identity import teach
+
+    monkeypatch.setattr(teach, "data_dir", lambda: tmp_path)
+    monkeypatch.setattr("saha_ml.identity.roster.load_roster", lambda: [])
+    teach.save_answer("m", (1, 0), "A", "yes", [30, 40])  # two crops show someone else
+    teach.save_answer("m", (2, 0), "B", "yes", [100])
+    teach.save_answer("m", (2, 0), "B", "no")  # then the whole piece: no
+    teach.save_answer("m", (3, 0), "A", "yes")
+    with pytest.raises(ValueError):
+        teach.save_answer("m", (4, 0), "A", "no", [5])  # crops come off a yes only
+    assert teach.removed_frames("m") == {(1, 0, "A"): {30, 40}}
+    rows = {"1:0": [0, 1, 2, 3], "3:0": [4, 5]}
+    frames = np.array([10, 20, 30, 40, 7, 8])
+    assert teach.yes_crops("m", rows, frames) == {"A": [([0, 1], [2, 3]), ([4, 5], [])]}
+    # boxes go with the crop nearest in time: 24 and 26 sit between kept 20 and removed 30
+    keep = teach.near_kept(np.array([9, 24, 26, 35, 50]), np.array([10, 20, 30, 40]), {30, 40})
+    assert keep.tolist() == [True, True, False, False, False]
+    assert teach.near_kept(np.array([1, 2]), np.array([10]), set()).tolist() == [True, True]
+
+
+def test_the_teaching_page_asks_about_players_under_the_bar_in_the_latest_report(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+
+    from saha_ml.identity import teach
+
+    monkeypatch.setattr(teach, "data_dir", lambda: tmp_path)
+    assert teach.focus_players(0.7) is None
+    for stamp, a in (("20261201T000000Z", 0.1), ("20261202T000000Z", 0.65)):
+        d = tmp_path / "reports" / "identity" / f"players_{stamp}"
+        d.mkdir(parents=True)
+        report = {"players": {"A": {"named_right": a}, "B": {"named_right": 0.9},
+                              "C": {"named_right": None}}}  # fmt: skip
+        (d / "results.json").write_text(json.dumps(report))
+    assert teach.focus_players(0.7) == {"A": 0.65, "C": 0.0}  # the latest report
+
+
 def test_a_piece_said_not_to_be_a_player_is_taught_apart_from_that_player_only() -> None:
     from saha_ml.identity.config import Head, HeadNames, load_identity_config
     from saha_ml.identity.head import NOT, _named_batch

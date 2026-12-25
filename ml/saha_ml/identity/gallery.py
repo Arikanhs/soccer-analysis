@@ -68,10 +68,11 @@ def _centroid(emb: np.ndarray, rows: list[int]) -> np.ndarray:
     return m / max(float(np.linalg.norm(m)), 1e-9)
 
 
-def load_gallery(exclude: str | None = None) -> dict[str, Any]:
+def load_gallery(exclude: str | None = None, skip: Collection[str] = ()) -> dict[str, Any]:
     """Our named players: names, and one centroid per named group of a checked match and per
-    (player, match) of the pieces answered yes on the teaching page; `exclude`, the match being
-    named, is left out and sets the space looks are compared in."""
+    (player, match) of the pieces answered yes on the teaching page (without the crops the
+    captain removed); `exclude`, the match being named, is left out and sets the space looks are
+    compared in; `skip`, matches also left out (the teaching page leaves out golden)."""
     from saha_ml.identity.roster import canonical, load_roster
 
     roster = load_roster()
@@ -80,7 +81,7 @@ def load_gallery(exclude: str | None = None) -> dict[str, Any]:
     sources: list[str] = []
     centroids: list[np.ndarray] = []
     for m in labelled_matches():
-        if m == exclude:
+        if m == exclude or m in skip:
             continue
         labels = json.loads((data_dir() / "matches" / m / "labels" / "identities.json").read_text())
         ours = labels.get("ours")
@@ -101,18 +102,17 @@ def load_gallery(exclude: str | None = None) -> dict[str, Any]:
             sources.append(m)
             if name not in names:
                 names.append(name)
-    from saha_ml.identity.teach import answered, taught_matches
+    from saha_ml.identity.teach import answered, crop_frames, taught_matches, yes_crops
 
     for m in taught_matches():  # pieces the captain said are a player (`saha review teach`)
-        if m == exclude:
+        if m == exclude or m in skip:
             continue
-        yes = answered(m, "yes")
-        index = _crop_index(m, space=exclude) if yes else None
+        index = _crop_index(m, space=exclude) if answered(m, "yes") else None
         if index is None:
             continue
         rows, emb = index
-        for name, pieces in yes.items():
-            mine = [r for t, p in pieces for r in rows.get(f"{t}:{p}", [])]
+        for name, parts in yes_crops(m, rows, crop_frames(m)).items():
+            mine = [r for kept, _ in parts for r in kept]
             if not mine:
                 continue
             centroids.append(_centroid(emb, mine))
@@ -252,9 +252,10 @@ def seen_together(
     return out
 
 
-def suggest_names(match_id: str) -> dict[str, dict[str, Any]]:
+def suggest_names(match_id: str, skip: Collection[str] = ()) -> dict[str, dict[str, Any]]:
     """Suggested names for the match's groups of our team: by shirt number (the numbers stage
-    and the roster), and by look from the other matches' labels."""
+    and the roster), and by look from the other matches' labels (`skip`: matches whose labels
+    are left out)."""
     from saha_ml.identity.config import load_identity_config
     from saha_ml.identity.crops import identity_dir
     from saha_ml.identity.group import PIECES
@@ -263,7 +264,7 @@ def suggest_names(match_id: str) -> dict[str, dict[str, Any]]:
     from saha_ml.team.check import our_letter
 
     cfg = load_identity_config()
-    gallery = load_gallery(exclude=match_id)
+    gallery = load_gallery(exclude=match_id, skip=skip)
     ours = our_letter(match_id)
     path = identity_dir(match_id) / PIECES
     if not (gallery["players"] or roster_numbers()) or ours is None or not path.exists():
