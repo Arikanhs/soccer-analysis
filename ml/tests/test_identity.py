@@ -485,3 +485,16 @@ def test_the_gallery_holds_taught_pieces_without_removed_crops_only_when_set(
             assert g["players"] == ["A"] and np.allclose(g["centroids"][0], [1.0, 0.0])
         else:
             assert g["players"] == []
+
+
+def test_the_identity_video_calls_each_of_our_boxes_against_the_captains_saves() -> None:
+    from saha_ml.render.identities import OTHER, box_call
+
+    assert box_call(True, "A", "A", ()) == ("right", "A")
+    assert box_call(True, "A", "B", ()) == ("wrong", "B is A")
+    assert box_call(True, "A", None, ("A", "C")) == ("choice", "A / C ?")
+    assert box_call(True, "A", None, ("B", "C")) == ("blank", "? is A")
+    assert box_call(True, "A", None, ()) == ("blank", "? is A")
+    assert box_call(False, "A", None, ()) == ("other_team", "opponent? is A")
+    assert box_call(True, None, "A", ()) == ("unchecked", "A")  # no saved identity
+    assert box_call(True, OTHER, "A", ())[0] == "wrong"  # an opponent named as one of ours

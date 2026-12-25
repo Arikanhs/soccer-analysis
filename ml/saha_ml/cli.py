@@ -529,6 +529,32 @@ def render_tracks_cmd(
         raise typer.Exit(1) from exc
 
 
+@render_app.command("identities")
+def render_identities_cmd(
+    match: Annotated[str, typer.Argument(help="Match id")],
+    start: Annotated[float, typer.Option("--start", help="From this second")],
+    duration: Annotated[float, typer.Option("--duration", help="Seconds to render")] = 60.0,
+) -> None:
+    """Review video of who is who as a new match gets it (names from the other matches, before
+    fixing; checked against the captain's saves where there are some):
+    data/matches/<id>/review/identities_<start>s.mp4, never in git."""
+    from saha_ml.media import MediaError
+    from saha_ml.render.identities import KINDS, render_identities
+
+    try:
+        _, tally = render_identities(match, start_s=start, duration_s=duration, log=typer.echo)
+    except (MediaError, RuntimeError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+    n = sum(tally.values())
+    if n:
+        typer.echo(
+            "our players' boxes: "
+            + ", ".join(f"{k} {100 * tally[k] / n:.1f}%" for k in KINDS)
+            + f" ({n} boxes)"
+        )
+
+
 @render_app.command("minimap")
 def render_minimap_cmd(
     match: Annotated[str, typer.Argument(help="Match id")],
