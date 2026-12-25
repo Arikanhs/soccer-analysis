@@ -69,11 +69,13 @@ def _centroid(emb: np.ndarray, rows: list[int]) -> np.ndarray:
 
 
 def load_gallery(exclude: str | None = None, skip: Collection[str] = ()) -> dict[str, Any]:
-    """Our named players: names, and one centroid per named group of a checked match and, with
-    `gallery.taught`, per (player, match) of the pieces answered yes on the teaching page
-    (without the crops the captain removed); `exclude`, the match being named, is left out and sets the space looks are
+    """Our named players: names, and one centroid per named group of a checked match (without
+    the crops and pieces taken out in the teaching page's strip) and, with `gallery.taught`, per
+    (player, match) of the pieces answered yes on the teaching page (without the crops the
+    captain removed); `exclude`, the match being named, is left out and sets the space looks are
     compared in; `skip`, matches also left out (the teaching page leaves out golden)."""
     from saha_ml.identity.roster import canonical, load_roster
+    from saha_ml.identity.teach import checked_fixes, crop_frames
 
     roster = load_roster()
     names: list[str] = []
@@ -92,9 +94,19 @@ def load_gallery(exclude: str | None = None, skip: Collection[str] = ()) -> dict
         if index is None:
             continue
         rows, emb = index
+        removed, wrong = checked_fixes(m)  # made in the teaching page's strip
+        frames = crop_frames(m) if removed else None
         for g in named:
             name = canonical(g["name"], roster)
-            mine = [r for t, p in g["pieces"] for r in rows.get(f"{t}:{p}", [])]
+            mine = []
+            for t, p in ((int(a), int(b)) for a, b in g["pieces"]):
+                if (t, p, name) in wrong:
+                    continue
+                gone = removed.get((t, p, name), set())
+                mine += [
+                    r for r in rows.get(f"{t}:{p}", [])
+                    if not gone or int(frames[r]) not in gone  # type: ignore[index]
+                ]  # fmt: skip
             if not mine:
                 continue
             centroids.append(_centroid(emb, mine))
@@ -103,7 +115,7 @@ def load_gallery(exclude: str | None = None, skip: Collection[str] = ()) -> dict
             if name not in names:
                 names.append(name)
     from saha_ml.identity.config import load_identity_config
-    from saha_ml.identity.teach import answered, crop_frames, taught_matches, yes_crops
+    from saha_ml.identity.teach import answered, taught_matches, yes_crops
 
     taught = taught_matches() if load_identity_config().gallery.taught else []
     for m in taught:  # pieces the captain said are a player (`saha review teach`)

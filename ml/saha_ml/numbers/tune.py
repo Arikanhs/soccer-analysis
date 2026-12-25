@@ -264,12 +264,16 @@ def match_data(match_id: str, cfg: NumbersConfig, log: Callable[[str], None] = p
     rows = table["row"].to_numpy()
     roster = load_roster()
     if labels_path(match_id).exists():
+        from saha_ml.identity.teach import checked_fixes
+
         labels = json.loads(labels_path(match_id).read_text())
+        _, wrong = checked_fixes(match_id)  # pieces answered "no" in the teaching page's strip
         who = {
             (int(t), int(p)): canonical(g["name"], roster)
             for g in labels["groups"]
             if g.get("name") and g.get("team") == labels.get("ours")
             for t, p in g["pieces"]
+            if (int(t), int(p), canonical(g["name"], roster)) not in wrong
         }
     else:  # an unchecked match: the pieces answered yes on the teaching page
         from saha_ml.identity.teach import answered
@@ -280,8 +284,7 @@ def match_data(match_id: str, cfg: NumbersConfig, log: Callable[[str], None] = p
     )
     track, piece, group = (b[c].to_pylist() for c in ("track_id", "piece", "group"))
     names = [who.get((int(track[r]), int(piece[r]))) for r in rows]
-    if not labels_path(match_id).exists():
-        names = _without_removed(match_id, rows, names, b["frame"].to_numpy(), track, piece)
+    names = _without_removed(match_id, rows, names, b["frame"].to_numpy(), track, piece)
     number_of = {n: k for k, ns in roster_numbers().items() for n in ns}
     return MatchData(
         match_id,
@@ -301,8 +304,9 @@ def _without_removed(
     track: list[int],
     piece: list[int],
 ) -> list[str | None]:
-    """`names` without the boxes of yes pieces nearer in time to a crop the captain removed
-    (someone else) than to a kept one."""
+    """`names` without the boxes of named pieces (yes answers, or a checked match's names fixed
+    in the teaching page's strip) nearer in time to a crop the captain removed (someone else)
+    than to a kept one."""
     from saha_ml.identity.crops import load_crops
     from saha_ml.identity.split import crop_pieces
     from saha_ml.identity.teach import near_kept, removed_frames

@@ -91,14 +91,16 @@ NOT = "not:"  # a piece the captain said isn't this player (the teaching page)
 
 def named_pieces(match_id: str) -> list[tuple[str, np.ndarray]]:
     """The captain's named pieces of our team on a match: (name in the roster's spelling, its
-    crops' rows) per piece with two crops or more. On a checked match, its saved identities; on
+    crops' rows) per piece with two crops or more. On a checked match, its saved identities
+    with the fixes made in the teaching page's strip (crops removed and pieces answered "no" go
+    under NOT + the name, as below); on
     an unchecked one, the teaching page's answers: "yes" pieces under the player's name (without
     the crops the captain removed), each removed crop alone under NOT + the name, and "no"
     pieces under NOT + the name."""
     from saha_ml.identity.crops import load_crops
     from saha_ml.identity.roster import canonical, load_roster
     from saha_ml.identity.split import crop_pieces
-    from saha_ml.identity.teach import answered, yes_crops
+    from saha_ml.identity.teach import answered, checked_fixes, yes_crops
     from saha_ml.review.identities import labels_path
 
     path = labels_path(match_id)
@@ -114,11 +116,25 @@ def named_pieces(match_id: str) -> list[tuple[str, np.ndarray]]:
     out = []
     if path.exists():
         labels = json.loads(path.read_text())
+        removed, wrong = checked_fixes(match_id)  # made in the teaching page's strip
+        frames = crops["frame"].to_numpy()
         for g in labels["groups"]:
             if g.get("name") and g.get("team") == labels.get("ours"):
-                named.append(
-                    (canonical(g["name"], roster), [(int(t), int(p)) for t, p in g["pieces"]])
-                )
+                name = canonical(g["name"], roster)
+                keep = []
+                for t, p in ((int(a), int(b)) for a, b in g["pieces"]):
+                    gone = removed.get((t, p, name), set())
+                    if (t, p, name) in wrong:
+                        named.append((NOT + name, [(t, p)]))
+                    elif gone:
+                        r = rows.get((t, p), [])
+                        kept = [i for i in r if int(frames[i]) not in gone]
+                        if len(kept) >= 2:
+                            out.append((name, np.asarray(kept)))
+                        out += [(NOT + name, np.asarray([i])) for i in r if int(frames[i]) in gone]
+                    else:
+                        keep.append((t, p))
+                named.append((name, keep))
     else:  # an unchecked match: the pieces answered on the teaching page
         keyed = {f"{t}:{p}": r for (t, p), r in rows.items()}
         frames = crops["frame"].to_numpy()

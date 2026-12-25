@@ -5,6 +5,7 @@ Videos, frames, datasets and model weights never go into git. `.gitignore` block
 | What | On the Mac | Shared copy (and in Colab) |
 |---|---|---|
 | Downloaded and normalized videos, low-res proxies | `data/videos/` | Google Drive |
+| The channel's video catalog (`saha videos catalog`: every video and its use) | `data/videos/catalog.md`, `catalog.json` | not copied (the command rebuilds it) |
 | Sampled frames, labels, datasets | `data/datasets/<YYYY-MM-DD>_<name>/` | Google Drive |
 | Pipeline outputs per match (Parquet, checkpoints, the JSON to publish) | `data/matches/<match_id>/` | Google Drive |
 | Model weights, saved with their config, dataset version, git hash and eval report | `models/<model>/<YYYY-MM-DD>_<tag>/` | Google Drive |

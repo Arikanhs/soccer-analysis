@@ -487,6 +487,43 @@ def test_the_gallery_holds_taught_pieces_without_removed_crops_only_when_set(
             assert g["players"] == []
 
 
+def test_crops_and_pieces_taken_out_in_the_strip_fix_a_checked_matchs_names(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+
+    import pyarrow as pa
+
+    from saha_ml.identity import gallery, teach
+    from saha_ml.identity.head import NOT, named_pieces
+
+    monkeypatch.setattr(teach, "data_dir", lambda: tmp_path)
+    monkeypatch.setattr(gallery, "data_dir", lambda: tmp_path)
+    monkeypatch.setattr("saha_ml.identity.roster.load_roster", lambda: [])
+    labels = tmp_path / "matches" / "m" / "labels" / "identities.json"
+    labels.parent.mkdir(parents=True)
+    group = {"name": "P", "team": "A", "pieces": [[1, 0], [2, 0], [3, 0]]}
+    labels.write_text(json.dumps({"ours": "A", "groups": [group]}))
+    monkeypatch.setattr("saha_ml.review.identities.labels_path", lambda m: labels)
+    crops = pa.table({"track_id": [1, 1, 1, 2, 2, 3, 3], "frame": [10, 20, 30, 40, 50, 60, 70]})
+    monkeypatch.setattr("saha_ml.identity.crops.load_crops", lambda m: crops)
+    monkeypatch.setattr("saha_ml.identity.split.crop_pieces", lambda m, c: np.zeros(7, int))
+    teach.save_answer("m", (1, 0), "P", "yes", [30])  # one crop in the strip is someone else
+    teach.save_answer("m", (2, 0), "P", "no")  # none of this piece is P
+    got = [(n, r.tolist()) for n, r in named_pieces("m")]
+    assert sorted(got) == sorted(
+        [("P", [0, 1]), (NOT + "P", [2]), (NOT + "P", [3, 4]), ("P", [5, 6])]
+    )
+    # the gallery's look of P leaves them out too
+    emb = np.array([[1.0, 0], [1, 0], [0, 1], [0, 1], [0, 1], [1, 0], [1, 0]])
+    index = ({"1:0": [0, 1, 2], "2:0": [3, 4], "3:0": [5, 6]}, emb)
+    monkeypatch.setattr(gallery, "labelled_matches", lambda: ["m"])
+    monkeypatch.setattr(gallery, "_crop_index", lambda m, space=None: index)
+    monkeypatch.setattr(teach, "crop_frames", lambda m: crops["frame"].to_numpy())
+    g = gallery.load_gallery()
+    assert g["players"] == ["P"] and np.allclose(g["centroids"][0], [1.0, 0.0])
+
+
 def test_the_identity_video_calls_each_of_our_boxes_against_the_captains_saves() -> None:
     from saha_ml.render.identities import OTHER, box_call
 

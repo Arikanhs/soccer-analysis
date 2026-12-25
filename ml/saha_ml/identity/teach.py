@@ -133,6 +133,16 @@ def removed_frames(match_id: str) -> dict[tuple[int, int, str], set[int]]:
     return {k: v for k, v in out.items() if v}
 
 
+def checked_fixes(
+    match_id: str,
+) -> tuple[dict[tuple[int, int, str], set[int]], set[tuple[int, int, str]]]:
+    """A checked match's fixes, made in the page's strip of examples: (track_id, piece, player)
+    -> frames of crops of a piece named that player that show someone else, and the named pieces
+    that aren't that player at all (answered "no")."""
+    wrong = {(t, p, n) for n, ps in answered(match_id, "no").items() for t, p in ps}
+    return removed_frames(match_id), wrong
+
+
 def yes_crops(
     match_id: str, rows: dict[str, list[int]], frames: np.ndarray
 ) -> dict[str, list[tuple[list[int], list[int]]]]:
@@ -330,8 +340,16 @@ def build_state(
         return [int(frames_of[m][i]) for i in rows]
 
     # references: each player's biggest named pieces on the checked matches (not golden), and
-    # the crops kept of pieces said yes
-    examples: dict[str, list[tuple[str, list[int]]]] = {p: [] for p in players}
+    # the pieces said yes. Any crop in the strip can be removed (someone else): its piece then
+    # opens below the strip, to remove its other wrong crops or answer that none of it is them.
+    examples: dict[str, list[dict[str, Any]]] = {p: [] for p in players}
+
+    def example(
+        m: str, tp: tuple[int, int], r: list[int], answer: str, gone: set[int], checked: bool
+    ) -> dict[str, Any]:
+        return {"match": m, "piece": list(tp), "rows": r, "answer": answer, "not_frames": gone,
+                "checked": checked}  # fmt: skip
+
     for m in labelled_matches():
         if m in golden:
             continue
@@ -340,13 +358,18 @@ def build_state(
         if index is None:
             continue
         rows, _ = index
+        fixed = latest(load_answers(m))
+        removed = removed_frames(m)
         for g in labels["groups"]:
             if g.get("name") and g.get("team") == labels.get("ours"):
                 name = canonical(g["name"], roster)
-                for tp in g["pieces"]:
-                    r = rows.get(f"{tp[0]}:{tp[1]}", [])
+                for tr, pc in ((int(a), int(b)) for a, b in g["pieces"]):
+                    r = rows.get(f"{tr}:{pc}", [])
                     if r:
-                        examples.setdefault(name, []).append((m, r))
+                        examples.setdefault(name, []).append(example(
+                            m, (tr, pc), r, fixed.get((tr, pc, name), "yes"),
+                            removed.get((tr, pc, name), set()), True,
+                        ))  # fmt: skip
     asked = {m: latest(load_answers(m)) for m in unchecked_matches()}
     earlier: dict[str, list[dict[str, Any]]] = {p: [] for p in players}
     for m in asked:
@@ -362,9 +385,8 @@ def build_state(
             if not r:
                 continue
             gone = removed.get((tr, pc, name), set())
-            kept = [i for i, f in zip(r, frames(m, r), strict=True) if f not in gone]
-            if kept:
-                examples.setdefault(name, []).append((m, kept))
+            if len(r) > len(gone):
+                examples.setdefault(name, []).append(example(m, (tr, pc), r, "yes", gone, False))
             crops = show(m, spread(r, t.crops_shown))
             earlier.setdefault(name, []).append({
                 "match": m,
@@ -374,6 +396,22 @@ def build_state(
                 "not_frames": sorted(gone),
                 "answer": "yes",
             })  # fmt: skip
+
+    def piece_card(e: dict[str, Any]) -> dict[str, Any]:
+        crops = show(e["match"], spread(e["rows"], t.crops_shown))
+        first = crops[len(crops) // 2] if crops else e["rows"][0]
+        return {
+            "match": e["match"],
+            "piece": e["piece"],
+            "crop": first,
+            "frame": frames(e["match"], [first])[0],
+            "crops": crops,
+            "frames": frames(e["match"], crops),
+            "not_frames": sorted(e["not_frames"]),
+            "answer": e["answer"],
+            "checked": e["checked"],
+        }
+
     # questions: pieces of our team on unchecked matches that may be each player
     questions: dict[str, list[dict[str, Any]]] = {p: [] for p in players}
     for m in unchecked_matches():
@@ -461,21 +499,27 @@ def build_state(
             q = sorted(questions[name], key=lambda c: -c["similarity"])
         else:
             q = sorted(questions[name], key=lambda c: (-c["number_reads"], -c["similarity"]))
-        if focus is not None and name not in focus and not earlier.get(name):
-            continue
-        ex = sorted(examples.get(name, []), key=lambda e: -len(e[1]))
-        refs = [{"match": m, "crop": show(m, spread(r, 1))[0]} for m, r in ex[: t.references]]
+        asked_about = focus is None or name in focus
+        if not asked_about and not earlier.get(name) and not examples.get(name):
+            continue  # nothing to ask, fix or show
+        ex = sorted(examples.get(name, []), key=lambda e: -len(e["rows"]))
+        good = [e for e in ex if e["answer"] != "no"]
+        refs = [piece_card(e) for e in good[: t.references]]
+        flagged = [  # pieces of checked matches fixed earlier (yes answers are under "earlier")
+            piece_card(e) for e in ex if e["checked"] and (e["not_frames"] or e["answer"] != "yes")
+        ]
         out_players.append({
             "name": name,
             "number": number_of.get(name),
-            "examples": len(ex),
+            "examples": len(good),
             "named_right": None if focus is None else focus.get(name),
             "focus": focus is None or name in focus,
             "references": refs,
+            "flagged": flagged,
             "questions": q[: t.per_player] if focus is None or name in focus else [],
             "earlier": earlier.get(name, []),
         })  # fmt: skip
-    # the players asked about first, the least often named right first; then earlier answers
+    # the players asked about first, the least often named right first; then the others
     out_players.sort(
         key=lambda p: (not p["focus"], p["named_right"] if p["named_right"] is not None else 0,
                        p["examples"])

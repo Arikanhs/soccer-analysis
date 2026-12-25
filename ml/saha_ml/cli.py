@@ -38,6 +38,8 @@ identity_app = typer.Typer(no_args_is_help=True, help="Who is who (Phase M4).")
 app.add_typer(identity_app, name="identity")
 numbers_app = typer.Typer(no_args_is_help=True, help="Shirt numbers (Phase M4).")
 app.add_typer(numbers_app, name="numbers")
+videos_app = typer.Typer(no_args_is_help=True, help="Our channel's match videos.")
+app.add_typer(videos_app, name="videos")
 
 CheckOption = Annotated[
     bool, typer.Option("--check", help="Only report stale files (exit 1); write nothing.")
@@ -403,6 +405,24 @@ STAGES = (
 """Pipeline stages in order. Events join in M5-M6."""
 
 
+@videos_app.command("catalog")
+def videos_catalog_cmd(
+    channel: Annotated[
+        str | None,
+        typer.Option("--channel", help="The channel's address (remembered in data/videos/)"),
+    ] = None,
+) -> None:
+    """Every video on our channel and what it is used for (test, training, teaching, not used):
+    data/videos/catalog.md and catalog.json, never in git."""
+    from saha_ml.ingest.catalog import run_catalog
+
+    try:
+        run_catalog(channel, log=typer.echo)
+    except RuntimeError as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
 @app.command("run-match")
 def run_match(
     match: Annotated[str, typer.Argument(help="Match id (its folder in data/videos)")],
@@ -601,15 +621,22 @@ def review(
         list[str] | None,
         typer.Option("--player", help="teach: ask about these players (repeat), not the weakest"),
     ] = None,
+    all_players: Annotated[
+        bool, typer.Option("--all", help="teach: ask about every player of the roster")
+    ] = False,
 ) -> None:
     """Open a local review tool on localhost. identities <match>: check and fix who is who in a
     match (name our players, move pieces, merge groups); Save writes labels/identities.json.
     teach: yes/no questions about pieces of unchecked matches that may be each of our players
-    (the weakest in the latest `saha identity players` report, or each --player); each answer is
-    saved at once to that match's labels/teach.json."""
+    (the weakest in the latest `saha identity players` report, each --player, or --all); each
+    answer is saved at once to that match's labels/teach.json. Crops in each player's strip of
+    examples can be removed too (someone else)."""
     if what == "teach":
+        from saha_ml.identity.roster import load_roster
         from saha_ml.identity.teach import serve as teach
 
+        if all_players:
+            player = [p["name"] for p in load_roster()]
         teach(port=port or 8766, open_browser=not no_open, log=typer.echo, players=player)
         return
     if what != "identities" or not match:
