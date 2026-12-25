@@ -1077,6 +1077,25 @@ def numbers_train_cmd(
         raise typer.Exit(1) from exc
 
 
+@identity_app.command("players")
+def identity_players_cmd(
+    match: Annotated[
+        list[str] | None,
+        typer.Option("--match", help="Matches (default: every match with saved identities)"),
+    ] = None,
+) -> None:
+    """How well each of our players is identified, against the captain's saved identities: named
+    right, offered, named wrong, blank, right when named, rows, number reads, who they're
+    mistaken for. Each match named from the others only. Report in data/reports/identity/."""
+    from saha_ml.identity.players import run_players
+
+    try:
+        run_players(match, log=typer.echo)
+    except RuntimeError as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
 @identity_app.command("eval")
 def identity_eval_cmd(
     match: Annotated[str, typer.Argument(help="Match id with saved identities")],

@@ -142,3 +142,9 @@ gallery:
 # ours", with the named row of ours it looks most like and a one-click move there.
 review:
   maybe_ours_margin: 0.0
+
+# `saha identity players`: each of our players against the captain's saves (named right, offered,
+# named wrong, blank; right when named; rows). A player's rows are the identity stage's groups
+# holding this share of their boxes or more (smaller scraps aren't counted as a row).
+players:
+  row_min_share: 0.05

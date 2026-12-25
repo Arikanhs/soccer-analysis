@@ -578,6 +578,16 @@ PARSeq read our shirts zero-shot: on `2026-11-11` the numbers stage read the pla
 
 - **Names given, right:** golden 14 of 14 groups (4 more offered as a choice of two); `2026-11-11` 18 of 19; `2026-11-26` 18 of 19. Both misses are groups mixing two or three of our players (on `2026-11-11` about four fifths one player; on `2026-11-26` about half one player and a quarter each of two others), each named after a smaller share.
 
+### Each of our players (M4, 2026-12-25)
+
+`saha identity players` (`saha_ml/identity/players.py`) scores the names suggested for the identity stage's groups against the captain's saves, player by player, on every match with saved identities. Each match is named from the others only, with the models taught without it, so the figures are what a new match gets. The report names players, so it stays in `data/reports/identity/` and never in git; here are only the totals.
+
+- **Over the three checked matches** (golden, `2026-11-11`, `2026-11-26`; 13 players, 14–63 minutes each): our players' screen time is named right 65%, offered as a choice of two 7% (the shared number), named wrong 1%, left blank 27%. A name given is right 97% of the time.
+- **By player:** the keeper, the distinctive shirts and well-read numbers are named 88–100% of their time; five players are named 0–46%, mostly left blank rather than named wrong: those seen on only one or two checked matches, or whose number is rarely read (1–3% of their read boxes).
+- **Named wrong** comes from few pairs: one player's rows absorb three teammates (that name is right 75% of the time when given), and two others are mistaken for each other.
+- **Rows:** each player is split into 2–4 of the stage's groups a match (the keeper 1–2), counting groups holding 5% or more of them (`players.row_min_share` in `configs/identity.yaml`).
+- Per player the figures rest on 1–3 matches and a few groups each, so one group can move a player's share a lot.
+
 ## Test matches
 
 A test match gives held-out labels only: no model trains on it, so a held-out set can measure a match no model has seen. Unlike a golden match, it isn't labeled end to end. Test matches are listed under `test_matches` in `ml/configs/golden.yaml`.

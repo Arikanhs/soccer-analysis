@@ -348,3 +348,26 @@ def test_name_batches_pair_crops_by_name() -> None:
     assert all(len(rows) == 2 for _, rows in parts)
     n = sum(len(rows) for _, rows in parts)
     assert same.shape == (n, n) and (differ == ~same).all() and same.diagonal().all()
+
+
+def test_each_player_is_scored_against_the_names_suggested_for_their_rows() -> None:
+    from saha_ml.identity.players import OPPONENT, tally
+
+    # boxes: A in g1 (named A) x3, A in g2 (blank) x1; B in g1 x1 (named A: wrong); C in g3
+    # (offered C or D) x2; an opponent in g1 x1; D left out (None)
+    person = ["A", "A", "A", "A", "B", "C", "C", OPPONENT, None]
+    group = ["g1", "g1", "g1", "g2", "g1", "g3", "g3", "g1", "g1"]
+    suggested = {"g1": {"name": "A"}, "g3": {"options": ["C", "D"]}}
+    reads = {0: "7", 1: "", 4: "7"}
+    t = tally(person, group, suggested, 0.3, reads, {"A": "7", "B": "9"})
+    assert set(t) == {"A", "B", "C"}  # opponents aren't players; D was left out
+    a, b, c = t["A"], t["B"], t["C"]
+    assert (a.boxes, a.right, a.blank, a.wrong) == (4, 3, 1, 0)
+    assert (a.given, a.given_right) == (5, 3)  # g1 holds B and an opponent too
+    assert a.mistaken_for_them == {"B": 1, OPPONENT: 1}
+    assert (b.wrong, b.mistaken_for) == (1, {"A": 1})
+    assert (c.offered, c.right) == (2, 0)
+    assert a.rows == [1] and a.main_share == [0.75]  # g2 holds 25%, under the 30% bar
+    assert (a.read, a.own_reads) == (2, 1) and (b.read, b.own_reads) == (1, 0)
+    s = a.summary(fps=1 / 60)  # one box a minute
+    assert s["named_right"] == 0.75 and s["right_when_named"] == 0.6 and s["minutes"] == 4.0

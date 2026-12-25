@@ -91,6 +91,12 @@ class Review(ConfigModel):
     maybe_ours_margin: float = Field(ge=-1, le=1)
 
 
+class Players(ConfigModel):
+    """`saha identity players`: a player's rows are the groups holding this share of them."""
+
+    row_min_share: float = Field(gt=0, lt=1)
+
+
 class IdentityConfig(ConfigModel):
     every_n_frames: int = Field(ge=1)
     min_height_px: float = Field(gt=0)
@@ -110,6 +116,7 @@ class IdentityConfig(ConfigModel):
     head: Head
     gallery: Gallery
     review: Review
+    players: Players
 
     @model_validator(mode="after")
     def _known(self) -> IdentityConfig:
