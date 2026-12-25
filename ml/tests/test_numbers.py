@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -145,3 +146,118 @@ def test_groups_vote_on_every_box_read_when_there_are_some(monkeypatch, tmp_path
     # a newer teams run: the box reads are stale, and there are no crop reads either
     (folder / "teams" / "teams.json").write_text(json.dumps({"created_at": "t2"}))
     assert group_votes("m", {"A1": []}, 0.9) is None
+
+
+def test_target_permutations_are_parseqs_for_short_labels() -> None:
+    from saha_ml.numbers.tune import target_perms
+
+    rng = np.random.default_rng(0)
+    assert target_perms(1, rng) == [[0, 1, 2]]  # one digit: left to right only
+    # two digits: left to right, then right to left with the end first
+    assert target_perms(2, rng) == [[0, 1, 2, 3], [0, 3, 2, 1]]
+    three = target_perms(3, rng)
+    assert len(three) == 6 and three[0] == [0, 1, 2, 3, 4] and three[1] == [0, 4, 3, 2, 1]
+    for p, q in zip(three[2::2], three[3::2], strict=True):
+        assert q[1:-1] == p[1:-1][::-1]  # each followed by its mirror
+    assert all(sorted(p) == list(range(5)) for p in three)
+
+
+def test_permutation_masks_see_only_what_comes_before() -> None:
+    from saha_ml.numbers.tune import perm_masks
+
+    content, query = perm_masks([0, 1, 2, 3], "cpu")
+    # left to right: the content stream is causal, and the query for position i sees <bos>..i-1
+    assert torch.equal(content, torch.triu(torch.ones(3, 3, dtype=torch.bool), 1))
+    assert torch.equal(query, torch.triu(torch.ones(3, 3, dtype=torch.bool), 1))
+    # right to left with the end first: <eos>, then the second digit, then the first
+    _, query = perm_masks([0, 3, 2, 1], "cpu")
+    assert query.tolist() == [
+        [False, True, False],  # the first digit, predicted last, sees <bos> and the second
+        [False, True, True],  # the second sees <bos> only
+        [False, True, True],  # <eos>, predicted first, sees <bos> only
+    ]
+
+
+def test_the_training_loss_runs_on_a_batch_and_learns() -> None:
+    from saha_ml.numbers.parseq.model import PARSeq
+    from saha_ml.numbers.tune import plm_loss, text_probability
+
+    torch.manual_seed(0)
+    tok = Tokenizer()
+    model = PARSeq(len(tok), embed_dim=32, enc_depth=1, enc_num_heads=2, dec_num_heads=2)
+    images = torch.rand(4, 3, *INPUT) * 2 - 1
+    labels = ["7", "10", "7", "10"]
+    rng = np.random.default_rng(0)
+    opt = torch.optim.Adam(model.parameters(), lr=3e-3)
+    model.train()
+    first = plm_loss(model, tok, images, labels, rng).item()
+    for _ in range(60):
+        loss = plm_loss(model, tok, images, labels, rng)
+        opt.zero_grad()
+        loss.backward()
+        opt.step()
+    assert loss.item() < first / 4
+    model.eval()
+    memory = model.encoder(images)
+    p = text_probability(model, tok, memory, ["7", "10", "", "8"])
+    assert p[0] > 0.5 and p[1] > 0.5 and p[2] == 0 and p[3] < 0.1
+
+
+def test_labels_take_a_named_players_number_only_where_it_is_likely() -> None:
+    from saha_ml.numbers.config import Tune
+    from saha_ml.numbers.tune import MatchData, Scores, make_labels
+
+    t = Tune(
+        torso=0.7, zero_shot_min_confidence=0.9, min_label_probability=0.3, teacher_min_confidence=0.9, teacher_share=0.3,
+        jitter=0.04, steps=1, batch_size=2, learning_rate=1e-5,
+    )  # fmt: skip
+    # boxes: number 5 likely on "upper"; 5 unlikely; 5 likely but 8 read confidently; a player
+    # without a number reading text confidently; unnamed reading 3 confidently
+    d = MatchData(
+        "m",
+        np.arange(5),
+        [b""] * 5,
+        ["A", "A", "A", "B", None],
+        [None] * 5,
+        ["5", "5", "5", "", ""],
+    )
+    d.scores = Scores(
+        ["mid", "upper"],
+        [["5", "", "8", "ab", "3"], ["5", "x", "5", "", ""]],
+        np.array([[0.5, 0.1, 0.95, 0.95, 0.99], [0.8, 0.95, 0.6, 0.1, 0.1]]),
+        np.array([[0.4, 0.01, 0.1, 0, 0], [0.8, 0.02, 0.6, 0, 0]]),
+        np.array([[0.0, 0.5, 0, 0, 0], [0.0, 0.0, 0, 0, 0]]),
+    )
+    c = make_labels(d, t)
+    assert d.positives == [(0, "upper", "5")]
+    # the zero-shot reader's own confident text, not a number, on boxes not labelled
+    assert d.teacher == [(1, "upper", "x"), (3, "mid", "ab")]
+    assert c["decoy_labels"] == 1 and c["number_labels"] == 1
+
+
+def test_a_taught_reader_reads_its_own_matches_with_the_copy_taught_without_them(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+
+    from saha_ml.numbers import tune
+
+    run = tmp_path / "reader" / "2026-12-24_v1"
+    run.mkdir(parents=True)
+    (run / "train.json").write_text(json.dumps({"matches": ["a", "b"]}))
+    (run / tune.held_out_name("a")).write_bytes(b"")
+    monkeypatch.setattr(tune, "models_dir", lambda: tmp_path)
+    assert tune.tuned_weights("reader/2026-12-24_v1", "a").name == "reader_without_a.pt"
+    assert tune.tuned_weights("reader/2026-12-24_v1", "golden").name == "reader.pt"
+    with pytest.raises(RuntimeError):
+        tune.tuned_weights("reader/2026-12-24_v1", "b")
+
+
+def test_windows_map_from_the_box_to_its_cached_torso() -> None:
+    from saha_ml.numbers.tune import jittered, on_torso
+
+    assert on_torso((0.35, 0.7, 0.2, 0.8), 0.7) == pytest.approx((0.5, 1.0, 0.2, 0.8))
+    rng = np.random.default_rng(1)
+    for _ in range(100):
+        y0, y1, x0, x1 = jittered((0.0, 0.3, 0.9, 1.0), 0.05, rng)
+        assert 0 <= y0 < y1 <= 1 and 0 <= x0 < x1 <= 1

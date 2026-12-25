@@ -8,6 +8,9 @@
 model:
   url: https://github.com/baudm/parseq/releases/download/v1.0.0/parseq-bb5792a6.pt
   folder: parseq
+  # The reader taught our shirts (`saha numbers train`; remove for the zero-shot reader, and set
+  # min_confidence back to 0.9). On a match it was taught on, the copy taught without it reads.
+  tuned: parseq-ours/2026-12-25_v1
 
 # Where on a crop (the box, stretched to the crop size) a number is read: [y0, y1, x0, x1] as
 # shares of its height and width; each window is squeezed to the model's 32 x 128 input, as its
@@ -20,7 +23,11 @@ windows:
   upper: [0.12, 0.42, 0.2, 0.8]
 batch_size: 256
 device: auto
-min_confidence: 0.9
+# A read counts (a vote) at this confidence or more. 0.9 for the zero-shot reader (chosen on
+# 2026-11-11); 0.95 for the taught one (model.tuned): left out in turn on 2026-11-11 and
+# 2026-11-26, it read the player's own number on 2.0-2.6x the boxes of the zero-shot reader at 0.9,
+# with 82-83% of its confident reads on named players with a number their own, against 68-75%.
+min_confidence: 0.95
 
 # Every box: besides the crops (12 a piece), every box of our team the appearance stage could crop
 # (identity.yaml: every 6th frame, the body in the picture, not overlapping another person) and at
@@ -45,3 +52,26 @@ boxes:
 vote:
   min_votes: 5
   min_share: 0.5
+
+# `saha numbers train <run>` (saha_ml/numbers/tune.py): the reader taught our shirts with the
+# captain's names. On training matches with saved identities, each box of a named player with a
+# roster number is labelled with that number on the window where the zero-shot reader finds it at
+# least min_label_probability likely (and no other number confidently); the zero-shot reader's
+# confident reads of other text (teacher_min_confidence) on other boxes are a teacher_share of each
+# batch. torso: the share of each box cached for training (its top, full width). jitter: each
+# window edge moved by up to this share of the box. Each match is left out in turn and checked.
+# 2026-12-24, taught on one of 2026-11-11 and 2026-11-26 and checked on the other: 100 steps read
+# the player's own number confidently on 2-3x the boxes; 500 steps read our numbers everywhere
+# (another number 347 -> 2858 boxes on 2026-11-11, more groups numbered wrong). teacher_share 0.5,
+# min_label_probability 0.3 or 0.6, and 250 steps at 1e-5 gave alike results.
+tune:
+  torso: 0.7
+  zero_shot_min_confidence: 0.9
+  min_label_probability: 0.6
+  teacher_min_confidence: 0.9
+  teacher_share: 0.3
+  jitter: 0.04
+  steps: 100
+  batch_size: 96
+  learning_rate: 3.0e-5
+  seed: 0

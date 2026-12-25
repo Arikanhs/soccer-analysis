@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import json
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -43,8 +43,12 @@ def is_number(text: str) -> bool:
     return text.isdigit() and 1 <= len(text) <= 2
 
 
-def load_reader(cfg: NumbersConfig, device: str) -> tuple[Any, Any]:
-    """PARSeq with its pretrained weights (downloaded once into models/, hash checked)."""
+def load_reader(
+    cfg: NumbersConfig, device: str, match_id: str | None = None, *, zero_shot: bool = False
+) -> tuple[Any, Any]:
+    """PARSeq with its pretrained weights (downloaded once into models/, hash checked); with
+    `model.tuned` set (and not `zero_shot`), the weights taught our shirts instead: on a match
+    they were taught on, the copy taught without it (saha_ml/numbers/tune.py)."""
     import torch
 
     from saha_ml.numbers.parseq.model import PARSeq, Tokenizer
@@ -57,7 +61,21 @@ def load_reader(cfg: NumbersConfig, device: str) -> tuple[Any, Any]:
     tokenizer = Tokenizer()
     model = PARSeq(len(tokenizer))
     model.load_state_dict(state)
+    if cfg.model.tuned and not zero_shot:
+        from saha_ml.numbers.tune import tuned_weights
+
+        path = tuned_weights(cfg.model.tuned, match_id)
+        model.load_state_dict(torch.load(path, map_location="cpu", weights_only=True))
     return model.eval().to(device), tokenizer
+
+
+def reader_used(cfg: NumbersConfig, match_id: str) -> str:
+    """Which weights read the match: the pretrained file, or the taught copy's path in models/."""
+    if not cfg.model.tuned:
+        return cfg.model.url
+    from saha_ml.numbers.tune import tuned_weights
+
+    return tuned_weights(cfg.model.tuned, match_id).relative_to(models_dir()).as_posix()
 
 
 def cut(image: np.ndarray, window: tuple[float, float, float, float]) -> np.ndarray:
@@ -74,16 +92,21 @@ def cut(image: np.ndarray, window: tuple[float, float, float, float]) -> np.ndar
 
 
 def read_images(
-    images: list[np.ndarray], model: Any, tokenizer: Any, cfg: NumbersConfig, device: str
+    images: list[np.ndarray],
+    model: Any,
+    tokenizer: Any,
+    cfg: NumbersConfig,
+    device: str,
+    windows: dict[str, tuple[float, float, float, float]] | None = None,
 ) -> tuple[list[str], np.ndarray, list[str]]:
-    """Per RGB crop: its most confident read of 1-2 digits over the windows ('' if none), the
-    read's confidence (0 if none) and its window."""
+    """Per RGB crop: its most confident read of 1-2 digits over the windows (numbers.yaml's,
+    unless given; '' if none), the read's confidence (0 if none) and its window."""
     import torch
 
     best_text = [""] * len(images)
     best_conf = np.zeros(len(images))
     best_window = [""] * len(images)
-    for name, window in cfg.windows.items():
+    for name, window in (windows or cfg.windows).items():
         x = np.stack([cut(im, window) for im in images])
         t = torch.from_numpy(x).permute(0, 3, 1, 2).float().to(device) / 127.5 - 1
         probs = model(tokenizer, t).softmax(-1).float().cpu()
@@ -107,7 +130,7 @@ def run_numbers(
     if crops is None:
         raise RuntimeError(f"{match_id}: no crops, or older than the teams stage; run appearance")
     device = pick_device(cfg.device)
-    model, tokenizer = load_reader(cfg, device)
+    model, tokenizer = load_reader(cfg, device, match_id)
     jpegs = crops["jpeg"].to_pylist()
     started = time.monotonic()
     texts: list[str] = []
@@ -141,6 +164,7 @@ def run_numbers(
         "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "crops_created_at": json.loads((folder / CROPS_INFO).read_text())["created_at"],
         "model": cfg.model.url,
+        "reader": reader_used(cfg, match_id),
         "windows": {k: list(v) for k, v in cfg.windows.items()},
         "crops": len(texts),
         "reads": sum(bool(t) for t in texts),
@@ -195,6 +219,41 @@ def box_rows(match_id: str, cfg: NumbersConfig) -> tuple[np.ndarray, np.ndarray,
     return cand[mine & tall], frame, boxes, ours  # fmt: skip
 
 
+def box_images(
+    match_id: str, rows: np.ndarray, frame: np.ndarray, boxes: np.ndarray
+) -> Iterator[tuple[int, np.ndarray]]:
+    """Each row's box cut from the video at full resolution (RGB), in frame order; rows whose box
+    is empty are skipped."""
+    import cv2
+
+    from saha_ml.ingest.pipeline import load_ingested, video_dir
+
+    order = rows[np.argsort(frame[rows], kind="stable")]
+    targets = frame[order]
+    meta = load_ingested(match_id)
+    capture = cv2.VideoCapture(str(video_dir(match_id) / meta.video.path))
+    if not capture.isOpened():
+        raise RuntimeError(f"{match_id}: can't open the video")
+    at, i = 0, 0
+    try:
+        while i < len(order):
+            if not capture.grab():
+                break
+            if at == targets[i]:
+                _, img = capture.retrieve()
+                while i < len(order) and targets[i] == at:
+                    x1, y1, x2, y2 = np.round(boxes[order[i]]).astype(int)
+                    cut_box = img[max(y1, 0) : y2, max(x1, 0) : x2]
+                    if cut_box.size:
+                        yield int(order[i]), np.ascontiguousarray(cut_box[..., ::-1])
+                    i += 1
+            at += 1
+    finally:
+        capture.release()
+    if i < len(order):
+        raise RuntimeError(f"{match_id}: the video ended at frame {at}, before frame {targets[i]}")
+
+
 def read_boxes(
     match_id: str,
     model: Any,
@@ -205,21 +264,12 @@ def read_boxes(
 ) -> dict[str, Any]:
     """Every box of `box_rows` read straight from the video into identity/numbers_boxes.parquet;
     returns the counts for numbers.json."""
-    import cv2
-
     from saha_ml.identity.crops import identity_dir
-    from saha_ml.ingest.pipeline import load_ingested, video_dir
     from saha_ml.team.assign import INFO, teams_dir
 
     started = time.monotonic()
     rows, frame, boxes, ours = box_rows(match_id, cfg)
     log(f"{match_id}: reading numbers on {len(rows)} boxes from the video")
-    order = rows[np.argsort(frame[rows], kind="stable")]
-    targets = frame[order]
-    meta = load_ingested(match_id)
-    capture = cv2.VideoCapture(str(video_dir(match_id) / meta.video.path))
-    if not capture.isOpened():
-        raise RuntimeError(f"{match_id}: can't open the video")
     done_rows: list[int] = []
     texts: list[str] = []
     confs: list[np.ndarray] = []
@@ -236,29 +286,13 @@ def read_boxes(
         batch.clear()
         batch_rows.clear()
 
-    at, i = 0, 0
-    try:
-        while i < len(order):
-            if not capture.grab():
-                break
-            if at == targets[i]:
-                _, img = capture.retrieve()
-                while i < len(order) and targets[i] == at:
-                    x1, y1, x2, y2 = np.round(boxes[order[i]]).astype(int)
-                    cut_box = img[max(y1, 0) : y2, max(x1, 0) : x2]
-                    if cut_box.size:
-                        batch.append(np.ascontiguousarray(cut_box[..., ::-1]))
-                        batch_rows.append(int(order[i]))
-                    if len(batch) >= cfg.batch_size:
-                        flush()
-                    i += 1
-            at += 1
-    finally:
-        capture.release()
+    for row, image in box_images(match_id, rows, frame, boxes):
+        batch.append(image)
+        batch_rows.append(row)
+        if len(batch) >= cfg.batch_size:
+            flush()
     if batch:
         flush()
-    if i < len(order):
-        raise RuntimeError(f"{match_id}: the video ended at frame {at}, before frame {targets[i]}")
     conf = np.concatenate(confs) if confs else np.zeros(0)
     pq.write_table(
         pa.table({

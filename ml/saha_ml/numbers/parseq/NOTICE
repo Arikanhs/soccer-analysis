@@ -4,5 +4,7 @@ Copyright 2022 Darwin Bautista
 This folder holds the PARSeq model (strhub/models/parseq/model.py and modules.py, and the
 Tokenizer of strhub/data/utils.py) from https://github.com/baudm/parseq at commit
 1902db043c029a7e03a3818c616c06600af574be, licensed under the Apache License 2.0 (LICENSE).
-Changes: inference only, the files merged into model.py, and private torch and timm helpers
-replaced; the architecture and weight names are unchanged.
+Changes: the files merged into model.py, private torch and timm helpers replaced, the encoding
+reusable in forward, and the Tokenizer's encode simplified; the architecture and weight names are
+unchanged. The training step (strhub/models/parseq/system.py: permuted targets and their
+attention masks) is in saha_ml/numbers/tune.py, simplified to the permutations of short labels.

@@ -257,6 +257,8 @@ def from_training(path: Path) -> list[Entry]:
     t = json.loads(path.read_text())
     if t.get("task") == "identity-head":
         return _identity_head(path, t)
+    if t.get("task") == "numbers-reader":
+        return _numbers_reader(path, t)
     run = t.get("run") or {}
     folder = path.parent
     datasets = sorted(t.get("datasets") or {})
@@ -343,6 +345,46 @@ def _identity_head(path: Path, t: dict[str, Any]) -> list[Entry]:
                              "pieces": s.get("rank1_pieces") or 0},
                 )
             )  # fmt: skip
+    return out
+
+
+def _numbers_reader(path: Path, t: dict[str, Any]) -> list[Entry]:
+    """`saha numbers train`: shirt numbers read on each training match's boxes of named players,
+    by the reader taught without that match and by the zero-shot reader."""
+    weights = path.parent.relative_to(models_dir()).as_posix()
+    keys = (
+        "own_number_reads", "own_number_read_share", "other_number_reads",
+        "reads_on_players_without_a_number", "groups_numbered_right", "groups_numbered_wrong",
+        "named_boxes_in_groups_numbered_right",
+    )  # fmt: skip
+    out = []
+    for what, subject, w, bar_key in (
+        (
+            "held_out",
+            "PARSeq taught our shirts with the captain's names, without the match",
+            weights,
+            "min_confidence",
+        ),
+        ("zero_shot", "PARSeq zero-shot", None, "zero_shot_min_confidence"),
+    ):
+        for m, s in (t.get(what) or {}).items():
+            if m not in t.get("held_out", {}):
+                continue  # compared only where a copy was taught without the match
+            out.append(
+                entry(
+                    area="identity",
+                    kind="development",
+                    benchmark=f"shirt numbers on {m}'s boxes of named players",
+                    subject=subject,
+                    weights=w,
+                    date=t["created_at"],
+                    source=_source(path),
+                    git_commit=t.get("git_commit"),
+                    metrics={k: s.get(k) for k in keys},
+                    labeled={"boxes": s.get("named_boxes") or 0, "groups": s.get("groups") or 0},
+                    notes=[f"confident at {t.get(bar_key) or t.get('min_confidence')}"],
+                )
+            )
     return out
 
 
@@ -719,6 +761,8 @@ def from_identity_eval(path: Path) -> list[Entry]:
         look = f"look ({by})" if by else "look"
         numbers = r.get("numbers") or {}
         read = " on every box" if numbers.get("boxes") else ""
+        if str(numbers.get("reader") or "").startswith("parseq-ours"):
+            read += ", the reader taught our shirts"
         notes.append(f"names by {look} and shirt number{read}" if numbers else f"names by {look}")
     else:
         notes.append("all teams, the unchecked ones included")
@@ -956,6 +1000,14 @@ COLUMNS: dict[tuple[str, str], list[Col]] = {
         Col("groups_a", "Groups, team A", "int", None),
         Col("groups_b", "Groups, team B", "int", None),
         *IDENTITY_COLUMNS,
+        # `saha numbers train`: shirt numbers on a training match's boxes of named players
+        Col("own_number_reads", "Own number read, boxes", "int", "high"),
+        _pct("own_number_read_share", "Own number read %"),
+        Col("other_number_reads", "Another number read, boxes", "int", None),
+        Col("reads_on_players_without_a_number", "Read on players without one, boxes", "int", None),
+        Col("groups_numbered_right", "Groups numbered right", "int", "high"),
+        Col("groups_numbered_wrong", "Groups numbered wrong", "int", "low"),
+        _pct("named_boxes_in_groups_numbered_right", "Named boxes in groups numbered right %"),
     ],
     ("labeling", "check"): [
         Col("dots", "Dots", "int", None),

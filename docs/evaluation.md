@@ -548,6 +548,36 @@ The crops are 12 a piece, about a fifth of the boxes that could be cropped. The 
 - Golden's 53.1% is no longer a blind figure: the shared-number bar was added after its three wrong names were seen (it doesn't tune a number, and it leaves the training matches as they were). 45.2% is the blind one.
 - **Left unnamed** are mostly players who wore no number that day and whom the head wasn't taught (two players named only on golden), and mixed groups.
 
+### The number reader taught our shirts (M4, 2026-12-24)
+
+PARSeq read our shirts zero-shot: on `2026-11-11` the numbers stage read the player's own number confidently on 1,009 boxes, and on 1,464 more with less confidence (0.3–0.9). `saha numbers train` (`saha_ml/numbers/tune.py`, `tune` in `configs/numbers.yaml`) teaches it our shirts without new labelling:
+
+- **Labels from the captain's names and the roster.** On a training match with saved identities, every box the numbers stage reads is cached from the video (its top 70%, full resolution; about 1 min a match). The zero-shot reader scores each box: its own reads, and the probability of exactly the roster number of the player the captain named there. A box whose number is 0.6 or more likely on a window, with no other number read confidently, is labelled with it: 1,540 boxes on `2026-11-11` (6 numbers), 945 on `2026-11-26` (5). A decoy (another roster number, scored the same way) would pass on 52 boxes of each match, so few labels are wrong.
+- **Keeping its general reading:** the zero-shot reader's confident reads of other text (not a number) are a third of each batch.
+- **Training** is PARSeq's own (permuted targets), from the pretrained weights, with windows moved by up to 4% of the box and light changes of brightness, contrast and sharpness: 100 steps of 96, about 80 s on the Mac.
+- **Short training is better:** 500 steps read our numbers everywhere (another number on 347 → 2,858 boxes of `2026-11-11`, more groups numbered wrong). Teacher share 0.5, label bars 0.3 or 0.6, and 250 steps at a lower rate gave alike results.
+- **The bar moves to 0.95** for the taught reader (0.9 for the zero-shot one): at 0.9 its wrong reads grow about as fast as its right ones (2.4–3.2 times the zero-shot reader's), while at 0.95, 82–83% of its confident reads on named players with a number are their own number, against 68–75% for the zero-shot reader at 0.9.
+- **Left out in turn** (taught on one labelled match, checked on the other; each reader at its own bar):
+
+| Held-out match | Reader | Own number read, boxes | Another number, boxes | Groups numbered right | Wrong | Named boxes in groups numbered right |
+|---|---|--:|--:|--:|--:|--:|
+| `2026-11-11` | zero-shot | 1,034 | 347 | 9 | 3 | 41.7% |
+| `2026-11-11` | taught on `2026-11-26` | **2,099** | 423 | **13** | 3 | **51.6%** |
+| `2026-11-26` | zero-shot | 564 | 264 | 9 | 1 | 45.8% |
+| `2026-11-26` | taught on `2026-11-11` | **1,482** | 322 | **13** | 2 | **60.4%** |
+
+- **The groups numbered wrong** are mostly the keeper's: the green keeper's shirt reads 7, an outfield player's number (3 of the zero-shot reader's 4). The look overrides those (above). The copies left out know only 5–6 numbers (one match); the reader used on other matches is taught on both labelled matches.
+- **Use:** `model.tuned` in `configs/numbers.yaml`; on a match it was taught on, the numbers stage reads with the copy taught without it, as the look head does. Confident reads of every box, each reader at its bar: 4.1–6.9% a match, against 2.5–3.8% zero-shot.
+- **Names given automatically** (each match from the other two labelled matches, as above; the reader's settings were chosen on the two training matches, and golden was read once, at the end):
+
+| Match | Zero-shot reader | Taught reader |
+|---|--:|--:|
+| golden `2026-10-21` (test) | 53.1% | **56.1%** |
+| `2026-11-11` | 50.7% | **60.1%** |
+| `2026-11-26` | 78.5% | **79.3%** |
+
+- **Names given, right:** golden 14 of 14 groups (4 more offered as a choice of two); `2026-11-11` 18 of 19; `2026-11-26` 18 of 19. Both misses are groups mixing two or three of our players (on `2026-11-11` about four fifths one player; on `2026-11-26` about half one player and a quarter each of two others), each named after a smaller share.
+
 ## Test matches
 
 A test match gives held-out labels only: no model trains on it, so a held-out set can measure a match no model has seen. Unlike a golden match, it isn't labeled end to end. Test matches are listed under `test_matches` in `ml/configs/golden.yaml`.

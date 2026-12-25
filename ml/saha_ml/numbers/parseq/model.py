@@ -14,7 +14,8 @@
 # limitations under the License.
 #
 # Modified for this project (see NOTICE): PARSeq's model, modules and tokenizer from
-# https://github.com/baudm/parseq (commit 1902db0), inference only, in one file.
+# https://github.com/baudm/parseq (commit 1902db0), in one file; its training step is in
+# saha_ml/numbers/tune.py.
 """PARSeq (Bautista and Atienza, ECCV 2022): a scene text recogniser, used to read shirt numbers."""
 
 from __future__ import annotations
@@ -45,6 +46,15 @@ class Tokenizer:
 
     def __len__(self) -> int:
         return len(self.itos)
+
+    def encode(self, labels: list[str], device: torch.device | str) -> Tensor:
+        """Token ids of labels: <bos>, the characters, <eos>, then <pad> to the longest."""
+        n = max(len(t) for t in labels) + 2
+        out = torch.full((len(labels), n), self.pad_id, dtype=torch.long)
+        for i, t in enumerate(labels):
+            ids = [self.bos_id, *(self.stoi[c] for c in t), self.eos_id]
+            out[i, : len(ids)] = torch.tensor(ids)
+        return out.to(device)
 
     def decode(self, probs: Tensor) -> list[tuple[str, Tensor]]:
         """Greedy labels of a batch of token distributions (N, L, C), each with its tokens'
@@ -234,13 +244,18 @@ class PARSeq(nn.Module):
 
     @torch.inference_mode()
     def forward(
-        self, tokenizer: Tokenizer, images: Tensor, max_length: int | None = None
+        self,
+        tokenizer: Tokenizer,
+        images: Tensor,
+        max_length: int | None = None,
+        memory: Tensor | None = None,
     ) -> Tensor:
         """Logits (N, L, C) of images (N, 3, 32, 128, scaled to [-1, 1]): autoregressive greedy
-        decoding, then `refine_iters` cloze refinements."""
+        decoding, then `refine_iters` cloze refinements. `memory`: the images' encoding, if
+        already made."""
         max_length = min(max_length or self.max_label_length, self.max_label_length)
         bs, num_steps, dev = images.shape[0], max_length + 1, images.device
-        memory = self.encoder(images)
+        memory = self.encoder(images) if memory is None else memory
         pos_queries = self.pos_queries[:, :num_steps].expand(bs, -1, -1)
         tgt_mask = query_mask = torch.triu(
             torch.ones((num_steps, num_steps), dtype=torch.bool, device=dev), 1

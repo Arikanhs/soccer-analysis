@@ -75,7 +75,7 @@ def _numbers_info(match_id: str) -> dict[str, Any] | None:
     from saha_ml.numbers.read import NUMBERS_INFO, load_box_numbers
 
     info = json.loads((identity_dir(match_id) / NUMBERS_INFO).read_text())
-    out = {k: info.get(k) for k in ("created_at", "confident_reads", "crops")}
+    out = {k: info.get(k) for k in ("created_at", "reader", "confident_reads", "crops")}
     if load_box_numbers(match_id) is not None:  # the votes are on every box's reads
         out["boxes"] = {k: info["boxes"].get(k) for k in ("boxes", "confident_reads")}
     return out

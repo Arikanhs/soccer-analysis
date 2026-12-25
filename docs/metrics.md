@@ -59,7 +59,8 @@ Labeled: 426 keypoints, 48 frames.
 | 2026-12-24 | identity stage (head), our team | 321810 boxes, 11 people | 48.6 | 94.6 | 48.9 | 23.8 | the captain's corrections: 1 actions; our team: 11 people in 30 groups; names by look and shirt number; the same 2 times |
 | 2026-12-24 | identity stage (head), our team | 321810 boxes, 11 people | 48.6 | 94.6 | 48.9 | 32.8 | the captain's corrections: 1 actions; our team: 11 people in 30 groups; names by look (head-names) and shirt number |
 | 2026-12-24 | identity stage (head), our team | 321810 boxes, 11 people | 48.6 | 94.6 | 48.9 | 45.2 | the captain's corrections: 1 actions; our team: 11 people in 30 groups; names by look (head-names) and shirt number on every box |
-| 2026-12-24 | identity stage (head), our team | 321810 boxes, 11 people | 48.6 | 94.6 | 48.9 | **53.1** | the captain's corrections: 1 actions; our team: 11 people in 30 groups; names by look (head-names) and shirt number on every box |
+| 2026-12-24 | identity stage (head), our team | 321810 boxes, 11 people | 48.6 | 94.6 | 48.9 | 53.1 | the captain's corrections: 1 actions; our team: 11 people in 30 groups; names by look (head-names) and shirt number on every box |
+| 2026-12-25 | identity stage (head), our team | 321810 boxes, 11 people | 48.6 | 94.6 | 48.9 | **56.1** | the captain's corrections: 1 actions; our team: 11 people in 30 groups; names by look (head-names) and shirt number on every box, the reader taught our shirts |
 
 ## Detector
 
@@ -641,7 +642,8 @@ Labeled: 323300 boxes, 17 people.
 | 2026-12-24 | identity stage (head), our team | 43.9 | 90.2 | 44.3 | 43.1 | the captain's corrections: 244 actions; our team: 17 people in 41 groups; names by look and shirt number |
 | 2026-12-24 | identity stage (head), our team | 43.9 | 90.2 | 44.3 | 46.1 | the captain's corrections: 244 actions; our team: 17 people in 41 groups; names by look (head-names) and shirt number |
 | 2026-12-24 | identity stage (head), our team | 43.9 | 90.2 | 44.3 | 37.7 | the captain's corrections: 244 actions; our team: 17 people in 41 groups; names by look (head) and shirt number |
-| 2026-12-24 | identity stage (head), our team | 43.9 | 90.2 | 44.3 | **50.6** | the captain's corrections: 244 actions; our team: 17 people in 41 groups; names by look (head-names) and shirt number on every box; the same 2 times |
+| 2026-12-24 | identity stage (head), our team | 43.9 | 90.2 | 44.3 | 50.6 | the captain's corrections: 244 actions; our team: 17 people in 41 groups; names by look (head-names) and shirt number on every box; the same 2 times |
+| 2026-12-25 | identity stage (head), our team | 43.9 | 90.2 | 44.3 | **60.1** | the captain's corrections: 244 actions; our team: 17 people in 41 groups; names by look (head-names) and shirt number on every box, the reader taught our shirts |
 
 ### 2026-11-26: the captain's identities
 
@@ -652,7 +654,26 @@ Labeled: 297681 boxes, 14 people.
 | 2026-12-24 | identity stage (head), our team | 62.0 | 96.0 | 62.0 | 37.6 | the captain's corrections: 88 actions; our team: 14 people in 29 groups; names by look and shirt number |
 | 2026-12-24 | identity stage (head), our team | 62.0 | 96.0 | 62.0 | 57.0 | the captain's corrections: 88 actions; our team: 14 people in 29 groups; names by look (head-names) and shirt number |
 | 2026-12-24 | identity stage (head), our team | 62.0 | 96.0 | 62.0 | 43.0 | the captain's corrections: 88 actions; our team: 14 people in 29 groups; names by look (head) and shirt number |
-| 2026-12-24 | identity stage (head), our team | 62.0 | 96.0 | 62.0 | **78.5** | the captain's corrections: 88 actions; our team: 14 people in 29 groups; names by look (head-names) and shirt number on every box; the same 2 times |
+| 2026-12-24 | identity stage (head), our team | 62.0 | 96.0 | 62.0 | 78.5 | the captain's corrections: 88 actions; our team: 14 people in 29 groups; names by look (head-names) and shirt number on every box; the same 2 times |
+| 2026-12-25 | identity stage (head), our team | 62.0 | 96.0 | 62.0 | **79.3** | the captain's corrections: 88 actions; our team: 14 people in 29 groups; names by look (head-names) and shirt number on every box, the reader taught our shirts |
+
+### shirt numbers on 2026-11-11's boxes of named players
+
+Labeled: 38485 boxes, 32 groups.
+
+| Date | Model | Own number read, boxes | Own number read % | Another number read, boxes | Read on players without one, boxes | Groups numbered right | Groups numbered wrong | Named boxes in groups numbered right % | Notes |
+|---|---|--:|--:|--:|--:|--:|--:|--:|---|
+| 2026-12-25 | PARSeq taught our shirts with the captain's names, without the match (`parseq-ours/2026-12-25_v1`) | **2099** | **6.6** | 423 | 167 | **13** | 3 | **51.6** | confident at 0.95 |
+| 2026-12-25 | PARSeq zero-shot | 1034 | 3.2 | 347 | 145 | 9 | 3 | 41.7 | confident at 0.9 |
+
+### shirt numbers on 2026-11-26's boxes of named players
+
+Labeled: 36039 boxes, 24 groups.
+
+| Date | Model | Own number read, boxes | Own number read % | Another number read, boxes | Read on players without one, boxes | Groups numbered right | Groups numbered wrong | Named boxes in groups numbered right % | Notes |
+|---|---|--:|--:|--:|--:|--:|--:|--:|---|
+| 2026-12-25 | PARSeq taught our shirts with the captain's names, without the match (`parseq-ours/2026-12-25_v1`) | **1482** | **5.4** | 322 | 187 | **13** | 2 | **60.4** | confident at 0.95 |
+| 2026-12-25 | PARSeq zero-shot | 564 | 2.1 | 264 | 138 | 9 | **1** | 45.8 | confident at 0.9 |
 
 ## Labeling helpers
 

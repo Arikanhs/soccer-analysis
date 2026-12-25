@@ -36,6 +36,8 @@ pitch_app = typer.Typer(no_args_is_help=True, help="Pitch registration (Phase M3
 app.add_typer(pitch_app, name="pitch")
 identity_app = typer.Typer(no_args_is_help=True, help="Who is who (Phase M4).")
 app.add_typer(identity_app, name="identity")
+numbers_app = typer.Typer(no_args_is_help=True, help="Shirt numbers (Phase M4).")
+app.add_typer(numbers_app, name="numbers")
 
 CheckOption = Annotated[
     bool, typer.Option("--check", help="Only report stale files (exit 1); write nothing.")
@@ -1047,6 +1049,29 @@ def identity_train_head_cmd(
 
     try:
         run_train_head(run, tag=tag, matches=match, log=typer.echo)
+    except (RuntimeError, FileExistsError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
+@numbers_app.command("train")
+def numbers_train_cmd(
+    run: Annotated[str, typer.Argument(help="Run name, its folder under models/")],
+    tag: Annotated[str, typer.Option("--tag", help="Folder tag: <date>_<tag>")] = "v1",
+    match: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--match", help="Training matches (default: identity.yaml's bakeoff, with saved names)"
+        ),
+    ] = None,
+) -> None:
+    """Teach the shirt-number reader our shirts with the captain's names and the roster
+    (numbers.yaml's tune): leaving each match out in turn and checking it there, then on all of
+    them. Training matches only, never golden."""
+    from saha_ml.numbers.tune import run_train
+
+    try:
+        run_train(run, tag=tag, matches=match, log=typer.echo)
     except (RuntimeError, FileExistsError) as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from exc
