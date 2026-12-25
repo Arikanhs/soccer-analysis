@@ -558,9 +558,37 @@ def serve(
     log: Callable[[str], None] = print,
     players: Sequence[str] | None = None,
 ) -> None:
+    from urllib.parse import parse_qs, urlparse
+
+    from saha_ml.identity.config import load_identity_config
+    from saha_ml.identity.quick import gallery_space, load_quick, more_like_yes
+    from saha_ml.identity.roster import canonical, load_roster
+    from saha_ml.ingest.pipeline import load_ingested
+
     state, crops_of = build_state(log, players)
     page = PAGE.read_bytes()
     lock = threading.Lock()
+    cfg = load_identity_config()
+    roster = load_roster()
+    quick: dict[str, tuple[np.ndarray, np.ndarray, float, Any]] = {}  # looks, frames, fps, jpegs
+
+    def more(match: str, player: str) -> dict[str, Any] | None:
+        """Another row of quick crops for the player, by their yes crops on this match."""
+        src = f"{match}~quick"
+        if src not in crops_of:
+            raise ValueError(f"no quick crops shown for {match}")
+        if match not in quick:
+            table = load_quick(match)
+            assert table is not None
+            quick[match] = (gallery_space(match), table["frame"].to_numpy(),
+                            load_ingested(match).video.fps_value, table["jpeg"])  # fmt: skip
+        emb, frame, fps, jpegs = quick[match]
+        row = more_like_yes(
+            match, canonical(player, roster), emb, frame, fps, set(crops_of[src]), cfg
+        )
+        if row:
+            crops_of[src].update({i: jpegs[i].as_py() for i in row["crops"]})
+        return row
 
     class Handler(BaseHTTPRequestHandler):
         def _send(self, status: int, body: bytes, kind: str, cache: bool = False) -> None:
@@ -580,6 +608,14 @@ def serve(
                     json.dumps(state, ensure_ascii=False).encode(),
                     "application/json",
                 )
+            elif self.path.startswith("/api/more?"):
+                q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
+                try:
+                    with lock:
+                        row = more(q["match"], q["player"])
+                    self._send(HTTPStatus.OK, json.dumps({"row": row}).encode(), "application/json")
+                except (KeyError, ValueError) as exc:
+                    self._send(HTTPStatus.BAD_REQUEST, str(exc).encode(), "text/plain")
             elif self.path.startswith("/crop/"):
                 m, _, name = self.path.removeprefix("/crop/").partition("/")
                 try:

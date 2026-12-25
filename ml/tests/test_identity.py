@@ -577,3 +577,29 @@ def test_quick_answers_teach_a_yes_row_as_one_person_and_each_wrong_crop_apart(
     got = sorted((n, r.tolist()) for n, r in quick.quick_named("m"))
     assert got == [("A", [1, 2, 3]), (NOT + "A", [4]), (NOT + "A", [5]), (NOT + "A", [6])]
     assert quick.crop_answers("m")[(4, "A")] == "no"
+
+
+def test_more_quick_crops_are_found_by_the_players_yes_crops_on_the_same_match(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from saha_ml.identity import quick
+    from saha_ml.identity.config import load_identity_config
+
+    monkeypatch.setattr(quick, "match_dir", lambda m: tmp_path / m)
+    monkeypatch.setattr(quick, "created_at", lambda m: "made")
+    monkeypatch.setattr("saha_ml.ingest.sampler.golden_matches", lambda: [])
+    monkeypatch.setattr("saha_ml.identity.roster.load_roster", lambda: [])
+    base = load_identity_config()
+    cfg = base.model_copy(update={
+        "quick": base.quick.model_copy(update={"crops_per_row": 2, "min_gap_s": 1.0}),
+        "teach": base.teach.model_copy(update={"min_similarity": 0.5}),
+    })  # fmt: skip
+    a, b = np.array([1.0, 0.0]), np.array([0.0, 1.0])
+    near_a = np.array([0.9, 0.1]) / np.linalg.norm([0.9, 0.1])
+    emb = np.stack([a, b, near_a, near_a, near_a, b])
+    frame = np.array([0, 100, 200, 210, 400, 500])  # crops 2 and 3: within a second (30 fps)
+    assert quick.more_like_yes("m", "A", emb, frame, 30.0, set(), cfg) is None  # no yes yet
+    quick.save_answer("m", "A", [0, 1], "yes", [1])  # crop 0 is A, crop 1 isn't
+    row = quick.more_like_yes("m", "A", emb, frame, 30.0, set(), cfg)
+    assert row is not None and row["crops"] == [2, 4] and row["basis"] == "match"
+    assert quick.more_like_yes("m", "A", emb, frame, 30.0, {2, 3, 4}, cfg) is None  # shown

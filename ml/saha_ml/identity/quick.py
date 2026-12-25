@@ -402,20 +402,62 @@ def quick_questions(
                 break
         rows = [chosen[i : i + cfg.quick.crops_per_row]
                 for i in range(0, len(chosen), cfg.quick.crops_per_row)]  # fmt: skip
-        out[name] = [
-            {
-                "kind": "quick",
-                "match": match_id,
-                "src": f"{match_id}~quick",
-                "piece": ["q", r[0]],
-                "crops": r,
-                "frames": r,
-                "similarity": round(float(best[r, j].mean()), 3),
-                "margin": 0.0,
-                "number_reads": 0,
-                "seconds": None,
-                "row_named": False,
-            }
-            for r in rows
-        ]
+        out[name] = [quick_row(match_id, r, float(best[r, j].mean()), "gallery") for r in rows]
     return out
+
+
+def quick_row(match_id: str, crops: list[int], similarity: float, basis: str) -> dict[str, Any]:
+    """A row of quick crops as the teaching page's question. basis: "gallery" (looks from the
+    checked matches) or "match" (the crops the captain said are the player on this match)."""
+    return {
+        "kind": "quick",
+        "basis": basis,
+        "match": match_id,
+        "src": f"{match_id}~quick",
+        "piece": ["q", crops[0]],
+        "crops": crops,
+        "frames": crops,
+        "similarity": round(similarity, 3),
+        "margin": 0.0,
+        "number_reads": 0,
+        "seconds": None,
+        "row_named": False,
+    }
+
+
+def more_like_yes(
+    match_id: str,
+    player: str,
+    emb: np.ndarray,
+    frame: np.ndarray,
+    fps: float,
+    shown: Collection[int],
+    cfg: IdentityConfig,
+) -> dict[str, Any] | None:
+    """The next row for a player on a quick match, found by the crops the captain said are them
+    on this match (the same clothes and light, which looks from other matches lack): crops nearer
+    one of those than to any crop said not to be them, at `teach.min_similarity` or more, most
+    alike first, at least `quick.min_gap_s` apart, none answered for them, said to be someone
+    else or `shown` already. None if there is no such crop, or no yes yet."""
+    last = crop_answers(match_id)
+    yes = [c for (c, n), a in last.items() if n == player and a == "yes"]
+    if not yes:
+        return None
+    no = [c for (c, n), a in last.items() if n == player and a == "no"]
+    taken = {c for (c, _), a in last.items() if a == "yes"}
+    s_yes = (emb @ emb[yes].T).max(1)
+    s_no = (emb @ emb[no].T).max(1) if no else np.full(len(emb), -1.0)
+    ok = (s_yes > s_no) & (s_yes >= cfg.teach.min_similarity)
+    gap = cfg.quick.min_gap_s * fps
+    chosen: list[int] = []
+    for c in (int(c) for c in np.flatnonzero(ok)[np.argsort(-s_yes[ok])]):
+        if c in taken or (c, player) in last or c in shown:
+            continue
+        if any(abs(int(frame[c]) - int(frame[o])) < gap for o in chosen):
+            continue
+        chosen.append(c)
+        if len(chosen) == cfg.quick.crops_per_row:
+            break
+    if not chosen:
+        return None
+    return quick_row(match_id, chosen, float(s_yes[chosen].mean()), "match")

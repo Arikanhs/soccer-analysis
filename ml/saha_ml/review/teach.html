@@ -90,7 +90,9 @@ function card(q, p, j, list, next) {
     : list === "earlier"
     ? [`you said yes`, q.match].join(" · ")
     : q.kind === "quick"
-    ? [`new match ${q.match}: ${q.crops.length} moments, one crop each`, `looks ${Math.round(q.similarity * 100)}% like ${p.name}`].join(" · ")
+    ? [`new match ${q.match}: ${q.crops.length} moments, one crop each`, q.basis === "match"
+        ? `like the ${p.name} you kept in this match (${Math.round(q.similarity * 100)}%)`
+        : `looks ${Math.round(q.similarity * 100)}% like ${p.name}`].join(" · ")
     : [q.row_named ? `already named ${p.name}: confirm` : "", q.number_reads ? `number ${p.number} read ${q.number_reads}×` : "", q.similarity ? `looks ${Math.round(q.similarity * 100)}% like ${p.name}` : "", `${q.seconds} s`, q.match].filter(Boolean).join(" · ");
   const crops = q.crops.map((c, i) =>
     `<div class="c ${gone.has(q.frames[i]) ? "gone" : ""}" title="Click if this isn't ${p.name}" onclick="toggle('${list}', ${j}, ${i})">${img(q.src || q.match, c)}</div>`).join("");
@@ -149,9 +151,18 @@ async function answer(list, j, v) {
     alert("Every crop is removed: answer No instead."); return;
   }
   if (!await send(q, p, v)) return;
+  if (q.kind === "quick" && v !== "unsure" && !q.more) await moreLike(p, q);
   render();
   const nextCard = document.querySelector(".q.next");
   if (list === "questions" && nextCard) nextCard.scrollIntoView({block: "center", behavior: "smooth"});
+}
+
+async function moreLike(p, q) {  // the next row, by the crops kept as this player on this match
+  q.more = true;
+  const r = await fetch(`/api/more?match=${encodeURIComponent(q.match)}&player=${encodeURIComponent(p.name)}`);
+  if (!r.ok) return;
+  const row = (await r.json()).row;
+  if (row) p.questions.splice(p.questions.indexOf(q) + 1, 0, row);
 }
 
 async function toggleRef(j) {
