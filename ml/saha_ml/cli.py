@@ -597,15 +597,20 @@ def review(
         int | None, typer.Option("--port", help="Port on localhost (8765; teach 8766)")
     ] = None,
     no_open: Annotated[bool, typer.Option("--no-open", help="Don't open the browser")] = False,
+    player: Annotated[
+        list[str] | None,
+        typer.Option("--player", help="teach: ask about these players (repeat), not the weakest"),
+    ] = None,
 ) -> None:
     """Open a local review tool on localhost. identities <match>: check and fix who is who in a
     match (name our players, move pieces, merge groups); Save writes labels/identities.json.
-    teach: yes/no questions about pieces of unchecked matches that may be each of our players;
-    each answer is saved at once to that match's labels/teach.json."""
+    teach: yes/no questions about pieces of unchecked matches that may be each of our players
+    (the weakest in the latest `saha identity players` report, or each --player); each answer is
+    saved at once to that match's labels/teach.json."""
     if what == "teach":
         from saha_ml.identity.teach import serve as teach
 
-        teach(port=port or 8766, open_browser=not no_open, log=typer.echo)
+        teach(port=port or 8766, open_browser=not no_open, log=typer.echo, players=player)
         return
     if what != "identities" or not match:
         typer.echo("error: try `saha review identities <match>` or `saha review teach`", err=True)

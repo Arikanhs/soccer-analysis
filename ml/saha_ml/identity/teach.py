@@ -38,7 +38,7 @@ import json
 import threading
 import webbrowser
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -269,10 +269,13 @@ def piece_reads(match_id: str) -> dict[str, Counter[str]]:
 
 
 def build_state(
-    log: Callable[[str], None] = print,
+    log: Callable[[str], None] = print, players_asked: Sequence[str] | None = None
 ) -> tuple[dict[str, Any], dict[str, dict[int, bytes]]]:
     """The page's players (references, questions and earlier yes answers) and the crops it
-    shows, per match. Golden's saved names never pick, show or rank anything here."""
+    shows, per match. Golden's saved names never pick, show or rank anything here. Questions go
+    to `players_asked` if given (roster spelling), else to the players named right under
+    `teach.focus_below`. A player whose number others of ours wear too gets the pieces that look
+    most like them first (the look tells the wearers apart), not the most read."""
     import pyarrow.parquet as pq
 
     from saha_ml.identity.config import load_identity_config
@@ -293,16 +296,24 @@ def build_state(
     from saha_ml.team.check import our_letter
 
     cfg = load_identity_config()
-    t = cfg.teach
+    t, g_cfg = cfg.teach, cfg.gallery
     golden = set(golden_matches())
     roster = load_roster()
     number_of = {n: k for k, names in roster_numbers().items() for n in names}
     players = [p["name"] for p in roster]
     focus = focus_players(t.focus_below)
-    if focus is None:
+    if players_asked:
+        unknown = [p for p in players_asked if canonical(p, roster) not in players]
+        if unknown:
+            raise ValueError(f"not in the roster: {', '.join(unknown)}")
+        shares = focus_players(1.01) or {}
+        focus = {canonical(p, roster): shares.get(canonical(p, roster)) for p in players_asked}
+        log(f"questions for the players asked about: {len(focus)}")
+    elif focus is None:
         log("no `saha identity players` report: questions for every player")
     else:
         log(f"questions for players named right under {t.focus_below:.0%}: {len(focus)}")
+    shared = {n for n, ws in roster_numbers().items() if len(ws) > 1}
     crops_of: dict[str, dict[int, bytes]] = {}
     shown: dict[str, set[int]] = {}
     frames_of: dict[str, np.ndarray] = {}
@@ -411,9 +422,15 @@ def build_state(
                     other = best[i, order[i][1] if rank == 0 else order[i][0]]
                     sim, margin = float(best[i, j]), float(best[i, j] - other)
                     close = rank <= 1 and sim >= t.min_similarity
+                    top = best[i, order[i][0]]
+                    if rank > 0 and top >= g_cfg.min_similarity and top - sim >= g_cfg.min_margin:
+                        read = 0  # clearly someone else by look (the keeper's shirt reads 7)
                 if close or read:
                     cands.append((read, sim, margin, i))
-            cands.sort(key=lambda c: (-c[0], -c[1]))
+            if number in shared:  # the wearers look apart, so the look ranks
+                cands.sort(key=lambda c: -c[1])
+            else:
+                cands.sort(key=lambda c: (-c[0], -c[1]))
             per_group: Counter[str] = Counter()
             for read, sim, margin, i in cands:
                 grp = groups[i] or f"none{i}"
@@ -435,7 +452,10 @@ def build_state(
         log(f"{m}: questions found")
     out_players = []
     for name in players:
-        q = sorted(questions[name], key=lambda c: (-c["number_reads"], -c["similarity"]))
+        if number_of.get(name) in shared:
+            q = sorted(questions[name], key=lambda c: -c["similarity"])
+        else:
+            q = sorted(questions[name], key=lambda c: (-c["number_reads"], -c["similarity"]))
         if focus is not None and name not in focus and not earlier.get(name):
             continue
         ex = sorted(examples.get(name, []), key=lambda e: -len(e[1]))
@@ -465,9 +485,13 @@ def build_state(
 
 
 def serve(
-    *, port: int = 8766, open_browser: bool = True, log: Callable[[str], None] = print
+    *,
+    port: int = 8766,
+    open_browser: bool = True,
+    log: Callable[[str], None] = print,
+    players: Sequence[str] | None = None,
 ) -> None:
-    state, crops_of = build_state(log)
+    state, crops_of = build_state(log, players)
     page = PAGE.read_bytes()
     lock = threading.Lock()
 
