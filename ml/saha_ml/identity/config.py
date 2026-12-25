@@ -85,6 +85,7 @@ class Gallery(ConfigModel):
     min_similarity: float = Field(ge=-1, le=1)
     min_margin: float = Field(ge=0, le=2)
     max_together_share: float = Field(gt=0, le=1)
+    taught: bool = True  # the teaching page's yes pieces are looks too
 
 
 class Review(ConfigModel):

@@ -458,3 +458,30 @@ def test_a_piece_said_not_to_be_a_player_is_taught_apart_from_that_player_only()
             # the "not A" piece is two people with A, and unknown against B
             want = ((a != b) and "notA" not in (a, b)) or {a, b} == {"A", "notA"}
             assert differ[i, j] == want, (a, b)
+
+
+def test_the_gallery_holds_taught_pieces_without_removed_crops_only_when_set(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from saha_ml.identity import config as config_mod
+    from saha_ml.identity import gallery, teach
+
+    base = config_mod.load_identity_config()
+    emb = np.array([[1.0, 0.0], [1.0, 0.0], [0.0, 1.0]])  # crop 2 is someone else
+    monkeypatch.setattr(gallery, "labelled_matches", lambda: [])
+    monkeypatch.setattr(gallery, "_crop_index", lambda m, space=None: ({"1:0": [0, 1, 2]}, emb))
+    monkeypatch.setattr(teach, "taught_matches", lambda: ["m"])
+    monkeypatch.setattr(teach, "answered", lambda m, a: {"A": [(1, 0)]} if a == "yes" else {})
+    monkeypatch.setattr(teach, "removed_frames", lambda m: {(1, 0, "A"): {30}})
+    monkeypatch.setattr(teach, "crop_frames", lambda m: np.array([10, 20, 30]))
+    monkeypatch.setattr("saha_ml.identity.roster.load_roster", lambda: [])
+    for taught in (True, False):
+        cfg = base.model_copy(
+            update={"gallery": base.gallery.model_copy(update={"taught": taught})}
+        )
+        monkeypatch.setattr(config_mod, "load_identity_config", lambda cfg=cfg: cfg)
+        g = gallery.load_gallery()
+        if taught:
+            assert g["players"] == ["A"] and np.allclose(g["centroids"][0], [1.0, 0.0])
+        else:
+            assert g["players"] == []

@@ -69,9 +69,9 @@ def _centroid(emb: np.ndarray, rows: list[int]) -> np.ndarray:
 
 
 def load_gallery(exclude: str | None = None, skip: Collection[str] = ()) -> dict[str, Any]:
-    """Our named players: names, and one centroid per named group of a checked match and per
-    (player, match) of the pieces answered yes on the teaching page (without the crops the
-    captain removed); `exclude`, the match being named, is left out and sets the space looks are
+    """Our named players: names, and one centroid per named group of a checked match and, with
+    `gallery.taught`, per (player, match) of the pieces answered yes on the teaching page
+    (without the crops the captain removed); `exclude`, the match being named, is left out and sets the space looks are
     compared in; `skip`, matches also left out (the teaching page leaves out golden)."""
     from saha_ml.identity.roster import canonical, load_roster
 
@@ -102,9 +102,11 @@ def load_gallery(exclude: str | None = None, skip: Collection[str] = ()) -> dict
             sources.append(m)
             if name not in names:
                 names.append(name)
+    from saha_ml.identity.config import load_identity_config
     from saha_ml.identity.teach import answered, crop_frames, taught_matches, yes_crops
 
-    for m in taught_matches():  # pieces the captain said are a player (`saha review teach`)
+    taught = taught_matches() if load_identity_config().gallery.taught else []
+    for m in taught:  # pieces the captain said are a player (`saha review teach`)
         if m == exclude or m in skip:
             continue
         index = _crop_index(m, space=exclude) if answered(m, "yes") else None
