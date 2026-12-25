@@ -300,6 +300,10 @@ def run_identity(
     box, pieces, key, cuts = cut_pieces(
         box, pieces, key.astype(np.int64), crops["frame"].to_numpy(), emb, cfg.cut
     )
+    if cfg.group_embedder and cfg.group_embedder != cfg.embedder:
+        # pieces are cut by `embedder` (so saved labels, kept per piece, stay valid) and grouped
+        # by `group_embedder`'s looks (a head taught with the captain's names)
+        emb = embed_match(match_id, cfg.group_embedder, cfg, log=log)
     group, fit, report = assign_groups(box, pieces, key, emb, fps, cfg.group)
     crops_per_piece = report.pop("crops")
 
@@ -361,6 +365,7 @@ def run_identity(
     info = {
         "match_id": match_id,
         "embedder": cfg.embedder,
+        "group_embedder": cfg.group_embedder or cfg.embedder,
         **report,
         "inner_cuts": cuts,
         "kept_boxes": kept_boxes,

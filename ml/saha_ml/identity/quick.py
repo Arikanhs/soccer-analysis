@@ -253,8 +253,9 @@ def embed_quick(match_id: str, *, log: Callable[[str], None] = print) -> Path:
     return quick_dir(match_id)
 
 
-def gallery_space(match_id: str) -> np.ndarray:
-    """The quick crops' looks in the gallery's space (its head trained on all matches)."""
+def gallery_space(match_id: str, space: str | None = None) -> np.ndarray:
+    """The quick crops' looks in the gallery's space: its head trained on all matches, or, for
+    naming a match it was trained on (`space`), its copy trained without that match."""
     from saha_ml.detect.backends import pick_device
     from saha_ml.identity.head import apply, load_head
 
@@ -262,7 +263,7 @@ def gallery_space(match_id: str) -> np.ndarray:
     spec = cfg.embedders[cfg.gallery.embedder or cfg.embedder]
     assert spec.kind == "head" and spec.run
     device = pick_device(cfg.device)
-    head, meta = load_head(spec.run, device, without=None)
+    head, meta = load_head(spec.run, device, without=space)
     return apply(head, quick_features(match_id, meta["of"], cfg, lambda _: None), device)
 
 

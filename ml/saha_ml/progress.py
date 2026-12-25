@@ -746,6 +746,15 @@ def from_identity_grouping(path: Path) -> list[Entry]:
     return out
 
 
+def _identity_subject(identity: dict[str, Any]) -> str:
+    """The identity stage, by the embedder that cut its pieces and, if another, the one that
+    grouped them."""
+    cut, grouped = identity.get("embedder"), identity.get("group_embedder")
+    return f"identity stage ({cut}" + (
+        f", grouped by {grouped})" if grouped and grouped != cut else ")"
+    )
+
+
 def from_identity_eval(path: Path) -> list[Entry]:
     """`saha identity eval`: the identity stage against the captain's identities."""
     r = json.loads(path.read_text())
@@ -773,8 +782,7 @@ def from_identity_eval(path: Path) -> list[Entry]:
             area="golden" if r["golden"] else "identity",
             kind="test" if r["golden"] else "development",
             benchmark=f"{r['match_id']}: the captain's identities",
-            subject=f"identity stage ({r['identity'].get('embedder')})"
-            + (", our team" if ours else ""),
+            subject=_identity_subject(r["identity"]) + (", our team" if ours else ""),
             date=r["created_at"],
             source=_source(path),
             git_commit=r.get("git_commit"),

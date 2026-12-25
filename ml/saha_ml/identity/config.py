@@ -86,6 +86,7 @@ class Gallery(ConfigModel):
     min_margin: float = Field(ge=0, le=2)
     max_together_share: float = Field(gt=0, le=1)
     taught: bool = True  # the teaching page's yes pieces are looks too
+    quick: bool = False  # and the quick crops kept as a player (`saha identity quick`)
 
 
 class Review(ConfigModel):
@@ -135,6 +136,7 @@ class IdentityConfig(ConfigModel):
     crop_size: tuple[int, int]
     jpeg_quality: int = Field(ge=50, le=100)
     embedder: str
+    group_embedder: str | None = None  # groups pieces by its looks; None: `embedder`'s, as cut
     embedders: dict[str, Embedder]
     batch_size: int = Field(ge=1)
     device: str
@@ -155,6 +157,8 @@ class IdentityConfig(ConfigModel):
             raise ValueError(f"embedder {self.embedder!r} is not in embedders")
         if self.gallery.embedder is not None and self.gallery.embedder not in self.embedders:
             raise ValueError(f"gallery embedder {self.gallery.embedder!r} is not in embedders")
+        if self.group_embedder is not None and self.group_embedder not in self.embedders:
+            raise ValueError(f"group embedder {self.group_embedder!r} is not in embedders")
         for name, spec in self.embedders.items():
             if spec.kind == "concat" and any(
                 o not in self.embedders or self.embedders[o].kind in ("concat", "head")

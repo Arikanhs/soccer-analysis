@@ -72,7 +72,8 @@ def load_gallery(exclude: str | None = None, skip: Collection[str] = ()) -> dict
     """Our named players: names, and one centroid per named group of a checked match (without
     the crops and pieces taken out in the teaching page's strip) and, with `gallery.taught`, per
     (player, match) of the pieces answered yes on the teaching page (without the crops the
-    captain removed); `exclude`, the match being named, is left out and sets the space looks are
+    captain removed); with `gallery.quick`, per (player, quick match) of the quick crops kept as
+    them; `exclude`, the match being named, is left out and sets the space looks are
     compared in; `skip`, matches also left out (the teaching page leaves out golden)."""
     from saha_ml.identity.roster import canonical, load_roster
     from saha_ml.identity.teach import checked_fixes, crop_frames
@@ -115,6 +116,7 @@ def load_gallery(exclude: str | None = None, skip: Collection[str] = ()) -> dict
             if name not in names:
                 names.append(name)
     from saha_ml.identity.config import load_identity_config
+    from saha_ml.identity.quick import crop_answers
     from saha_ml.identity.teach import answered, taught_matches, yes_crops
 
     taught = taught_matches() if load_identity_config().gallery.taught else []
@@ -134,6 +136,25 @@ def load_gallery(exclude: str | None = None, skip: Collection[str] = ()) -> dict
             sources.append(m)
             if name not in names:
                 names.append(name)
+    if load_identity_config().gallery.quick:
+        from saha_ml.identity.quick import gallery_space, kept_as, quick_matches
+
+        for m in quick_matches():  # quick crops kept as a player (`saha identity quick`)
+            if m == exclude or m in skip:
+                continue
+            kept = {n: kept_as(m, n) for n in {n for (_, n), a in crop_answers(m).items()
+                                               if a == "yes"}}  # fmt: skip
+            if not any(kept.values()):
+                continue
+            emb = gallery_space(m, space=exclude)
+            for name, crops in sorted(kept.items()):
+                if not crops:
+                    continue
+                centroids.append(_centroid(emb, crops))
+                owners.append(canonical(name, roster))
+                sources.append(f"{m}~quick")
+                if owners[-1] not in names:
+                    names.append(owners[-1])
     return {
         "players": names,
         "owners": owners,

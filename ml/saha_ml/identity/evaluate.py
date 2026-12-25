@@ -163,7 +163,11 @@ def run_eval(match_id: str, *, log: Callable[[str], None] = print) -> Path:
         "match_id": match_id,
         "golden": match_id in set(golden_matches()),
         "labels": {"saved_at": labels.get("saved_at"), "actions": labels.get("actions", {})},
-        "identity": {"created_at": info.get("created_at"), "embedder": info.get("embedder")},
+        "identity": {
+            "created_at": info.get("created_at"),
+            "embedder": info.get("embedder"),
+            "group_embedder": info.get("group_embedder", info.get("embedder")),
+        },
         "numbers": _numbers_info(match_id),
         "naming": _naming_info(),
         "results": result,

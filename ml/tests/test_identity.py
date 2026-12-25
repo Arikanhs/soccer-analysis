@@ -648,3 +648,47 @@ def test_people_in_a_match_are_look_groups_biggest_first_most_central_first() ->
     centre = emb[groups[0]].mean(0)
     sims = emb[groups[0]] @ centre
     assert sims[0] == sims.max()
+
+
+def test_quick_crops_kept_as_a_player_are_looks_but_never_on_their_own_match(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from saha_ml.identity import gallery, quick
+    from saha_ml.identity.config import load_identity_config
+
+    base = load_identity_config()
+    cfg = base.model_copy(update={
+        "gallery": base.gallery.model_copy(update={"taught": False, "quick": True}),
+    })  # fmt: skip
+    monkeypatch.setattr("saha_ml.identity.config.load_identity_config", lambda: cfg)
+    monkeypatch.setattr(gallery, "labelled_matches", lambda: [])
+    monkeypatch.setattr("saha_ml.identity.roster.load_roster", lambda: [])
+    monkeypatch.setattr(quick, "quick_matches", lambda: ["q1", "q2"])
+    answers = {"q1": {(0, "A"): "yes", (1, "A"): "yes", (2, "B"): "yes", (3, "B"): "no"},
+               "q2": {(0, "B"): "yes"}}  # fmt: skip
+    monkeypatch.setattr(quick, "crop_answers", lambda m: answers[m])
+    monkeypatch.setattr(
+        quick,
+        "kept_as",
+        lambda m, n: [c for (c, p), a in answers[m].items() if p == n and a == "yes"],
+    )
+    spaces = []
+
+    def space(m: str, space: str | None = None) -> np.ndarray:
+        spaces.append(space)
+        return np.eye(4)
+
+    monkeypatch.setattr(quick, "gallery_space", space)
+    g = gallery.load_gallery(exclude="q2")  # naming q2: its own crops never suggest its names
+    assert g["owners"] == ["A", "B"] and g["matches"] == ["q1~quick", "q1~quick"]
+    assert spaces == ["q2"]  # compared in the space of the match being named
+    assert np.allclose(g["centroids"][0], np.array([1, 1, 0, 0]) / np.sqrt(2))
+
+
+def test_pieces_can_be_grouped_by_another_embedder_than_the_one_that_cuts_them() -> None:
+    from saha_ml.identity.config import load_identity_config
+
+    base = load_identity_config()
+    assert base.model_validate({**base.model_dump(), "group_embedder": None}).group_embedder is None
+    with pytest.raises(ValueError, match="group embedder"):
+        base.model_validate({**base.model_dump(), "group_embedder": "no-such-embedder"})

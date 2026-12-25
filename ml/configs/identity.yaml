@@ -26,6 +26,13 @@ jpeg_quality: 90
 # concat: others joined, each weighted in the cosine. head: a head trained on the free labels
 # (`saha identity train-head`) over the embedders it names.
 embedder: head
+# Pieces are cut by `embedder` (so the captain's saved labels, kept per piece, stay valid) and
+# grouped by group_embedder's looks. Chosen on the training matches (2026-12-25, our team): grouped
+# by head-round5 instead of head, identity accuracy 43.9% -> 63.0% (2026-11-11) and 62.0% -> 64.9%
+# (2026-11-26), our team in 41 -> 32 and 29 -> 23 groups, names given right 67.1% -> 79.2% and
+# 90.2% -> 84.6%. The free grouping check agrees: split pieces rejoined 60.9% -> 63.8%, hidden
+# pairs wrongly joined 2.0% -> 1.7%.
+group_embedder: head-round5
 embedders:
   colour: {kind: colour}
   dinov2-small: {kind: hf, model: facebook/dinov2-small, input: [224, 112]}
