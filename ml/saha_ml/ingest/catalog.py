@@ -41,6 +41,7 @@ STAGE_FILES = {
     "numbers": "identity/numbers.json",
     "identity": "identity/groups.json",
 }
+QUICK_FILE = "quick/crops.json"  # `saha identity quick`: crops of sampled frames
 
 
 def videos_dir() -> Path:
@@ -102,6 +103,8 @@ def stages_run(match_id: str) -> dict[str, float]:
             out[stage] = min(1.0, done / info["n_frames"])
         else:
             out[stage] = 1.0
+    if (folder / QUICK_FILE).exists():
+        out["quick crops"] = 1.0
     return out
 
 
@@ -113,6 +116,8 @@ def labels_saved(match_id: str) -> dict[str, int]:
         out["names"] = sum(1 for g in json.loads(p.read_text())["groups"] if g.get("name"))
     if (p := folder / "teach.json").exists():
         out["teaching answers"] = len(json.loads(p.read_text())["answers"])
+    if (p := folder / "quick.json").exists():
+        out["quick answers"] = len(json.loads(p.read_text())["answers"])
     teams = folder / "teams.json"
     if teams.exists() and (n := len(json.loads(teams.read_text()).get("boxes", []))):
         out["team answers"] = n
@@ -132,6 +137,8 @@ def use_of(match_id: str | None, stages: dict[str, float], labels: dict[str, int
         return "training, checked: the captain's names (also a development check)"
     if stages.get("identity") == 1.0:
         return "training, unchecked: teaching questions"
+    if stages.get("quick crops") == 1.0:
+        return "training, unchecked: teaching questions on quick crops"
     if stages:
         return "being processed"
     return "downloaded, not processed"
@@ -234,7 +241,7 @@ def _stages_text(stages: dict[str, float]) -> str:
     if not stages:
         return ""
     if all(stages.get(s) == 1.0 for s in STAGE_FILES):
-        return "all"
+        return "all" + (", quick crops" if "quick crops" in stages else "")
     return ", ".join(s if v == 1.0 else f"{s} {v:.0%}" for s, v in stages.items())
 
 

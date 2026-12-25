@@ -178,3 +178,18 @@ teach:
   min_similarity: 0.6
   crops_shown: 12
   references: 8
+
+# `saha identity quick <match>`: finding our players fast, without the whole pipeline (captain,
+# 2026-12-25: "there has to be a faster way for finding people"). The detector runs on one frame
+# every every_s seconds, not on all of them, and each person it calls one of `kinds` at min_score
+# or more becomes a crop (the min_height_px, max_overlap and edge_px above; no on-turf filter, which
+# needs the camera fit). The teaching page shows each player up to rows_per_player rows of
+# crops_per_row crops that look most like them (the player first or second at teach.min_similarity
+# or more, in the gallery's space), at least min_gap_s apart: many moments of the match.
+quick:
+  every_s: 1.0
+  min_score: 0.5
+  kinds: [player, goalkeeper]
+  crops_per_row: 12
+  rows_per_player: 3
+  min_gap_s: 3.0

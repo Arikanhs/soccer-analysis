@@ -111,6 +111,17 @@ class Teach(ConfigModel):
     references: int = Field(ge=1)
 
 
+class Quick(ConfigModel):
+    """`saha identity quick`: crops of people on sampled frames, to find our players fast."""
+
+    every_s: float = Field(gt=0)
+    min_score: float = Field(ge=0, le=1)
+    kinds: list[str]
+    crops_per_row: int = Field(ge=1)
+    rows_per_player: int = Field(ge=1)
+    min_gap_s: float = Field(ge=0)
+
+
 class IdentityConfig(ConfigModel):
     every_n_frames: int = Field(ge=1)
     min_height_px: float = Field(gt=0)
@@ -132,6 +143,7 @@ class IdentityConfig(ConfigModel):
     review: Review
     players: Players
     teach: Teach
+    quick: Quick
 
     @model_validator(mode="after")
     def _known(self) -> IdentityConfig:

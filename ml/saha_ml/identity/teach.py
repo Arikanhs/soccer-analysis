@@ -493,6 +493,20 @@ def build_state(
                     "row_named": bool(groups[i]) and named.get(groups[i]) == name,
                 })  # fmt: skip
         log(f"{m}: questions found")
+    # quick crops (`saha identity quick`): rows of crops from sampled frames, on matches not
+    # yet run through the whole pipeline; they come first
+    from saha_ml.identity.quick import load_quick, quick_matches, quick_questions
+
+    quick_rows: dict[str, list[dict[str, Any]]] = {}
+    quick_shown: dict[str, set[int]] = {}
+    for m in quick_matches():
+        wanted = [n for n in players if focus is None or n in focus]
+        found = quick_questions(m, wanted, load_gallery(exclude=m, skip=golden), cfg)
+        for name, rows in found.items():
+            quick_rows.setdefault(name, []).extend(rows)
+            for r in rows:
+                quick_shown.setdefault(r["src"], set()).update(r["crops"])
+        log(f"{m}: quick crops: {sum(len(r) for r in found.values())} rows")
     out_players = []
     for name in players:
         if number_of.get(name) in shared:
@@ -516,7 +530,7 @@ def build_state(
             "focus": focus is None or name in focus,
             "references": refs,
             "flagged": flagged,
-            "questions": q[: t.per_player] if focus is None or name in focus else [],
+            "questions": (quick_rows.get(name, []) + q[: t.per_player]) if asked_about else [],
             "earlier": earlier.get(name, []),
         })  # fmt: skip
     # the players asked about first, the least often named right first; then the others
@@ -529,6 +543,10 @@ def build_state(
         assert crops is not None
         jpegs = crops["jpeg"]
         crops_of[m] = {i: jpegs[i].as_py() for i in sorted(idx)}
+    for src, idx in quick_shown.items():
+        table = load_quick(src.removesuffix("~quick"))
+        assert table is not None
+        crops_of[src] = {i: table["jpeg"][i].as_py() for i in sorted(idx)}
     done = {m: len(load_answers(m)) for m in unchecked_matches()}
     return {"players": out_players, "answers_so_far": done}, crops_of
 
@@ -581,6 +599,18 @@ def serve(
                 if body["match"] not in crops_of:
                     raise ValueError(f"no questions on {body['match']}")
                 not_frames = [int(f) for f in body.get("not_frames") or []]
+                if body.get("kind") == "quick":
+                    from saha_ml.identity.quick import save_answer as save_quick
+
+                    if f"{body['match']}~quick" not in crops_of:
+                        raise ValueError(f"no quick crops shown for {body['match']}")
+                    with lock:
+                        save_quick(
+                            body["match"], body["player"], body["crops"], body["answer"],
+                            not_frames,
+                        )  # fmt: skip
+                    self._send(HTTPStatus.OK, b'{"ok": true}', "application/json")
+                    return
                 with lock:
                     save_answer(
                         body["match"], tuple(body["piece"]), body["player"], body["answer"],

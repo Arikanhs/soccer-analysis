@@ -405,6 +405,23 @@ STAGES = (
 """Pipeline stages in order. Events join in M5-M6."""
 
 
+@identity_app.command("quick")
+def identity_quick_cmd(
+    match: Annotated[str, typer.Argument(help="Match id (ingested; never golden)")],
+    force: Annotated[bool, typer.Option("--force", help="Make the crops again")] = False,
+) -> None:
+    """Find our players fast, without the whole pipeline: the detector on one frame every
+    `quick.every_s` seconds, each person cut out and embedded (data/matches/<id>/quick/). The
+    teaching page then shows each player rows of the crops that look most like them."""
+    from saha_ml.identity.quick import run_quick
+
+    try:
+        run_quick(match, force=force, log=typer.echo)
+    except RuntimeError as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
 @videos_app.command("catalog")
 def videos_catalog_cmd(
     channel: Annotated[

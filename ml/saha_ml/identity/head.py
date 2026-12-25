@@ -231,13 +231,14 @@ def train(
             by_name.setdefault(name, []).append((m, rows))
     if sum(not n.startswith(NOT) for n in by_name) < 2:
         by_name = {}  # names need two players or more to tell apart
+    free = [i for i, d in enumerate(data) if "rows" in d]  # quick crops have names only
     head.train()
     for step in range(cfg.steps):
         if by_name and cfg.names and rng.random() < cfg.names.share:
             parts, same_a, differ = _named_batch(by_name, cfg, rng)
             x = torch.cat([feats[m][rows] for m, rows in parts])
         else:
-            m = int(rng.integers(len(data)))
+            m = free[int(rng.integers(len(free)))]
             idx, same_a, differ = _free_batch(data[m], cfg, rng)
             x = feats[m][idx]
         z = torch.nn.functional.normalize(head(x), dim=-1)
@@ -310,6 +311,16 @@ def run_train_head(
     device = pick_device(cfg.device)
     data = {m: match_data(m, cfg, cfg.head.of) for m in matches}
     named = {m: named_pieces(m) for m in matches} if cfg.head.names else {}
+    quick: list[str] = []  # the captain's answers on quick crops (`saha identity quick`)
+    if cfg.head.names:
+        from saha_ml.identity.quick import quick_features, quick_matches, quick_named
+
+        for q in quick_matches():
+            if q_named := quick_named(q):
+                key = f"{q}~quick"
+                data[key] = {"feats": quick_features(q, cfg.head.of, cfg, log)}
+                named[key] = q_named
+                quick.append(key)
     names = {
         m: {
             "players": len({n for n, _ in v if not n.startswith(NOT)}),
@@ -326,7 +337,7 @@ def run_train_head(
     without: dict[str, dict[str, Any]] = {}
     for test in matches:
         log(f"head without {test}:")
-        rest = [m for m in matches if m != test]
+        rest = [m for m in matches if m != test] + quick
         head = train(
             [data[m] for m in rest], cfg.head, device, log, [named.get(m, []) for m in rest]
         )
@@ -357,6 +368,7 @@ def run_train_head(
         "input_dim": int(next(iter(data.values()))["feats"].shape[1]),
         "settings": cfg.head.model_dump(),
         "matches": matches,
+        "quick": quick or None,
         "names": names or None,
         "held_out": {
             "all": pool(held_out),

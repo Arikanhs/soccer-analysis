@@ -535,3 +535,45 @@ def test_the_identity_video_calls_each_of_our_boxes_against_the_captains_saves()
     assert box_call(False, "A", None, ()) == ("other_team", "opponent? is A")
     assert box_call(True, None, "A", ()) == ("unchecked", "A")  # no saved identity
     assert box_call(True, OTHER, "A", ())[0] == "wrong"  # an opponent named as one of ours
+
+
+def test_quick_crops_keep_confident_players_clear_of_others_and_inside_the_picture() -> None:
+    from saha_ml.identity.config import load_identity_config
+    from saha_ml.identity.quick import keep_boxes
+
+    cfg = load_identity_config()
+    boxes = np.array([
+        [100, 100, 150, 250],  # a clear player
+        [300, 100, 350, 250],  # covered by the next box
+        [305, 110, 355, 260],
+        [500, 100, 520, 130],  # too short
+        [0, 100, 50, 250],  # cut by the picture's edge
+        [700, 100, 750, 250],  # not sure enough
+        [900, 100, 950, 250],  # the referee
+    ], float)  # fmt: skip
+    kinds = np.array(["player", "player", "goalkeeper", "player", "player", "player", "referee"])
+    scores = np.array([0.9, 0.9, 0.9, 0.9, 0.9, 0.3, 0.9])
+    assert keep_boxes(boxes, kinds, scores, 1920, 1080, cfg).tolist() == [0]
+
+
+def test_quick_answers_teach_a_yes_row_as_one_person_and_each_wrong_crop_apart(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from saha_ml.identity import quick
+    from saha_ml.identity.head import NOT
+
+    monkeypatch.setattr(quick, "match_dir", lambda m: tmp_path / m)
+    monkeypatch.setattr(quick, "created_at", lambda m: "made")
+    monkeypatch.setattr("saha_ml.ingest.sampler.golden_matches", lambda: ["g"])
+    monkeypatch.setattr("saha_ml.identity.roster.load_roster", lambda: [])
+    quick.save_answer("m", "A", [1, 2, 3, 4], "yes", [4])  # crop 4 is someone else
+    quick.save_answer("m", "A", [5, 6], "no")
+    quick.save_answer("m", "B", [7, 8], "yes")
+    quick.save_answer("m", "A", [7, 9], "yes")  # crop 7 can't be both: left out
+    with pytest.raises(ValueError):
+        quick.save_answer("m", "A", [10], "no", [10])  # crops come off a yes only
+    with pytest.raises(ValueError):
+        quick.save_answer("g", "A", [1, 2], "yes")  # golden is never taught
+    got = sorted((n, r.tolist()) for n, r in quick.quick_named("m"))
+    assert got == [("A", [1, 2, 3]), (NOT + "A", [4]), (NOT + "A", [5]), (NOT + "A", [6])]
+    assert quick.crop_answers("m")[(4, "A")] == "no"

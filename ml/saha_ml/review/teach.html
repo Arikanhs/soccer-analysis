@@ -89,9 +89,11 @@ function card(q, p, j, list, next) {
     ? [q.checked ? `in your names for ${q.match}` : `you said yes · ${q.match}`, `piece ${q.piece[0]}:${q.piece[1]}`].join(" · ")
     : list === "earlier"
     ? [`you said yes`, q.match].join(" · ")
+    : q.kind === "quick"
+    ? [`new match ${q.match}: ${q.crops.length} moments, one crop each`, `looks ${Math.round(q.similarity * 100)}% like ${p.name}`].join(" · ")
     : [q.row_named ? `already named ${p.name}: confirm` : "", q.number_reads ? `number ${p.number} read ${q.number_reads}×` : "", q.similarity ? `looks ${Math.round(q.similarity * 100)}% like ${p.name}` : "", `${q.seconds} s`, q.match].filter(Boolean).join(" · ");
   const crops = q.crops.map((c, i) =>
-    `<div class="c ${gone.has(q.frames[i]) ? "gone" : ""}" title="Click if this isn't ${p.name}" onclick="toggle('${list}', ${j}, ${i})">${img(q.match, c)}</div>`).join("");
+    `<div class="c ${gone.has(q.frames[i]) ? "gone" : ""}" title="Click if this isn't ${p.name}" onclick="toggle('${list}', ${j}, ${i})">${img(q.src || q.match, c)}</div>`).join("");
   const note = gone.size ? ` · <b>${gone.size} of ${q.crops.length} crops removed: someone else</b>` : "";
   return `<div class="q ${a || said ? "done" : ""} ${next ? "next" : ""}">
     <div><div class="crops">${crops}</div><div class="info">${why}${note}</div></div>
@@ -133,7 +135,7 @@ async function send(q, p, v) {
   const k = key(q, p.name);
   const not_frames = v === "yes" ? [...(removed[k] || [])] : [];
   const r = await fetch("/api/answer", {method: "POST", headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({match: q.match, piece: q.piece, player: p.name, answer: v, not_frames})});
+    body: JSON.stringify({match: q.match, piece: q.piece, player: p.name, answer: v, not_frames, kind: q.kind, crops: q.crops})});
   if (!r.ok) { alert("Not saved: " + await r.text()); return false; }
   answers[k] = v; saved++;
   if (v === "yes") yesBy[pkey(q)] = p.name;
