@@ -35,6 +35,7 @@ embedders:
   colour2+siglip: {kind: concat, of: [colour, siglip-base], weights: [2, 1]}
   head: {kind: head, run: identity-head/2026-12-24_v1}
   head-names: {kind: head, run: identity-head/2026-12-24_v2}
+  head-taught: {kind: head, run: identity-head/2026-12-25_v3}  # also the teaching page's answers
 batch_size: 64
 device: auto
 
@@ -115,21 +116,23 @@ head:
     pieces_per_name: 3
 
 # Names across matches (the gallery): every match's saved names of our players, golden's too, give
-# one mean look per player per match, by `embedder` (here the head taught with the captain's names;
-# none: the stage's embedder). Looks compare in one space: the head trained on all matches, or,
-# naming a match it was trained on, its copy trained without that match, for every match; a
-# match's own labels never suggest its names. A group of our team with min_crops
-# crops or more is offered its most alike player's name if that similarity is min_similarity or
-# more and beats every other player's by min_margin; a name can go to several groups (a player
-# split by the grouping), but never to two seen together for more than max_together_share of the
-# shorter one's frames: groups hold a few wrong pieces, and two of one player's groups on
-# 2026-12-09 share 0.1-5% of their frames through one piece each, while teammates share the
-# pitch most of the time. Chosen by eye on the training matches' crop sheets (2026-12-24),
-# before any of their names existed: in our plain white kit, rows of the right player and of
-# others are alike to within 0.03-0.1 (2026-11-11: one right and three wrong rows, all at 0.07-
-# 0.09), so only a margin of 0.15 or more is offered: the keeper and the distinctive shirts.
+# one mean look per player per match (and the pieces answered yes on the teaching page, per player
+# per unchecked match), by `embedder` (here the head taught with the captain's names and the
+# teaching page's answers, head-taught: golden named 69.2% -> 75.5% against head-names, the training
+# matches 60.0 -> 60.5% and 79.3 -> 82.7%, 2026-12-25; none: the stage's embedder). Looks compare in
+# one space: the head trained on all matches, or, naming a match it was trained on, its copy trained
+# without that match, for every match; a match's own labels never suggest its names. A group of our
+# team with min_crops crops or more is offered its most alike player's name if that similarity is
+# min_similarity or more and beats every other player's by min_margin; a name can go to several
+# groups (a player split by the grouping), but never to two seen together for more than
+# max_together_share of the shorter one's frames: groups hold a few wrong pieces, and two of one
+# player's groups on 2026-12-09 share 0.1-5% of their frames through one piece each, while teammates
+# share the pitch most of the time. Chosen by eye on the training matches' crop sheets (2026-12-24),
+# before any of their names existed: in our plain white kit, rows of the right player and of others
+# are alike to within 0.03-0.1 (2026-11-11: one right and three wrong rows, all at 0.07-0.09), so
+# only a margin of 0.15 or more is offered: the keeper and the distinctive shirts.
 gallery:
-  embedder: head-names
+  embedder: head-taught
   min_crops: 6
   min_similarity: 0.85
   min_margin: 0.15

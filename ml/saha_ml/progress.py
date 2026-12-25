@@ -763,6 +763,8 @@ def from_identity_eval(path: Path) -> list[Entry]:
         read = " on every box" if numbers.get("boxes") else ""
         if str(numbers.get("reader") or "").startswith("parseq-ours"):
             read += ", the reader taught our shirts"
+        if numbers.get("common"):
+            read += f"; {', '.join(numbers['common'])} only where the look agrees"
         notes.append(f"names by {look} and shirt number{read}" if numbers else f"names by {look}")
     else:
         notes.append("all teams, the unchecked ones included")

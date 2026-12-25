@@ -588,6 +588,18 @@ PARSeq read our shirts zero-shot: on `2026-11-11` the numbers stage read the pla
 - **Rows:** each player is split into 2–4 of the stage's groups a match (the keeper 1–2), counting groups holding 5% or more of them (`players.row_min_share` in `configs/identity.yaml`).
 - Per player the figures rest on 1–3 matches and a few groups each, so one group can move a player's share a lot.
 
+### Teaching the models our players (M4, 2026-12-25)
+
+`saha review teach` (`saha_ml/identity/teach.py`) asks the captain yes/no questions about pieces of matches nobody checked (`2026-12-02` and `2026-12-09`; never golden): per player, up to 12 pieces that look like them or read their number, skipping pieces whose row is already named that player. Each answer is saved at once to that match's `labels/teach.json`.
+
+- **Answers:** 131 (24 yes, 107 no). Three players got no yes at all; most of the yes answers went to two players.
+- **Where they go:** a yes piece is a named piece of that player for the look head (`head.names`), a look in the gallery and, if the player has a roster number, a label for the number reader. A no piece is a "not this player" pair for the head only. Unchecked matches are never scored.
+- **The gallery alone** (head v2, yes pieces added as looks): golden 56.1% → 69.2% of our players' boxes named right; `2026-11-11` 60.1% → 60.0%; `2026-11-26` 79.3% → 79.3%.
+- **Head v3** (`identity-head/2026-12-25_v3`, taught with the answers too): free check unchanged (AUC 0.907, rank-1 83.2%, against 0.905 and 81.8% for v2). Names given automatically: golden **75.5%**, `2026-11-11` **60.5%**, `2026-11-26` **82.7%**. Both training matches improved over the gallery alone, so the choice doesn't rest on golden. It is the gallery's embedder (`head-taught`); the stage still cuts and groups with v1.
+- **The number reader retrained** with the yes pieces (`parseq-ours/2026-12-25_v2`, 235 more labels from `2026-12-09`): left out in turn, its own number reads 2,095 and 1,414 (v1: 2,099 and 1,482), other numbers 423 and 299 (v1: 423 and 322), groups numbered right and wrong unchanged. A wash, so v1 stays and nothing is re-read.
+- **Per player** (`saha identity players`, the three checked matches, each named from the others): named right 65% → **73%** of our players' screen time, offered 7% → 2%, named wrong 1.5% → 1.7%, blank 27% → 24%; a name given is right 97% of the time, as before. One player went from 61% to 98% and two others gained 21–23 points; players named under 50% went from five to four. The three players with no yes answer didn't move, and one player is now named after a teammate on 7% of their time (2% before).
+- **The shared number 10** (captain, 2026-12-25: our players wear white shirts from other teams, and 10 is common on them): `common_numbers` in `configs/numbers.yaml`. A group's vote for 10 counts only if the group looks most like one of its wearers; otherwise its look alone names it. On the checked matches 16 of the 17 rows voted 10 were one of its two wearers. Measured with head v2 and the yes pieces, ignoring 10 altogether dropped the share named right from 69.2% to 62.7% over the three matches (golden 69.2% → 58.8%, `2026-11-26` 79.3% → 69.8%, `2026-11-11` unchanged) and left one wearer unnamed (60% → 0% of their time); the rule changed nothing there, and keeps a teammate in another 10 shirt from going to its wearers.
+
 ## Test matches
 
 A test match gives held-out labels only: no model trains on it, so a held-out set can measure a match no model has seen. Unlike a golden match, it isn't labeled end to end. Test matches are listed under `test_matches` in `ml/configs/golden.yaml`.

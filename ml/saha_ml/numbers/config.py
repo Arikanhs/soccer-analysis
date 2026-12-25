@@ -45,6 +45,7 @@ class NumbersConfig(ConfigModel):
     min_confidence: float = Field(ge=0, le=1)
     vote: Vote
     boxes: Boxes | None = None  # also read every croppable box of our team, from the video
+    common_numbers: list[str] = Field(default_factory=list)  # count only if the look agrees
     tune: Tune | None = None
 
     @model_validator(mode="after")

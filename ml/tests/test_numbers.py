@@ -261,3 +261,20 @@ def test_windows_map_from_the_box_to_its_cached_torso() -> None:
     for _ in range(100):
         y0, y1, x0, x1 = jittered((0.0, 0.3, 0.9, 1.0), 0.05, rng)
         assert 0 <= y0 < y1 <= 1 and 0 <= x0 < x1 <= 1
+
+
+def test_a_common_number_counts_only_where_the_look_backs_one_of_its_wearers() -> None:
+    gallery = {
+        "players": ["Ten1", "Ten2", "Other"],
+        "owners": ["Ten1", "Ten2", "Other"],
+        "centroids": np.array([[1.0, 0, 0], [0, 1.0, 0], [0, 0, 1.0]]),
+    }
+    looks_ten1 = np.array([0.95, 0.2, 0.2])  # clearly the first wearer
+    looks_other = np.array([0.5, 0.3, 0.8])  # looks like someone who doesn't wear 10
+    numbers = {"g1": ("10", 9, ["Ten1", "Ten2"]), "g2": ("10", 9, ["Ten1", "Ten2"])}
+    kw = {"min_similarity": 0.85, "min_margin": 0.15, "numbers": numbers}
+    out = suggest({"g1": looks_ten1, "g2": looks_other}, gallery, common=["10"], **kw)
+    assert out["g1"]["name"] == "Ten1" and out["g1"]["source"] == "number"
+    assert "g2" not in out  # the 10 doesn't count, and the look alone isn't sure enough
+    plain = suggest({"g1": looks_ten1, "g2": looks_other}, gallery, **kw)
+    assert plain["g2"].get("options") == ["Ten1", "Ten2"]  # without the rule: offered

@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import json
 from collections import Counter
+from collections.abc import Collection
 from typing import Any
 
 import numpy as np
@@ -135,6 +136,7 @@ def suggest(
     min_margin: float = 0.0,
     conflicts: set[frozenset[str]] | None = None,
     numbers: dict[str, tuple[str, int, list[str]]] | None = None,
+    common: Collection[str] = (),
 ) -> dict[str, dict[str, Any]]:
     """Suggested names for groups: {group: {"name", "source", "similarity", "margin", ...}}.
 
@@ -147,7 +149,9 @@ def suggest(
     `min_margin`, at `min_similarity` or more; a keeper's shirt read as an outfield number), the
     look names it instead. Then by look, most similar first: a group gets its most alike player
     if the similarity is at least `min_similarity` and beats the next player's by `min_margin`.
-    Never a name to a group in `conflicts` (seen together) with a group that has it already."""
+    Never a name to a group in `conflicts` (seen together) with a group that has it already.
+    A `common` number (worn on many teams' shirts, so others of ours wear it too) counts only if
+    the group looks most like one of its wearers; otherwise the look alone decides."""
     players = gallery["players"]
     groups = list(group_centroids)
     sim = None
@@ -169,6 +173,10 @@ def suggest(
         out[group] = {"name": name, **info}
 
     for group, (number, n, names) in sorted((numbers or {}).items(), key=lambda kv: -kv[1][1]):
+        if number in common and (
+            sim is None or group not in row or players[int(sim[row[group]].argmax())] not in names
+        ):
+            continue  # a common number the look doesn't back: the look pass decides
         look = {
             c: float(sim[row[group], col[c]])
             for c in names
@@ -250,6 +258,7 @@ def suggest_names(match_id: str) -> dict[str, dict[str, Any]]:
     from saha_ml.identity.config import load_identity_config
     from saha_ml.identity.crops import identity_dir
     from saha_ml.identity.group import PIECES
+    from saha_ml.numbers.config import load_numbers_config
     from saha_ml.numbers.vote import roster_numbers
     from saha_ml.team.check import our_letter
 
@@ -288,6 +297,7 @@ def suggest_names(match_id: str) -> dict[str, dict[str, Any]]:
             cfg.gallery.max_together_share,
         ),
         numbers=numbers,
+        common=load_numbers_config().common_numbers,
     )
 
 

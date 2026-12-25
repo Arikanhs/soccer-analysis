@@ -53,6 +53,14 @@ vote:
   min_votes: 5
   min_share: 0.5
 
+# Numbers worn on many teams' shirts (captain, 2026-12-25: our players wear white shirts of other
+# teams, and 10 is common on them): a group's vote for one counts only if the group looks most
+# like one of its wearers; otherwise its look alone names it. Ignoring 10 altogether left one of
+# its two wearers unnamed (60% -> 0% of their time on the checked matches; all three 69.2% ->
+# 62.7% named right); this rule changed nothing there, and keeps a teammate in another 10 shirt
+# from being pulled to its wearers.
+common_numbers: ["10"]
+
 # `saha numbers train <run>` (saha_ml/numbers/tune.py): the reader taught our shirts with the
 # captain's names. On training matches with saved identities, each box of a named player with a
 # roster number is labelled with that number on the window where the zero-shot reader finds it at

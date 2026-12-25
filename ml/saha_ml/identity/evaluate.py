@@ -78,6 +78,9 @@ def _numbers_info(match_id: str) -> dict[str, Any] | None:
     out = {k: info.get(k) for k in ("created_at", "reader", "confident_reads", "crops")}
     if load_box_numbers(match_id) is not None:  # the votes are on every box's reads
         out["boxes"] = {k: info["boxes"].get(k) for k in ("boxes", "confident_reads")}
+    from saha_ml.numbers.config import load_numbers_config
+
+    out["common"] = load_numbers_config().common_numbers  # count only where the look agrees
     return out
 
 
