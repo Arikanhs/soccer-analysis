@@ -68,8 +68,9 @@ def _centroid(emb: np.ndarray, rows: list[int]) -> np.ndarray:
 
 
 def load_gallery(exclude: str | None = None) -> dict[str, Any]:
-    """Our named players: names, and one centroid per (player, match); `exclude`, the match
-    being named, is left out and sets the space looks are compared in."""
+    """Our named players: names, and one centroid per named group of a checked match and per
+    (player, match) of the pieces answered yes on the teaching page; `exclude`, the match being
+    named, is left out and sets the space looks are compared in."""
     from saha_ml.identity.roster import canonical, load_roster
 
     roster = load_roster()
@@ -92,6 +93,25 @@ def load_gallery(exclude: str | None = None) -> dict[str, Any]:
         for g in named:
             name = canonical(g["name"], roster)
             mine = [r for t, p in g["pieces"] for r in rows.get(f"{t}:{p}", [])]
+            if not mine:
+                continue
+            centroids.append(_centroid(emb, mine))
+            owners.append(name)
+            sources.append(m)
+            if name not in names:
+                names.append(name)
+    from saha_ml.identity.teach import answered, taught_matches
+
+    for m in taught_matches():  # pieces the captain said are a player (`saha review teach`)
+        if m == exclude:
+            continue
+        yes = answered(m, "yes")
+        index = _crop_index(m, space=exclude) if yes else None
+        if index is None:
+            continue
+        rows, emb = index
+        for name, pieces in yes.items():
+            mine = [r for t, p in pieces for r in rows.get(f"{t}:{p}", [])]
             if not mine:
                 continue
             centroids.append(_centroid(emb, mine))

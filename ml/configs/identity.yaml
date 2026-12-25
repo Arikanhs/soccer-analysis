@@ -148,3 +148,16 @@ review:
 # holding this share of their boxes or more (smaller scraps aren't counted as a row).
 players:
   row_min_share: 0.05
+
+# `saha review teach`: per player, up to per_player pieces of unchecked matches (no saved
+# identities; never golden) to answer yes/no: pieces where the player's number was read, then
+# pieces whose look puts the player first or second at min_similarity or more (the gallery's
+# space), at most per_group from one of the stage's groups, with min_crops crops or more (
+# crops_shown shown). references: crops of the player from checked matches, shown above.
+teach:
+  per_player: 12
+  per_group: 2
+  min_crops: 4
+  min_similarity: 0.6
+  crops_shown: 6
+  references: 8

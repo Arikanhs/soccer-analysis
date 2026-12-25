@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from saha_ml.identity import freecheck as fc
 from saha_ml.identity.config import Bakeoff, Group
@@ -371,3 +372,48 @@ def test_each_player_is_scored_against_the_names_suggested_for_their_rows() -> N
     assert (a.read, a.own_reads) == (2, 1) and (b.read, b.own_reads) == (1, 0)
     s = a.summary(fps=1 / 60)  # one box a minute
     assert s["named_right"] == 0.75 and s["right_when_named"] == 0.6 and s["minutes"] == 4.0
+
+
+def test_teaching_answers_keep_the_latest_and_drop_a_piece_said_to_be_two_players(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from saha_ml.identity import teach
+
+    monkeypatch.setattr(teach, "data_dir", lambda: tmp_path)
+    monkeypatch.setattr("saha_ml.identity.roster.load_roster", lambda: [])
+    teach.save_answer("m", (1, 0), "A", "no")
+    teach.save_answer("m", (1, 0), "A", "yes")  # changed their mind: yes
+    teach.save_answer("m", (2, 0), "A", "yes")
+    teach.save_answer("m", (2, 0), "B", "yes")  # one piece, two players: left out
+    teach.save_answer("m", (3, 0), "B", "no")
+    teach.save_answer("m", (4, 0), "B", "unsure")
+    assert teach.answered("m", "yes") == {"A": [(1, 0)]}
+    assert teach.answered("m", "no") == {"B": [(3, 0)]}
+    with pytest.raises(ValueError):
+        teach.save_answer("m", (5, 0), "A", "maybe")
+
+
+def test_a_piece_said_not_to_be_a_player_is_taught_apart_from_that_player_only() -> None:
+    from saha_ml.identity.config import Head, HeadNames, load_identity_config
+    from saha_ml.identity.head import NOT, _named_batch
+
+    cfg = Head.model_validate({
+        **load_identity_config().head.model_dump(),
+        "crops_per_piece": 2,
+        "names": HeadNames(share=1.0, names_per_batch=2, pieces_per_name=1).model_dump(),
+    })  # fmt: skip
+    by_name = {
+        "A": [(0, np.array([0, 1]))],
+        "B": [(0, np.array([2, 3]))],
+        NOT + "A": [(0, np.array([4, 5]))],
+    }
+    parts, same, differ = _named_batch(by_name, cfg, np.random.default_rng(0))
+    rows = np.concatenate([r for _, r in parts])
+    who = {0: "A", 1: "A", 2: "B", 3: "B", 4: "notA", 5: "notA"}
+    lab = [who[int(r)] for r in rows]
+    for i, a in enumerate(lab):
+        for j, b in enumerate(lab):
+            assert same[i, j] == (a == b)
+            # the "not A" piece is two people with A, and unknown against B
+            want = ((a != b) and "notA" not in (a, b)) or {a, b} == {"A", "notA"}
+            assert differ[i, j] == want, (a, b)

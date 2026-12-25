@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Teach our players</title>
+<style>
+  :root { --ink: #1d232a; --muted: #66707a; --line: #dde1e5; --bg: #f6f7f8; --card: #fff; --sel: #1f6feb; --yes: #2e7d32; --no: #c62828; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); }
+  header { position: sticky; top: 0; z-index: 5; background: var(--card); border-bottom: 1px solid var(--line); padding: 10px 16px; display: flex; gap: 16px; align-items: center; }
+  header h1 { font-size: 16px; margin: 0; }
+  #status { color: var(--muted); }
+  .layout { display: grid; grid-template-columns: 220px 1fr; min-height: calc(100vh - 50px); }
+  nav { border-right: 1px solid var(--line); background: var(--card); padding: 8px; }
+  nav button { display: flex; width: 100%; justify-content: space-between; gap: 6px; border: 0; background: none; padding: 6px 8px; border-radius: 6px; cursor: pointer; font: inherit; text-align: left; }
+  nav button.on { background: var(--ink); color: #fff; }
+  nav .left { color: var(--muted); font-size: 12px; }
+  nav button.on .left { color: #ddd; }
+  main { padding: 14px 18px 80px; }
+  h2 { font-size: 18px; margin: 0 0 4px; }
+  .help { color: var(--muted); max-width: 900px; margin: 0 0 12px; }
+  .refs { display: flex; gap: 4px; flex-wrap: wrap; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin-bottom: 16px; }
+  .refs figure { margin: 0; text-align: center; font-size: 10px; color: var(--muted); }
+  img.crop { width: 64px; height: 128px; object-fit: cover; display: block; border-radius: 3px; background: #eee; }
+  .q { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin: 8px 0; display: grid; grid-template-columns: 1fr 170px; gap: 10px; align-items: center; }
+  .q.next { border-color: var(--sel); box-shadow: 0 0 0 2px #1f6feb33; }
+  .q .crops { display: flex; gap: 4px; flex-wrap: wrap; }
+  .q .info { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .q .btns { display: flex; flex-direction: column; gap: 6px; }
+  .q button { border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 6px; cursor: pointer; font: inherit; font-weight: 600; }
+  .q button.yes.on { background: var(--yes); color: #fff; border-color: var(--yes); }
+  .q button.no.on { background: var(--no); color: #fff; border-color: var(--no); }
+  .q button.unsure.on { background: var(--muted); color: #fff; border-color: var(--muted); }
+  .q.done { opacity: .55; }
+  .empty { color: var(--muted); }
+  button.primary { background: var(--sel); color: #fff; border: 0; border-radius: 6px; padding: 6px 14px; cursor: pointer; font-weight: 600; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Teach the models our players</h1>
+  <span id="status">loading…</span>
+</header>
+<div class="layout">
+  <nav id="players"></nav>
+  <main id="main"></main>
+</div>
+<script>
+let state = null, current = 0;
+const answers = {};  // "match|t:p|player" -> answer
+const key = (q, p) => `${q.match}|${q.piece[0]}:${q.piece[1]}|${p}`;
+const img = (m, i) => `<img class="crop" loading="lazy" src="/crop/${m}/${i}.jpg">`;
+
+function left(p) { return p.questions.filter(q => !answers[key(q, p.name)]).length; }
+
+function nav() {
+  document.getElementById("players").innerHTML = state.players.map((p, i) =>
+    `<button class="${i === current ? "on" : ""}" onclick="pick(${i})"><span>${p.name}${p.number ? " #" + p.number : ""}</span>` +
+    `<span class="left">${p.questions.length ? left(p) + " left" : "none"}</span></button>`).join("");
+  const n = Object.keys(answers).length;
+  document.getElementById("status").textContent = `${n} answered this session · each answer is saved at once`;
+}
+
+function render() {
+  const p = state.players[current];
+  const next = p.questions.find(q => !answers[key(q, p.name)]);
+  const refs = p.references.map(r => `<figure>${img(r.match, r.crop)}${r.match.slice(5)}</figure>`).join("");
+  const qs = p.questions.map((q, j) => {
+    const a = answers[key(q, p.name)];
+    const why = [q.number_reads ? `number ${p.number} read ${q.number_reads}×` : "", `looks ${Math.round(q.similarity * 100)}% like ${p.name}`, `${q.seconds} s`, q.match].filter(Boolean).join(" · ");
+    return `<div class="q ${a ? "done" : ""} ${q === next ? "next" : ""}">
+      <div><div class="crops">${q.crops.map(i => img(q.match, i)).join("")}</div><div class="info">${why}</div></div>
+      <div class="btns">${["yes", "no", "unsure"].map(v =>
+        `<button class="${v} ${a === v ? "on" : ""}" onclick="answer(${j}, '${v}')">${{yes: "Yes, " + p.name + " (Y)", no: "No (N)", unsure: "Not sure (U)"}[v]}</button>`).join("")}</div>
+    </div>`;
+  }).join("");
+  document.getElementById("main").innerHTML = `
+    <h2>Is this ${p.name}${p.number ? " (#" + p.number + ")" : ""}?</h2>
+    <p class="help">Above: ${p.name} on matches you checked. Below: pieces from matches you haven't checked that may be ${p.name}. Answer each one; "No" helps as much as "Yes". ${p.examples} examples of ${p.name} so far.</p>
+    <div class="refs">${refs || '<span class="empty">no checked examples yet</span>'}</div>
+    ${qs || '<p class="empty">No questions for this player now.</p>'}
+    <p><button class="primary" onclick="pick(${(current + 1) % state.players.length})">Next player →</button></p>`;
+  nav();
+}
+
+function pick(i) { current = i; render(); window.scrollTo(0, 0); }
+
+async function answer(j, v) {
+  const p = state.players[current], q = p.questions[j];
+  const r = await fetch("/api/answer", {method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({match: q.match, piece: q.piece, player: p.name, answer: v})});
+  if (!r.ok) { alert("Not saved: " + await r.text()); return; }
+  answers[key(q, p.name)] = v;
+  render();
+  const nextCard = document.querySelector(".q.next");
+  if (nextCard) nextCard.scrollIntoView({block: "center", behavior: "smooth"});
+}
+
+document.addEventListener("keydown", e => {
+  const v = {y: "yes", n: "no", u: "unsure"}[e.key.toLowerCase()];
+  if (!v || !state) return;
+  const p = state.players[current];
+  const j = p.questions.findIndex(q => !answers[key(q, p.name)]);
+  if (j >= 0) answer(j, v);
+});
+
+fetch("/api/state").then(r => r.json()).then(s => { state = s; current = 0; render(); });
+</script>
+</body>
+</html>

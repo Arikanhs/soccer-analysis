@@ -1,9 +1,10 @@
 """`saha numbers train <run>`: the shirt-number reader taught our shirts with the captain's names.
 
-Labels come free from the captain's names and the roster (data/roster.json, never in git). On a
-training match with saved identities, every box the numbers stage reads (`box_rows`: our team's
-croppable boxes) is cached from the video: its top `tune.torso` share, full width, at full
-resolution (identity/number_torsos.parquet). The zero-shot reader then scores each box on each
+Labels come free from the captain's names and the roster (data/roster.json, never in git): on a
+training match with saved identities, its named players; on an unchecked training match, the
+pieces answered yes on the teaching page (`saha review teach`; taught on, never checked). Every
+box the numbers stage reads (`box_rows`: our team's croppable boxes) is cached from the video:
+its top `tune.torso` share, full width, at full resolution (identity/number_torsos.parquet). The zero-shot reader then scores each box on each
 window: its own read, and the probability of exactly the roster number of the player the captain
 named there. A box whose number is at least `tune.min_label_probability` likely on a window is
 labelled with that number on that window. Other boxes of named players are left out (a number not
@@ -261,14 +262,19 @@ def match_data(match_id: str, cfg: NumbersConfig, log: Callable[[str], None] = p
 
     table = torsos(match_id, cfg, log)
     rows = table["row"].to_numpy()
-    labels = json.loads(labels_path(match_id).read_text())
     roster = load_roster()
-    who = {
-        (int(t), int(p)): canonical(g["name"], roster)
-        for g in labels["groups"]
-        if g.get("name") and g.get("team") == labels.get("ours")
-        for t, p in g["pieces"]
-    }
+    if labels_path(match_id).exists():
+        labels = json.loads(labels_path(match_id).read_text())
+        who = {
+            (int(t), int(p)): canonical(g["name"], roster)
+            for g in labels["groups"]
+            if g.get("name") and g.get("team") == labels.get("ours")
+            for t, p in g["pieces"]
+        }
+    else:  # an unchecked match: the pieces answered yes on the teaching page
+        from saha_ml.identity.teach import answered
+
+        who = {tp: name for name, pieces in answered(match_id, "yes").items() for tp in pieces}
     b = pq.read_table(identity_dir(match_id) / BOXES, columns=["track_id", "piece", "group"])
     track, piece, group = (b[c].to_pylist() for c in ("track_id", "piece", "group"))
     names = [who.get((int(track[r]), int(piece[r]))) for r in rows]
@@ -590,21 +596,28 @@ def run_train(
         raise RuntimeError("the reader is taught on training matches only, never golden")
     if not matches:
         raise RuntimeError("no training match has saved identities")
+    from saha_ml.identity.teach import answered, taught_matches
+
+    golden = set(golden_matches())
+    extra = [  # unchecked matches with pieces answered yes: taught on, never checked
+        m for m in taught_matches() if m not in matches and m not in golden and answered(m, "yes")
+    ]
     device = pick_device(cfg.device)
     model, tokenizer = load_reader(cfg, device, zero_shot=True)
     start = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
     data: dict[str, MatchData] = {}
     labels: dict[str, dict[str, Any]] = {}
     zero_shot: dict[str, dict[str, Any]] = {}
-    for m in matches:
+    for m in [*matches, *extra]:
         d = match_data(m, cfg, log)
         began = time.monotonic()
         d.scores = score(
             d.jpegs, d.number, decoys(d.number, cfg.tune.seed), model, tokenizer, cfg, device
         )
         labels[m] = make_labels(d, cfg.tune)
-        bar = cfg.model_copy(update={"min_confidence": cfg.tune.zero_shot_min_confidence})
-        zero_shot[m] = check(d, *best_reads(d.scores), bar)
+        if m in matches:
+            bar = cfg.model_copy(update={"min_confidence": cfg.tune.zero_shot_min_confidence})
+            zero_shot[m] = check(d, *best_reads(d.scores), bar)
         data[m] = d
         c = labels[m]
         log(
@@ -618,7 +631,7 @@ def run_train(
         for test in matches:
             log(f"reader without {test}:")
             taught = train(
-                [data[m] for m in matches if m != test], start, tokenizer, cfg, device, log
+                [d for m, d in data.items() if m != test], start, tokenizer, cfg, device, log
             )
             without[test] = {k: v.detach().cpu() for k, v in taught.state_dict().items()}
             held_out[test] = check(
@@ -650,6 +663,7 @@ def run_train(
         "zero_shot_min_confidence": cfg.tune.zero_shot_min_confidence,
         "vote": cfg.vote.model_dump(),
         "matches": matches,
+        "taught_also": extra,  # unchecked matches' pieces answered yes (`saha review teach`)
         "labels": labels,
         "zero_shot": zero_shot,
         "held_out": held_out,

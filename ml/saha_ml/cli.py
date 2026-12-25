@@ -565,20 +565,29 @@ def render_coverage(
 
 @app.command()
 def review(
-    what: Annotated[str, typer.Argument(help="What to review: identities")],
-    match: Annotated[str, typer.Argument(help="Match id")],
-    port: Annotated[int, typer.Option("--port", help="Port on localhost")] = 8765,
+    what: Annotated[str, typer.Argument(help="What to review: identities or teach")],
+    match: Annotated[str | None, typer.Argument(help="Match id (identities only)")] = None,
+    port: Annotated[
+        int | None, typer.Option("--port", help="Port on localhost (8765; teach 8766)")
+    ] = None,
     no_open: Annotated[bool, typer.Option("--no-open", help="Don't open the browser")] = False,
 ) -> None:
-    """Open a local review tool on localhost. identities: check and fix who is who in a match
-    (name our players, move pieces, merge groups); Save writes labels/identities.json."""
-    if what != "identities":
-        typer.echo(f"error: nothing to review called {what!r}; try identities", err=True)
+    """Open a local review tool on localhost. identities <match>: check and fix who is who in a
+    match (name our players, move pieces, merge groups); Save writes labels/identities.json.
+    teach: yes/no questions about pieces of unchecked matches that may be each of our players;
+    each answer is saved at once to that match's labels/teach.json."""
+    if what == "teach":
+        from saha_ml.identity.teach import serve as teach
+
+        teach(port=port or 8766, open_browser=not no_open, log=typer.echo)
+        return
+    if what != "identities" or not match:
+        typer.echo("error: try `saha review identities <match>` or `saha review teach`", err=True)
         raise typer.Exit(1)
     from saha_ml.review.identities import serve
 
     try:
-        serve(match, port=port, open_browser=not no_open, log=typer.echo)
+        serve(match, port=port or 8765, open_browser=not no_open, log=typer.echo)
     except RuntimeError as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from exc

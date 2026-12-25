@@ -97,6 +97,17 @@ class Players(ConfigModel):
     row_min_share: float = Field(gt=0, lt=1)
 
 
+class Teach(ConfigModel):
+    """`saha review teach`: yes/no questions about pieces of unchecked matches."""
+
+    per_player: int = Field(ge=1)
+    per_group: int = Field(ge=1)
+    min_crops: int = Field(ge=1)
+    min_similarity: float = Field(ge=-1, le=1)
+    crops_shown: int = Field(ge=1)
+    references: int = Field(ge=1)
+
+
 class IdentityConfig(ConfigModel):
     every_n_frames: int = Field(ge=1)
     min_height_px: float = Field(gt=0)
@@ -117,6 +128,7 @@ class IdentityConfig(ConfigModel):
     gallery: Gallery
     review: Review
     players: Players
+    teach: Teach
 
     @model_validator(mode="after")
     def _known(self) -> IdentityConfig:

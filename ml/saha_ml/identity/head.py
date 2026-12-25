@@ -86,32 +86,46 @@ def match_data(match_id: str, cfg: IdentityConfig, names: Sequence[str]) -> dict
     }
 
 
+NOT = "not:"  # a piece the captain said isn't this player (the teaching page)
+
+
 def named_pieces(match_id: str) -> list[tuple[str, np.ndarray]]:
     """The captain's named pieces of our team on a match: (name in the roster's spelling, its
-    crops' rows) per piece with two crops or more; empty without saved identities."""
+    crops' rows) per piece with two crops or more. On a checked match, its saved identities; on
+    an unchecked one, the teaching page's answers: "yes" pieces under the player's name, "no"
+    pieces under NOT + the name."""
     from saha_ml.identity.crops import load_crops
     from saha_ml.identity.roster import canonical, load_roster
     from saha_ml.identity.split import crop_pieces
+    from saha_ml.identity.teach import answered
     from saha_ml.review.identities import labels_path
 
     path = labels_path(match_id)
     crops = load_crops(match_id)
-    if not path.exists() or crops is None:
+    if crops is None:
         return []
-    labels = json.loads(path.read_text())
     rows: dict[tuple[int, int], list[int]] = {}
     keys = zip(crops["track_id"].to_numpy(), crop_pieces(match_id, crops), strict=True)
     for i, (t, p) in enumerate(keys):
         rows.setdefault((int(t), int(p)), []).append(i)
     roster = load_roster()
+    named: list[tuple[str, list[tuple[int, int]]]] = []
+    if path.exists():
+        labels = json.loads(path.read_text())
+        for g in labels["groups"]:
+            if g.get("name") and g.get("team") == labels.get("ours"):
+                named.append(
+                    (canonical(g["name"], roster), [(int(t), int(p)) for t, p in g["pieces"]])
+                )
+    else:  # an unchecked match: the pieces answered on the teaching page
+        named += [(n, ps) for n, ps in answered(match_id, "yes").items()]
+        named += [(NOT + n, ps) for n, ps in answered(match_id, "no").items()]
     out = []
-    for g in labels["groups"]:
-        if g.get("name") and g.get("team") == labels.get("ours"):
-            name = canonical(g["name"], roster)
-            for t, p in g["pieces"]:
-                r = rows.get((int(t), int(p)), [])
-                if len(r) >= 2:
-                    out.append((name, np.asarray(r)))
+    for name, pieces in named:
+        for t, p in pieces:
+            r = rows.get((t, p), [])
+            if len(r) >= 2:
+                out.append((name, np.asarray(r)))
     return out
 
 
@@ -149,20 +163,27 @@ def _named_batch(
     by_name: dict[str, list[tuple[int, np.ndarray]]], cfg: Head, rng: np.random.Generator
 ) -> tuple[list[tuple[int, np.ndarray]], np.ndarray, np.ndarray]:
     """A batch of named players' pieces from any training match: (match, crop rows) parts,
-    same person (same name), two people (different names)."""
+    same person (same name), two people (different names, or a piece said not to be that
+    player against the player's pieces)."""
     assert cfg.names is not None
-    names = sorted(by_name)
-    parts, lab = [], []
+    names = sorted(n for n in by_name if not n.startswith(NOT))
+    parts, lab, not_of = [], [], []
     for n in rng.permutation(len(names))[: cfg.names.names_per_batch]:
-        pieces = by_name[names[int(n)]]
-        for j in rng.permutation(len(pieces))[: cfg.names.pieces_per_name]:
-            m, rows = pieces[int(j)]
-            pick = rng.choice(rows, min(cfg.crops_per_piece, len(rows)), replace=False)
-            parts.append((m, pick))
-            lab += [names[int(n)]] * len(pick)
-    lab_a = np.asarray(lab, object)
+        name = names[int(n)]
+        for neg, pieces in ((False, by_name[name]), (True, by_name.get(NOT + name, []))):
+            for j in rng.permutation(len(pieces))[: cfg.names.pieces_per_name]:
+                m, rows = pieces[int(j)]
+                pick = rng.choice(rows, min(cfg.crops_per_piece, len(rows)), replace=False)
+                parts.append((m, pick))
+                # a piece that isn't `name` is only itself: two people with `name`, no one else
+                lab += [f"{NOT}{name}:{len(parts)}" if neg else name] * len(pick)
+                not_of += [name if neg else None] * len(pick)
+    lab_a, not_a = np.asarray(lab, object), np.asarray(not_of, object)
+    real = np.array([v is None for v in not_of])
     same = lab_a[:, None] == lab_a[None, :]
-    return parts, same, ~same
+    differ = real[:, None] & real[None, :] & ~same
+    against = (not_a[:, None] == lab_a[None, :]) & real[None, :]
+    return parts, same, differ | against | against.T
 
 
 def train(
@@ -185,7 +206,7 @@ def train(
     for m, pieces in enumerate(named if named and cfg.names else []):
         for name, rows in pieces:
             by_name.setdefault(name, []).append((m, rows))
-    if len(by_name) < 2:
+    if sum(not n.startswith(NOT) for n in by_name) < 2:
         by_name = {}  # names need two players or more to tell apart
     head.train()
     for step in range(cfg.steps):
@@ -267,7 +288,13 @@ def run_train_head(
     data = {m: match_data(m, cfg, cfg.head.of) for m in matches}
     named = {m: named_pieces(m) for m in matches} if cfg.head.names else {}
     names = {
-        m: {"players": len({n for n, _ in v}), "pieces": len(v)} for m, v in named.items() if v
+        m: {
+            "players": len({n for n, _ in v if not n.startswith(NOT)}),
+            "pieces": sum(not n.startswith(NOT) for n, _ in v),
+            "not_pieces": sum(n.startswith(NOT) for n, _ in v),
+        }
+        for m, v in named.items()
+        if v
     }
     for m, c in names.items():
         log(f"the captain's names on {m}: {c['players']} players, {c['pieces']} pieces")
