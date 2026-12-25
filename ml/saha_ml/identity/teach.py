@@ -551,6 +551,101 @@ def build_state(
     return {"players": out_players, "answers_so_far": done}, crops_of
 
 
+def save_from_page(body: dict[str, Any], crops_of: dict[str, dict[int, bytes]]) -> Path:
+    """Saves an answer the page sent: on a quick row (kind "quick") to the match's quick
+    answers, else to its teaching answers. Only matches the page shows are taken."""
+    not_frames = [int(f) for f in body.get("not_frames") or []]
+    if body.get("kind") == "quick":
+        from saha_ml.identity.quick import save_answer as save_quick
+
+        if f"{body['match']}~quick" not in crops_of:
+            raise ValueError(f"no quick crops shown for {body['match']}")
+        return save_quick(body["match"], body["player"], body["crops"], body["answer"], not_frames)
+    if body["match"] not in crops_of:
+        raise ValueError(f"no questions on {body['match']}")
+    return save_answer(
+        body["match"], tuple(body["piece"]), body["player"], body["answer"], not_frames
+    )
+
+
+class QuickRows:
+    """More rows of a quick match's crops while the page runs: by the player's yes crops on
+    the match, or from one of its look groups ("people in this match")."""
+
+    def __init__(self, crops_of: dict[str, dict[int, bytes]]) -> None:
+        from saha_ml.identity.config import load_identity_config
+        from saha_ml.identity.roster import load_roster
+
+        self.crops_of = crops_of
+        self.cfg = load_identity_config()
+        self.roster = load_roster()
+        self.data: dict[str, dict[str, Any]] = {}
+
+    def _match(self, match: str) -> dict[str, Any]:
+        from saha_ml.identity.quick import gallery_space, load_quick
+        from saha_ml.ingest.pipeline import load_ingested
+
+        if f"{match}~quick" not in self.crops_of:
+            raise ValueError(f"no quick crops shown for {match}")
+        if match not in self.data:
+            table = load_quick(match)
+            assert table is not None
+            self.data[match] = {
+                "emb": gallery_space(match),
+                "frame": table["frame"].to_numpy(),
+                "fps": load_ingested(match).video.fps_value,
+                "jpegs": table["jpeg"],
+            }
+        return self.data[match]
+
+    def _show(self, match: str, crops: Sequence[int]) -> None:
+        jpegs = self._match(match)["jpegs"]
+        self.crops_of[f"{match}~quick"].update({i: jpegs[i].as_py() for i in crops})
+
+    def more(self, match: str, player: str) -> dict[str, Any] | None:
+        from saha_ml.identity.quick import more_like_yes
+        from saha_ml.identity.roster import canonical
+
+        d = self._match(match)
+        row = more_like_yes(
+            match, canonical(player, self.roster), d["emb"], d["frame"], d["fps"],
+            set(self.crops_of[f"{match}~quick"]), self.cfg,
+        )  # fmt: skip
+        if row:
+            self._show(match, row["crops"])
+        return row
+
+    def people(self, match: str) -> list[dict[str, Any]]:
+        from saha_ml.identity.quick import people
+
+        d = self._match(match)
+        if "groups" not in d:
+            d["groups"] = people(d["emb"], self.cfg.quick.people_groups)[1]
+        q = self.cfg.quick
+        out = []
+        for g, crops in enumerate(d["groups"]):
+            if len(crops) >= q.min_group_crops:
+                shown = crops[: q.group_shown]
+                self._show(match, shown)
+                out.append({"id": g, "crops": shown, "size": len(crops)})
+        return out
+
+    def group(self, match: str, player: str, g: int) -> dict[str, Any] | None:
+        from saha_ml.identity.quick import group_row
+        from saha_ml.identity.roster import canonical
+
+        d = self._match(match)
+        if "groups" not in d:
+            self.people(match)
+        row = group_row(
+            match, canonical(player, self.roster), d["groups"][g], d["frame"], d["fps"],
+            set(), self.cfg,
+        )  # fmt: skip
+        if row:
+            self._show(match, row["crops"])
+        return row
+
+
 def serve(
     *,
     port: int = 8766,
@@ -560,35 +655,13 @@ def serve(
 ) -> None:
     from urllib.parse import parse_qs, urlparse
 
-    from saha_ml.identity.config import load_identity_config
-    from saha_ml.identity.quick import gallery_space, load_quick, more_like_yes
-    from saha_ml.identity.roster import canonical, load_roster
-    from saha_ml.ingest.pipeline import load_ingested
+    from saha_ml.identity.quick import quick_matches
 
     state, crops_of = build_state(log, players)
+    state["quick_matches"] = [m for m in quick_matches() if f"{m}~quick" in crops_of]
     page = PAGE.read_bytes()
     lock = threading.Lock()
-    cfg = load_identity_config()
-    roster = load_roster()
-    quick: dict[str, tuple[np.ndarray, np.ndarray, float, Any]] = {}  # looks, frames, fps, jpegs
-
-    def more(match: str, player: str) -> dict[str, Any] | None:
-        """Another row of quick crops for the player, by their yes crops on this match."""
-        src = f"{match}~quick"
-        if src not in crops_of:
-            raise ValueError(f"no quick crops shown for {match}")
-        if match not in quick:
-            table = load_quick(match)
-            assert table is not None
-            quick[match] = (gallery_space(match), table["frame"].to_numpy(),
-                            load_ingested(match).video.fps_value, table["jpeg"])  # fmt: skip
-        emb, frame, fps, jpegs = quick[match]
-        row = more_like_yes(
-            match, canonical(player, roster), emb, frame, fps, set(crops_of[src]), cfg
-        )
-        if row:
-            crops_of[src].update({i: jpegs[i].as_py() for i in row["crops"]})
-        return row
+    rows = QuickRows(crops_of)
 
     class Handler(BaseHTTPRequestHandler):
         def _send(self, status: int, body: bytes, kind: str, cache: bool = False) -> None:
@@ -599,32 +672,38 @@ def serve(
             self.end_headers()
             self.wfile.write(body)
 
+        def _json(self, data: Any) -> None:
+            self._send(HTTPStatus.OK, json.dumps(data, ensure_ascii=False).encode(),
+                       "application/json")  # fmt: skip
+
         def do_GET(self) -> None:
-            if self.path in ("/", "/index.html"):
-                self._send(HTTPStatus.OK, page, "text/html; charset=utf-8")
-            elif self.path == "/api/state":
-                self._send(
-                    HTTPStatus.OK,
-                    json.dumps(state, ensure_ascii=False).encode(),
-                    "application/json",
-                )
-            elif self.path.startswith("/api/more?"):
-                q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
-                try:
+            path = urlparse(self.path).path
+            q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
+            try:
+                if path in ("/", "/index.html"):
+                    self._send(HTTPStatus.OK, page, "text/html; charset=utf-8")
+                elif path == "/api/state":
+                    self._json(state)
+                elif path == "/api/more":
                     with lock:
-                        row = more(q["match"], q["player"])
-                    self._send(HTTPStatus.OK, json.dumps({"row": row}).encode(), "application/json")
-                except (KeyError, ValueError) as exc:
-                    self._send(HTTPStatus.BAD_REQUEST, str(exc).encode(), "text/plain")
-            elif self.path.startswith("/crop/"):
-                m, _, name = self.path.removeprefix("/crop/").partition("/")
-                try:
-                    body = crops_of[m][int(name.removesuffix(".jpg"))]
-                    self._send(HTTPStatus.OK, body, "image/jpeg", cache=True)
-                except (KeyError, ValueError):
-                    self._send(HTTPStatus.NOT_FOUND, b"no such crop", "text/plain")
-            else:
-                self._send(HTTPStatus.NOT_FOUND, b"not found", "text/plain")
+                        self._json({"row": rows.more(q["match"], q["player"])})
+                elif path == "/api/people":
+                    with lock:
+                        self._json({"groups": rows.people(q["match"])})
+                elif path == "/api/group":
+                    with lock:
+                        self._json({"row": rows.group(q["match"], q["player"], int(q["id"]))})
+                elif path.startswith("/crop/"):
+                    m, _, name = path.removeprefix("/crop/").partition("/")
+                    try:
+                        body = crops_of[m][int(name.removesuffix(".jpg"))]
+                        self._send(HTTPStatus.OK, body, "image/jpeg", cache=True)
+                    except (KeyError, ValueError):
+                        self._send(HTTPStatus.NOT_FOUND, b"no such crop", "text/plain")
+                else:
+                    self._send(HTTPStatus.NOT_FOUND, b"not found", "text/plain")
+            except (KeyError, ValueError, IndexError) as exc:
+                self._send(HTTPStatus.BAD_REQUEST, str(exc).encode(), "text/plain")
 
         def do_POST(self) -> None:
             if self.path != "/api/answer":
@@ -632,26 +711,8 @@ def serve(
                 return
             try:
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
-                if body["match"] not in crops_of:
-                    raise ValueError(f"no questions on {body['match']}")
-                not_frames = [int(f) for f in body.get("not_frames") or []]
-                if body.get("kind") == "quick":
-                    from saha_ml.identity.quick import save_answer as save_quick
-
-                    if f"{body['match']}~quick" not in crops_of:
-                        raise ValueError(f"no quick crops shown for {body['match']}")
-                    with lock:
-                        save_quick(
-                            body["match"], body["player"], body["crops"], body["answer"],
-                            not_frames,
-                        )  # fmt: skip
-                    self._send(HTTPStatus.OK, b'{"ok": true}', "application/json")
-                    return
                 with lock:
-                    save_answer(
-                        body["match"], tuple(body["piece"]), body["player"], body["answer"],
-                        not_frames,
-                    )  # fmt: skip
+                    save_from_page(body, crops_of)
                 self._send(HTTPStatus.OK, b'{"ok": true}', "application/json")
             except (ValueError, KeyError, TypeError, OSError) as exc:
                 self._send(HTTPStatus.BAD_REQUEST, str(exc).encode(), "text/plain")

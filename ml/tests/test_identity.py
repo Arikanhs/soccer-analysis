@@ -603,3 +603,42 @@ def test_more_quick_crops_are_found_by_the_players_yes_crops_on_the_same_match(
     row = quick.more_like_yes("m", "A", emb, frame, 30.0, set(), cfg)
     assert row is not None and row["crops"] == [2, 4] and row["basis"] == "match"
     assert quick.more_like_yes("m", "A", emb, frame, 30.0, {2, 3, 4}, cfg) is None  # shown
+
+
+def test_the_page_saves_a_quick_answer_to_its_own_file_and_refuses_matches_not_shown(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from saha_ml.identity import quick, teach
+
+    monkeypatch.setattr(quick, "match_dir", lambda m: tmp_path / m)
+    monkeypatch.setattr(quick, "created_at", lambda m: "made")
+    monkeypatch.setattr(teach, "data_dir", lambda: tmp_path)
+    monkeypatch.setattr("saha_ml.ingest.sampler.golden_matches", lambda: [])
+    monkeypatch.setattr("saha_ml.identity.roster.load_roster", lambda: [])
+    crops_of: dict[str, dict[int, bytes]] = {"m~quick": {1: b"", 2: b""}, "u": {}}
+    body = {"match": "m", "piece": ["q", 1], "player": "A", "answer": "yes", "not_frames": [2],
+            "kind": "quick", "crops": [1, 2]}  # fmt: skip
+    teach.save_from_page(body, crops_of)  # was refused: "no questions on m" (2026-12-25)
+    assert quick.crop_answers("m") == {(1, "A"): "yes", (2, "A"): "no"}
+    teach.save_from_page({"match": "u", "piece": [5, 0], "player": "A", "answer": "no"}, crops_of)
+    assert teach.latest(teach.load_answers("u")) == {(5, 0, "A"): "no"}
+    for bad in ({**body, "match": "x"}, {"match": "x", "piece": [5, 0], "player": "A",
+                                          "answer": "no"}):  # fmt: skip
+        with pytest.raises(ValueError):
+            teach.save_from_page(bad, crops_of)
+
+
+def test_people_in_a_match_are_look_groups_biggest_first_most_central_first() -> None:
+    from saha_ml.identity.quick import people
+
+    rng = np.random.default_rng(0)
+    a = np.array([1.0, 0, 0]) + rng.normal(0, 0.01, (30, 3))
+    b = np.array([0, 1.0, 0]) + rng.normal(0, 0.01, (10, 3))
+    emb = np.concatenate([a, b])
+    emb /= np.linalg.norm(emb, axis=1, keepdims=True)
+    labels, groups = people(emb, 2)
+    assert [len(g) for g in groups] == [30, 10]
+    assert set(groups[0]) == set(range(30)) and (labels[:30] == 0).all()
+    centre = emb[groups[0]].mean(0)
+    sims = emb[groups[0]] @ centre
+    assert sims[0] == sims.max()

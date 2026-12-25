@@ -45,6 +45,10 @@
   .q button.unsure.on { background: var(--muted); color: #fff; border-color: var(--muted); }
   .q.done:not(:hover) { opacity: .6; }
   .empty { color: var(--muted); }
+  .people { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin-bottom: 16px; }
+  .grp { display: inline-flex; gap: 2px; border: 2px solid var(--line); border-radius: 6px; padding: 2px; margin: 3px; cursor: pointer; }
+  .grp:hover { border-color: var(--sel); }
+  .grp img.crop { width: 40px; height: 80px; }
   button.primary { background: var(--sel); color: #fff; border: 0; border-radius: 6px; padding: 6px 14px; cursor: pointer; font-weight: 600; }
 </style>
 </head>
@@ -69,6 +73,7 @@ const open = (q, name) => !answers[key(q, name)] && !other(q, name);
 const pct = v => v === null || v === undefined ? "" : Math.round(v * 100) + "%";
 const img = (m, i) => `<img class="crop" loading="lazy" src="/crop/${m}/${i}.jpg">`;
 let saved = 0;
+const peopleOf = {};  // quick match -> its look groups
 
 function left(p) { return p.questions.filter(q => open(q, p.name)).length; }
 
@@ -92,6 +97,7 @@ function card(q, p, j, list, next) {
     : q.kind === "quick"
     ? [`new match ${q.match}: ${q.crops.length} moments, one crop each`, q.basis === "match"
         ? `like the ${p.name} you kept in this match (${Math.round(q.similarity * 100)}%)`
+        : q.basis === "group" ? `the person you picked among the people of this match`
         : `looks ${Math.round(q.similarity * 100)}% like ${p.name}`].join(" · ")
     : [q.row_named ? `already named ${p.name}: confirm` : "", q.number_reads ? `number ${p.number} read ${q.number_reads}×` : "", q.similarity ? `looks ${Math.round(q.similarity * 100)}% like ${p.name}` : "", `${q.seconds} s`, q.match].filter(Boolean).join(" · ");
   const crops = q.crops.map((c, i) =>
@@ -124,6 +130,7 @@ function render() {
       If most of the row is someone else, answer "No". "No" helps as much as "Yes".
       ${p.named_right !== null && p.focus ? `${p.name} is named right ${pct(p.named_right)} of the time now; ` : ""}${p.examples} examples so far.</p>
     <div class="refs">${refs || '<span class="empty">no checked examples (golden is never shown here)</span>'}</div>
+    ${(state.quick_matches || []).map(m => peopleSection(p, m)).join("")}
     ${flagged ? `<h4>Pieces from the strip you flagged (${p.flagged.length})</h4><p class="help">Each row is one piece. Click every crop that isn't ${p.name}, or answer "No" if none of it is ${p.name}.</p>${flagged}` : ""}
     ${p.focus ? (qs || '<p class="empty">No new questions for this player: nothing on the unchecked matches looks like them or reads their number.</p>') : ""}
     ${p.earlier.length ? `<h4>Your earlier "yes" answers (${p.earlier.length})</h4><p class="help">Click any crop that isn't ${p.name}; it's saved at once. Change the answer if the row is wrong.</p>${old}` : ""}
@@ -155,6 +162,34 @@ async function answer(list, j, v) {
   render();
   const nextCard = document.querySelector(".q.next");
   if (list === "questions" && nextCard) nextCard.scrollIntoView({block: "center", behavior: "smooth"});
+}
+
+function peopleSection(p, m) {
+  const g = peopleOf[m];
+  const body = g === undefined
+    ? `<button class="primary" onclick="loadPeople('${m}')">Show the people of ${m}</button>`
+    : g.map(x => `<div class="grp" title="${x.size} crops: click to see this person as a row" onclick="pickGroup('${m}', ${x.id})">${x.crops.map(c => img(m + "~quick", c)).join("")}</div>`).join("");
+  return `<h4>Can't find ${p.name} in the rows of ${m}? Click him among its people</h4>
+    <p class="help">Each box is one person by look in that match (crops most alike). Clicking one opens a row of its crops at the top of the questions: remove anyone who isn't ${p.name}, then answer. After a "Yes", more rows of ${p.name} from that match follow.</p>
+    <div class="people">${body}</div>`;
+}
+
+async function loadPeople(m) {
+  const r = await fetch(`/api/people?match=${encodeURIComponent(m)}`);
+  if (!r.ok) { alert("Couldn't load the people: " + await r.text()); return; }
+  peopleOf[m] = (await r.json()).groups;
+  render();
+}
+
+async function pickGroup(m, id) {
+  const p = state.players[current];
+  const r = await fetch(`/api/group?match=${encodeURIComponent(m)}&player=${encodeURIComponent(p.name)}&id=${id}`);
+  if (!r.ok) { alert("Couldn't open it: " + await r.text()); return; }
+  const row = (await r.json()).row;
+  if (!row) { alert("Nothing left to ask in that group for " + p.name); return; }
+  p.questions.unshift(row);
+  render();
+  document.querySelector(".q.next")?.scrollIntoView({block: "center", behavior: "smooth"});
 }
 
 async function moreLike(p, q) {  // the next row, by the crops kept as this player on this match

@@ -461,3 +461,56 @@ def more_like_yes(
     if not chosen:
         return None
     return quick_row(match_id, chosen, float(s_yes[chosen].mean()), "match")
+
+
+def people(emb: np.ndarray, k: int, seed: int = 0) -> tuple[np.ndarray, list[list[int]]]:
+    """The match's crops grouped by look into up to k people (k-means in the gallery's space): a
+    group per crop, and per group its crops most like its centre first; the biggest group first
+    (its number is its place in that order)."""
+    import cv2
+
+    k = max(1, min(k, len(emb)))
+    cv2.setRNGSeed(seed)
+    crit = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 50, 1e-4)
+    _, labels, centres = cv2.kmeans(
+        np.ascontiguousarray(emb, np.float32), k, None, crit, 3, cv2.KMEANS_PP_CENTERS
+    )
+    labels = labels.ravel()
+    groups = []
+    for g in range(k):
+        idx = np.flatnonzero(labels == g)
+        if len(idx):
+            c = centres[g] / max(float(np.linalg.norm(centres[g])), 1e-9)
+            groups.append([int(i) for i in idx[np.argsort(-(emb[idx] @ c))]])
+    groups.sort(key=len, reverse=True)
+    out = np.full(len(emb), -1)
+    for g, idx in enumerate(groups):
+        out[idx] = g
+    return out, groups
+
+
+def group_row(
+    match_id: str,
+    player: str,
+    crops: list[int],
+    frame: np.ndarray,
+    fps: float,
+    shown: Collection[int],
+    cfg: IdentityConfig,
+) -> dict[str, Any] | None:
+    """A row of one look group's crops (most like its centre first, at least `quick.min_gap_s`
+    apart, none answered for the player, said to be someone else or shown already), for the
+    captain to clean and answer: how a player is found on a match where no row showed them."""
+    last = crop_answers(match_id)
+    taken = {c for (c, _), a in last.items() if a == "yes"}
+    gap = cfg.quick.min_gap_s * fps
+    chosen: list[int] = []
+    for c in crops:
+        if c in taken or (c, player) in last or c in shown:
+            continue
+        if any(abs(int(frame[c]) - int(frame[o])) < gap for o in chosen):
+            continue
+        chosen.append(c)
+        if len(chosen) == cfg.quick.crops_per_row:
+            break
+    return quick_row(match_id, chosen, 0.0, "group") if chosen else None

@@ -193,3 +193,10 @@ quick:
   crops_per_row: 12
   rows_per_player: 3
   min_gap_s: 3.0
+  # "People in this match" on the teaching page: the crops grouped by look into up to
+  # people_groups groups (k-means), those of min_group_crops crops or more shown, each by
+  # group_shown crops; clicking one opens a row of its crops. A player's looks from other matches
+  # (other clothes) can miss them all; one click here gives rows by their own crops.
+  people_groups: 40
+  min_group_crops: 10
+  group_shown: 3
