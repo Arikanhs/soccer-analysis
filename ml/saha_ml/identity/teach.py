@@ -303,7 +303,7 @@ def build_state(
     from saha_ml.identity.roster import canonical, load_roster
     from saha_ml.ingest.pipeline import load_ingested
     from saha_ml.ingest.sampler import golden_matches
-    from saha_ml.numbers.vote import roster_numbers
+    from saha_ml.numbers.vote import own_numbers, roster_numbers
     from saha_ml.review.identities import labels_path
     from saha_ml.team.check import our_letter
 
@@ -311,7 +311,7 @@ def build_state(
     t, g_cfg = cfg.teach, cfg.gallery
     golden = set(golden_matches())
     roster = load_roster()
-    number_of = {n: k for k, names in roster_numbers().items() for n in names}
+    number_of = own_numbers()
     players = [p["name"] for p in roster]
     focus = focus_players(t.focus_below)
     if players_asked:

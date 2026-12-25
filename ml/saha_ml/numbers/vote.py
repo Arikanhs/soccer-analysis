@@ -33,9 +33,17 @@ def group_number(counts: Counter[str], cfg: Vote) -> tuple[str, int, float] | No
 
 
 def roster_numbers() -> dict[str, list[str]]:
-    """Shirt number -> the roster's players who wear it (empty without data/roster.json)."""
+    """Shirt number -> the roster's players who wear it (empty without data/roster.json): each
+    player's `number`, and the numbers in their `also` (other shirts they sometimes wear, like a
+    national team's 10 that two of ours own)."""
     out: dict[str, list[str]] = {}
     for p in load_roster():
-        if p.get("number") is not None:
-            out.setdefault(str(p["number"]), []).append(p["name"])
+        for n in (p.get("number"), *p.get("also", [])):
+            if n is not None and p["name"] not in out.get(str(n), []):
+                out.setdefault(str(n), []).append(p["name"])
     return out
+
+
+def own_numbers() -> dict[str, str]:
+    """Player -> the number they usually wear (the roster's `number`; not their `also`)."""
+    return {p["name"]: str(p["number"]) for p in load_roster() if p.get("number") is not None}

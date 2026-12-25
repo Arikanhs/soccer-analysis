@@ -154,7 +154,7 @@ def match_tally(match_id: str, row_min_share: float) -> tuple[dict[str, Tally], 
     from saha_ml.ingest.pipeline import load_ingested
     from saha_ml.numbers.config import load_numbers_config
     from saha_ml.numbers.read import load_box_numbers
-    from saha_ml.numbers.vote import roster_numbers
+    from saha_ml.numbers.vote import own_numbers
     from saha_ml.review.identities import labels_path
 
     labels = json.loads(labels_path(match_id).read_text())
@@ -185,7 +185,7 @@ def match_tally(match_id: str, row_min_share: float) -> tuple[dict[str, Tally], 
                 strict=True,
             )
         }  # fmt: skip
-    number_of = {n: k for k, names in roster_numbers().items() for n in names}
+    number_of = own_numbers()
     fps = load_ingested(match_id).video.fps_value
     return tally(person, group, suggest_names(match_id), row_min_share, reads, number_of), fps
 

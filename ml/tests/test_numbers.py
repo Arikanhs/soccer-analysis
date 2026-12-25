@@ -278,3 +278,18 @@ def test_a_common_number_counts_only_where_the_look_backs_one_of_its_wearers() -
     assert "g2" not in out  # the 10 doesn't count, and the look alone isn't sure enough
     plain = suggest({"g1": looks_ten1, "g2": looks_other}, gallery, **kw)
     assert plain["g2"].get("options") == ["Ten1", "Ten2"]  # without the rule: offered
+
+
+def test_a_shirt_a_player_wears_sometimes_makes_them_a_wearer_but_not_their_own_number(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from saha_ml.numbers import vote
+
+    roster = [
+        {"name": "A", "number": 3, "also": [10]},  # a national team's 10, sometimes
+        {"name": "B", "number": 10},
+        {"name": "C"},
+    ]
+    monkeypatch.setattr(vote, "load_roster", lambda: roster)
+    assert vote.roster_numbers() == {"3": ["A"], "10": ["A", "B"]}
+    assert vote.own_numbers() == {"A": "3", "B": "10"}  # labels and "own number read"

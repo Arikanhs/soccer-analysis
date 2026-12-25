@@ -257,7 +257,7 @@ def match_data(match_id: str, cfg: NumbersConfig, log: Callable[[str], None] = p
     from saha_ml.identity.crops import identity_dir
     from saha_ml.identity.group import BOXES
     from saha_ml.identity.roster import canonical, load_roster
-    from saha_ml.numbers.vote import roster_numbers
+    from saha_ml.numbers.vote import own_numbers
     from saha_ml.review.identities import labels_path
 
     table = torsos(match_id, cfg, log)
@@ -285,7 +285,7 @@ def match_data(match_id: str, cfg: NumbersConfig, log: Callable[[str], None] = p
     track, piece, group = (b[c].to_pylist() for c in ("track_id", "piece", "group"))
     names = [who.get((int(track[r]), int(piece[r]))) for r in rows]
     names = _without_removed(match_id, rows, names, b["frame"].to_numpy(), track, piece)
-    number_of = {n: k for k, ns in roster_numbers().items() for n in ns}
+    number_of = own_numbers()
     return MatchData(
         match_id,
         rows,
