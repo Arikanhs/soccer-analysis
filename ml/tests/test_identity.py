@@ -596,13 +596,19 @@ def test_more_quick_crops_are_found_by_the_players_yes_crops_on_the_same_match(
     })  # fmt: skip
     a, b = np.array([1.0, 0.0]), np.array([0.0, 1.0])
     near_a = np.array([0.9, 0.1]) / np.linalg.norm([0.9, 0.1])
-    emb = np.stack([a, b, near_a, near_a, near_a, b])
-    frame = np.array([0, 100, 200, 210, 400, 500])  # crops 2 and 3: within a second (30 fps)
+    nearest_a = np.array([0.99, 0.01]) / np.linalg.norm([0.99, 0.01])
+    emb = np.stack([a, b, near_a, near_a, near_a, b, nearest_a])
+    # crops 2 and 3 within a second of each other (30 fps); crop 6, the most alike, within a
+    # second of crop 0, kept as A: the same moment again, never shown (2026-12-25)
+    frame = np.array([0, 100, 200, 210, 400, 500, 20])
     assert quick.more_like_yes("m", "A", emb, frame, 30.0, set(), cfg) is None  # no yes yet
     quick.save_answer("m", "A", [0, 1], "yes", [1])  # crop 0 is A, crop 1 isn't
     row = quick.more_like_yes("m", "A", emb, frame, 30.0, set(), cfg)
     assert row is not None and row["crops"] == [2, 4] and row["basis"] == "match"
     assert quick.more_like_yes("m", "A", emb, frame, 30.0, {2, 3, 4}, cfg) is None  # shown
+    # a person picked among the match's people: the same new-moments rule
+    group = quick.group_row("m", "A", [6, 0, 2, 3, 4], frame, 30.0, set(), cfg)
+    assert group is not None and group["crops"] == [2, 4] and group["basis"] == "group"
 
 
 def test_the_page_saves_a_quick_answer_to_its_own_file_and_refuses_matches_not_shown(

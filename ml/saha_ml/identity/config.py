@@ -120,6 +120,7 @@ class Quick(ConfigModel):
     crops_per_row: int = Field(ge=1)
     rows_per_player: int = Field(ge=1)
     min_gap_s: float = Field(ge=0)
+    more_rows: int = Field(ge=1)
     people_groups: int = Field(ge=1)
     min_group_crops: int = Field(ge=1)
     group_shown: int = Field(ge=1)

@@ -185,14 +185,21 @@ teach:
 # or more becomes a crop (the min_height_px, max_overlap and edge_px above; no on-turf filter, which
 # needs the camera fit). The teaching page shows each player up to rows_per_player rows of
 # crops_per_row crops that look most like them (the player first or second at teach.min_similarity
-# or more, in the gallery's space), at least min_gap_s apart: many moments of the match.
+# or more, in the gallery's space).
 quick:
   every_s: 1.0
   min_score: 0.5
   kinds: [player, goalkeeper]
   crops_per_row: 12
   rows_per_player: 3
-  min_gap_s: 3.0
+  # Every row's crops are at least min_gap_s apart and from every crop already kept as the player
+  # on that match: new moments only (3 s until 2026-12-25, when the captain saw "the same
+  # pictures": on 2026-09-23, 81% of one player's 492 kept crops were under 5 s from the next).
+  min_gap_s: 15.0
+  # After a yes, another row by the crops kept as the player on that match, up to more_rows of
+  # them; one that comes back "no" or mostly removed stops them (captain, 2026-12-25: "it keeps
+  # going for forever"). Picking a person under "people in this match" starts them again.
+  more_rows: 5
   # "People in this match" on the teaching page: the crops grouped by look into up to
   # people_groups groups (k-means), those of min_group_crops crops or more shown, each by
   # group_shown crops; clicking one opens a row of its crops. A player's looks from other matches

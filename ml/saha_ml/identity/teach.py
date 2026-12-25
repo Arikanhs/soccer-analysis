@@ -658,10 +658,12 @@ def serve(
     from saha_ml.identity.quick import quick_matches
 
     state, crops_of = build_state(log, players)
-    state["quick_matches"] = [m for m in quick_matches() if f"{m}~quick" in crops_of]
+
     page = PAGE.read_bytes()
     lock = threading.Lock()
     rows = QuickRows(crops_of)
+    state["quick_matches"] = [m for m in quick_matches() if f"{m}~quick" in crops_of]
+    state["quick_more_rows"] = rows.cfg.quick.more_rows
 
     class Handler(BaseHTTPRequestHandler):
         def _send(self, status: int, body: bytes, kind: str, cache: bool = False) -> None:

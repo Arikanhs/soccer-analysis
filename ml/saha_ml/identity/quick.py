@@ -32,7 +32,7 @@ from __future__ import annotations
 
 import json
 import time
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -357,6 +357,38 @@ def quick_named(match_id: str) -> list[tuple[str, np.ndarray]]:
     return out
 
 
+def far_from_kept(frame: np.ndarray, kept: Sequence[int], gap: float) -> np.ndarray:
+    """Per crop, whether it is at least `gap` frames from every crop in `kept` (those kept as a
+    player: nearby seconds of them look the same, so a row shows new moments only)."""
+    if not len(kept):
+        return np.ones(len(frame), bool)
+    at = np.sort(frame[np.asarray(kept)])
+    i = np.searchsorted(at, frame)
+    before = at[np.clip(i - 1, 0, len(at) - 1)]
+    after = at[np.clip(i, 0, len(at) - 1)]
+    return np.minimum(np.abs(frame - before), np.abs(frame - after)) >= gap
+
+
+def spread(
+    cands: Iterable[int], frame: np.ndarray, gap: float, want: int, skip: Callable[[int], bool]
+) -> list[int]:
+    """Up to `want` crops in the order given, each at least `gap` frames from those taken before
+    it, leaving out those `skip` says."""
+    chosen: list[int] = []
+    for c in cands:
+        if skip(c) or any(abs(int(frame[c]) - int(frame[o])) < gap for o in chosen):
+            continue
+        chosen.append(c)
+        if len(chosen) == want:
+            break
+    return chosen
+
+
+def kept_as(match_id: str, player: str) -> list[int]:
+    """The quick crops of a match the captain kept as the player (yes, not removed)."""
+    return [c for (c, n), a in crop_answers(match_id).items() if n == player and a == "yes"]
+
+
 def quick_questions(
     match_id: str,
     players: Sequence[str],
@@ -365,7 +397,8 @@ def quick_questions(
 ) -> dict[str, list[dict[str, Any]]]:
     """Per player, rows of quick crops that look most like them: the player first or second
     among our players at `teach.min_similarity` or more, most alike first, at least
-    `quick.min_gap_s` apart, none answered for them or said to be someone else."""
+    `quick.min_gap_s` apart and from every crop kept as them, none answered for them or said to
+    be someone else."""
     from saha_ml.ingest.pipeline import load_ingested
 
     crops = load_quick(match_id)
@@ -389,17 +422,12 @@ def quick_questions(
         j = names.index(name)
         rank = np.argmax(order == j, axis=1)
         ok = (rank <= 1) & (best[:, j] >= cfg.teach.min_similarity)
-        cand = [int(c) for c in np.flatnonzero(ok)[np.argsort(-best[ok, j])]]
-        chosen: list[int] = []
-        want = cfg.quick.crops_per_row * cfg.quick.rows_per_player
-        for c in cand:
-            if (c, name) in last or (c in taken and last.get((c, name)) != "yes"):
-                continue
-            if any(abs(int(frame[c]) - int(frame[o])) < gap for o in chosen):
-                continue
-            chosen.append(c)
-            if len(chosen) == want:
-                break
+        ok &= far_from_kept(frame, kept_as(match_id, name), gap)
+        chosen = spread(
+            (int(c) for c in np.flatnonzero(ok)[np.argsort(-best[ok, j])]),
+            frame, gap, cfg.quick.crops_per_row * cfg.quick.rows_per_player,
+            lambda c, name=name: (c, name) in last or c in taken,
+        )  # fmt: skip
         rows = [chosen[i : i + cfg.quick.crops_per_row]
                 for i in range(0, len(chosen), cfg.quick.crops_per_row)]  # fmt: skip
         out[name] = [quick_row(match_id, r, float(best[r, j].mean()), "gallery") for r in rows]
@@ -437,8 +465,10 @@ def more_like_yes(
     """The next row for a player on a quick match, found by the crops the captain said are them
     on this match (the same clothes and light, which looks from other matches lack): crops nearer
     one of those than to any crop said not to be them, at `teach.min_similarity` or more, most
-    alike first, at least `quick.min_gap_s` apart, none answered for them, said to be someone
-    else or `shown` already. None if there is no such crop, or no yes yet."""
+    alike first, at least `quick.min_gap_s` from each other and from every crop kept as them
+    (nearby seconds look the same: new moments only), none answered for them, said to be someone
+    else or `shown` already. None if there is no such crop, or no yes yet. The page asks for at
+    most `quick.more_rows` of these in a row, and stops at a "no" or a row mostly removed."""
     last = crop_answers(match_id)
     yes = [c for (c, n), a in last.items() if n == player and a == "yes"]
     if not yes:
@@ -447,17 +477,12 @@ def more_like_yes(
     taken = {c for (c, _), a in last.items() if a == "yes"}
     s_yes = (emb @ emb[yes].T).max(1)
     s_no = (emb @ emb[no].T).max(1) if no else np.full(len(emb), -1.0)
-    ok = (s_yes > s_no) & (s_yes >= cfg.teach.min_similarity)
     gap = cfg.quick.min_gap_s * fps
-    chosen: list[int] = []
-    for c in (int(c) for c in np.flatnonzero(ok)[np.argsort(-s_yes[ok])]):
-        if c in taken or (c, player) in last or c in shown:
-            continue
-        if any(abs(int(frame[c]) - int(frame[o])) < gap for o in chosen):
-            continue
-        chosen.append(c)
-        if len(chosen) == cfg.quick.crops_per_row:
-            break
+    ok = (s_yes > s_no) & (s_yes >= cfg.teach.min_similarity) & far_from_kept(frame, yes, gap)
+    chosen = spread(
+        (int(c) for c in np.flatnonzero(ok)[np.argsort(-s_yes[ok])]), frame, gap,
+        cfg.quick.crops_per_row, lambda c: c in taken or (c, player) in last or c in shown,
+    )  # fmt: skip
     if not chosen:
         return None
     return quick_row(match_id, chosen, float(s_yes[chosen].mean()), "match")
@@ -499,18 +524,15 @@ def group_row(
     cfg: IdentityConfig,
 ) -> dict[str, Any] | None:
     """A row of one look group's crops (most like its centre first, at least `quick.min_gap_s`
-    apart, none answered for the player, said to be someone else or shown already), for the
-    captain to clean and answer: how a player is found on a match where no row showed them."""
+    apart and from every crop kept as the player, none answered for them, said to be someone else
+    or shown already), for the captain to clean and answer: how a player is found on a match
+    where no row showed them."""
     last = crop_answers(match_id)
     taken = {c for (c, _), a in last.items() if a == "yes"}
     gap = cfg.quick.min_gap_s * fps
-    chosen: list[int] = []
-    for c in crops:
-        if c in taken or (c, player) in last or c in shown:
-            continue
-        if any(abs(int(frame[c]) - int(frame[o])) < gap for o in chosen):
-            continue
-        chosen.append(c)
-        if len(chosen) == cfg.quick.crops_per_row:
-            break
+    far = far_from_kept(frame, kept_as(match_id, player), gap)
+    chosen = spread(
+        crops, frame, gap, cfg.quick.crops_per_row,
+        lambda c: not far[c] or c in taken or (c, player) in last or c in shown,
+    )  # fmt: skip
     return quick_row(match_id, chosen, 0.0, "group") if chosen else None
