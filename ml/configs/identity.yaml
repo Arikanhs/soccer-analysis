@@ -255,6 +255,17 @@ quick:
 # by box overlap or by where the box was heading), so one answer names them from every angle. The
 # linking is cautious: a track ends rather than guess (two candidates within `ambiguity`, a box
 # another person's covers by more than max_overlap, or max_misses detected frames without it).
+# `saha review check`: the captain's saved names that are likely wrong. Two pieces of ours with the
+# same name on screen together, boxes apart, for min_together_s+ seconds and min_together_share+
+# of the shorter one's frames, are two people (one name is wrong); a piece that clearly looks like
+# another player (group.apart's bars) may be wrong. Under 1 s, overlaps are mostly where one piece
+# ends as the next starts; above it, 5 of 5 looked at (2026-12-26) were two people.
+check:
+  min_together_s: 1.0
+  min_together_share: 0.2
+  strip: 10
+  ref_pieces: 4
+
 clips:
   at: [0.1, 0.25, 0.4, 0.65, 0.85]
   duration_s: 30

@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Check your saved names</title>
+<style>
+  :root { --ink:#1d2230; --muted:#667085; --line:#e4e7ec; --bg:#f6f7f9; --card:#fff; --accent:#2a6df4; --ok:#12805c; --warn:#b54708; --one:#ff8c00; --two:#0078ff; }
+  * { box-sizing: border-box }
+  body { margin:0; font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:var(--bg) }
+  header { position:sticky; top:0; z-index:5; background:var(--card); border-bottom:1px solid var(--line); padding:10px 16px }
+  h1 { font-size:18px; margin:0 0 4px }
+  .help { color:var(--muted); font-size:13px; margin:0 0 8px; max-width:1100px }
+  .tabs { display:flex; flex-wrap:wrap; gap:6px; align-items:center }
+  .tab { border:1px solid var(--line); background:#fff; border-radius:8px; padding:4px 10px; cursor:pointer; font-size:13px }
+  .tab.on { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset }
+  .tab .p { color:var(--muted) }
+  .badge { font-size:11px; padding:1px 6px; border-radius:6px; background:#fef0c7; color:var(--warn); margin-left:4px }
+  .status { color:var(--muted); font-size:13px; margin-left:8px }
+  .status.err { color:#b42318; font-weight:600 }
+  main { padding:12px 16px 80px; max-width:1500px }
+  .item { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin:0 0 14px }
+  .item.done { border-left:4px solid var(--ok); opacity:.8 }
+  .item.todo { border-left:4px solid var(--warn) }
+  .ihead { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:8px }
+  .ihead .t { font-weight:600 }
+  .meta { color:var(--muted); font-size:12px }
+  .body { display:flex; gap:14px; flex-wrap:wrap; align-items:flex-start }
+  .frame img { height:300px; border-radius:6px; display:block; cursor:zoom-in }
+  .frame img.big { height:auto; max-width:min(1400px, 95vw); cursor:zoom-out }
+  .pieces { display:flex; flex-direction:column; gap:8px; flex:1; min-width:520px }
+  .piece { border:1px solid var(--line); border-radius:8px; padding:6px 8px; background:#fcfcfd }
+  .piece.n1 { border-left:5px solid var(--one) } .piece.n2 { border-left:5px solid var(--two) }
+  .piece.changed { background:#ecfdf3 }
+  .prow { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px }
+  .num { font-weight:700 } .n1 .num { color:var(--one) } .n2 .num { color:var(--two) }
+  .imgs { display:flex; gap:2px; flex-wrap:wrap }
+  .imgs figure { margin:0; text-align:center }
+  .imgs img { width:58px; height:116px; object-fit:cover; display:block; background:#eee; border-radius:2px; transition:transform .08s; position:relative }
+  .imgs img:hover { transform:scale(2.6); z-index:4; box-shadow:0 4px 18px rgba(0,0,0,.35) }
+  .imgs figcaption { font-size:10px; color:var(--muted) }
+  select { font:inherit; padding:2px 4px; border-radius:6px; border:1px solid var(--line) }
+  button { font:inherit; cursor:pointer }
+  .same { border:1px solid var(--line); background:#f9fafb; border-radius:6px; padding:2px 10px; font-size:13px }
+  .same.on { background:var(--ok); color:#fff; border-color:var(--ok) }
+  .refs { margin-top:8px; display:flex; flex-direction:column; gap:6px }
+  .ref .lab { font-size:12px; color:var(--muted); margin-bottom:2px }
+  .ref img { width:44px; height:88px }
+  .empty { color:var(--muted); padding:20px }
+</style>
+</head>
+<body>
+<header>
+  <h1>Check your saved names</h1>
+  <p class="help">Each card is a name you saved that is likely wrong. <b>Same name, same moment:</b> two pieces you gave the same name were on screen at the same time as two people (boxes <span style="color:var(--one)">1</span> and <span style="color:var(--two)">2</span> in the picture; click it to enlarge), so at least one name is wrong: change that piece's name. If the two boxes are really the same player followed twice, press <b>Same person</b>. <b>Looks like someone else:</b> a piece that clearly looks like another player; change it or leave it. Below each card, how those players look elsewhere on the same match. Every change saves at once. Hover over a picture to zoom in.</p>
+  <div class="tabs" id="tabs"></div>
+</header>
+<main id="main">Loading… (the first time takes about a minute)</main>
+<script>
+let S = null, cur = 0;
+const chosen = {};  // match -> piece -> what's selected now
+
+function isDone(m, it) {
+  if ((m.answers[it.id] || {}).same_person) return true;
+  return it.pieces.some(k => (chosen[m.id][k] ?? it.name) !== it.name);
+}
+function tabs() {
+  document.getElementById('tabs').innerHTML = S.matches.map((m, i) => {
+    const d = m.items.filter(it => isDone(m, it)).length;
+    return `<button class="tab ${i === cur ? 'on' : ''}" onclick="show(${i})">${m.id}${m.golden ? '<span class="badge">GOLDEN</span>' : ''} <span class="p">${d}/${m.items.length}</span></button>`;
+  }).join('') + '<span class="status" id="status"></span>';
+}
+function status(t, err) { const s = document.getElementById('status'); if (s) { s.textContent = t; s.className = 'status' + (err ? ' err' : ''); } }
+async function post(path, body) {
+  try {
+    const r = await fetch(path, {method: 'POST', body: JSON.stringify(body)});
+    if (!r.ok) throw new Error(await r.text());
+    const j = await r.json(); status('Saved ' + new Date(j.saved_at).toLocaleTimeString());
+    return j;
+  } catch (e) { status('NOT saved: ' + e.message, true); return null; }
+}
+function show(i) { cur = i; render(); window.scrollTo(0, 0); }
+function strip(m, rows, cls) {
+  return `<div class="imgs ${cls || ''}">` + rows.map(r => `<figure><img loading="lazy" src="/crop/${m.id}/${r}.jpg">${m.times[r] != null ? `<figcaption>${Math.floor(m.times[r] / 60)}:${String(Math.floor(m.times[r] % 60)).padStart(2, '0')}</figcaption>` : ''}</figure>`).join('') + '</div>';
+}
+function render() {
+  tabs();
+  const m = S.matches[cur], main = document.getElementById('main');
+  main.innerHTML = '';
+  if (!m.items.length) { main.innerHTML = '<div class="empty">Nothing to check on this match.</div>'; return; }
+  m.items.forEach((it, n) => main.appendChild(card(m, it, n)));
+}
+function card(m, it, n) {
+  const div = document.createElement('div');
+  div.className = 'item ' + (isDone(m, it) ? 'done' : 'todo');
+  const head = document.createElement('div'); head.className = 'ihead';
+  if (it.kind === 'together') {
+    head.innerHTML = `<span class="t">#${n + 1} · ${it.name} twice at the same moment</span><span class="meta">on screen together ${it.together_s} s (${Math.round(it.share * 100)}% of the shorter piece)</span>`;
+    const b = document.createElement('button'); b.className = 'same' + ((m.answers[it.id] || {}).same_person ? ' on' : '');
+    b.textContent = (m.answers[it.id] || {}).same_person ? 'Same person ✓' : 'Same person (one player, two boxes)';
+    b.onclick = async () => {
+      const same = !(m.answers[it.id] || {}).same_person;
+      if (await post('/api/same', {match: m.id, item: it.id, same})) { m.answers[it.id] = {same_person: same}; div.replaceWith(card(m, it, n)); tabs(); }
+    };
+    head.appendChild(b);
+  } else {
+    const sims = Object.entries(it.similarity || {}).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(', ');
+    head.innerHTML = `<span class="t">#${n + 1} · named ${it.name}, looks like ${it.looks_like}</span><span class="meta">looks: ${sims}</span>`;
+  }
+  div.appendChild(head);
+  const body = document.createElement('div'); body.className = 'body';
+  if (it.kind === 'together') {
+    const f = document.createElement('div'); f.className = 'frame';
+    const img = document.createElement('img'); img.loading = 'lazy';
+    img.src = `/frame/${m.id}/${it.frame}/${it.tracks[0]}/${it.tracks[1]}.jpg`;
+    img.onclick = () => img.classList.toggle('big');
+    const s = it.frame / m.fps;
+    f.appendChild(img); f.insertAdjacentHTML('beforeend', `<div class="meta">at ${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}</div>`);
+    body.appendChild(f);
+  }
+  const ps = document.createElement('div'); ps.className = 'pieces';
+  it.pieces.forEach((k, j) => {
+    const p = document.createElement('div');
+    const now = chosen[m.id][k] ?? it.name;
+    p.className = 'piece' + (it.kind === 'together' ? ` n${j + 1}` : '') + (now !== it.name ? ' changed' : '');
+    const row = document.createElement('div'); row.className = 'prow';
+    row.insertAdjacentHTML('beforeend', `${it.kind === 'together' ? `<span class="num">${j + 1}</span>` : ''}<span class="meta">${m.seconds[k] ?? '?'} s on screen</span>`);
+    const sel = document.createElement('select');
+    const opts = [...S.roster, S.not_ours, S.two];
+    sel.innerHTML = opts.map(o => `<option value="${o}">${o}${o === it.name ? ' (as saved)' : ''}</option>`).join('');
+    sel.value = now;
+    sel.onchange = async () => {
+      const j2 = await post('/api/fix', {match: m.id, piece: k, choice: sel.value});
+      if (j2) { chosen[m.id][k] = sel.value; render(); } else sel.value = now;
+    };
+    row.appendChild(sel);
+    p.appendChild(row);
+    p.insertAdjacentHTML('beforeend', strip(m, m.strips[k] || []));
+    ps.appendChild(p);
+  });
+  body.appendChild(ps);
+  div.appendChild(body);
+  const refs = document.createElement('div'); refs.className = 'refs';
+  for (const who of [it.name, it.looks_like].filter(Boolean)) {
+    const rows = m.refs[who] || [];
+    refs.insertAdjacentHTML('beforeend', `<div class="ref"><div class="lab">How ${who} looks elsewhere on this match (your names)</div>${rows.length ? strip(m, rows, 'ref') : '<span class="meta">no other pieces</span>'}</div>`);
+  }
+  div.appendChild(refs);
+  return div;
+}
+fetch('/api/state').then(r => r.json()).then(j => {
+  S = j;
+  for (const m of S.matches) {
+    chosen[m.id] = {};
+    for (const it of m.items) for (const k of it.pieces) {
+      const nm = m.names[k];
+      if (nm == null) chosen[m.id][k] = m.moved[k] ? S.not_ours : it.name;
+      else if (nm !== it.name) chosen[m.id][k] = nm;
+    }
+  }
+  render();
+});
+</script>
+</body>
+</html>

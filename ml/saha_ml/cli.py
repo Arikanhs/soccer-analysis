@@ -671,11 +671,13 @@ def render_coverage(
 
 @app.command()
 def review(
-    what: Annotated[str, typer.Argument(help="What to review: identities, teach or clips")],
-    match: Annotated[str | None, typer.Argument(help="Match id (identities only)")] = None,
+    what: Annotated[str, typer.Argument(help="What to review: identities, teach, clips or check")],
+    match: Annotated[
+        str | None, typer.Argument(help="Match id (identities; check: only this match)")
+    ] = None,
     port: Annotated[
         int | None,
-        typer.Option("--port", help="Port on localhost (8765; teach 8766; clips 8767)"),
+        typer.Option("--port", help="Port on localhost (8765; teach 8766; clips 8767; check 8768)"),
     ] = None,
     no_open: Annotated[bool, typer.Option("--no-open", help="Don't open the browser")] = False,
     player: Annotated[
@@ -693,7 +695,19 @@ def review(
     answer is saved at once to that match's labels/teach.json. Crops in each player's strip of
     examples can be removed too (someone else). clips: name the people followed through
     `saha identity clips` (every change saved to labels/clips.json; a match marked done teaches,
-    a test match only scores)."""
+    a test match only scores). check: the saved names on the checked matches that are likely
+    wrong (the same name on two people at the same moment, or a piece that clearly looks like
+    another player), each fixed in one click (labels/identities.json, labels/check.json)."""
+    if what == "check":
+        from saha_ml.review.check import serve as check
+
+        try:
+            check([match] if match else None, port=port or 8768, open_browser=not no_open,
+                  log=typer.echo)  # fmt: skip
+        except RuntimeError as exc:
+            typer.echo(f"error: {exc}", err=True)
+            raise typer.Exit(1) from exc
+        return
     if what == "clips":
         from saha_ml.review.clips import serve as clips
 

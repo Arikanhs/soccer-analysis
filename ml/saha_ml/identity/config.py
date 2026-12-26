@@ -139,6 +139,16 @@ class Quick(ConfigModel):
     group_shown: int = Field(ge=1)
 
 
+class Check(ConfigModel):
+    """`saha review check`: two pieces with the same name on screen together for `min_together_s`
+    seconds or more and `min_together_share` or more of the shorter one's frames."""
+
+    min_together_s: float = Field(gt=0)
+    min_together_share: float = Field(gt=0, le=1)
+    strip: int = Field(ge=1)  # crops shown per piece
+    ref_pieces: int = Field(ge=1)  # pieces shown of how a player looks elsewhere on the match
+
+
 class Clips(ConfigModel):
     """`saha identity clips`: people followed through short clips of matches not used yet."""
 
@@ -182,6 +192,7 @@ class IdentityConfig(ConfigModel):
     teach: Teach
     quick: Quick
     clips: Clips
+    check: Check
 
     @model_validator(mode="after")
     def _known(self) -> IdentityConfig:
