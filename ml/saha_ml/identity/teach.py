@@ -582,8 +582,7 @@ class QuickRows:
         self.data: dict[str, dict[str, Any]] = {}
 
     def _match(self, match: str) -> dict[str, Any]:
-        from saha_ml.identity.quick import gallery_space, load_quick
-        from saha_ml.ingest.pipeline import load_ingested
+        from saha_ml.identity.quick import gallery_space, load_quick, quick_fps
 
         if f"{match}~quick" not in self.crops_of:
             raise ValueError(f"no quick crops shown for {match}")
@@ -593,7 +592,7 @@ class QuickRows:
             self.data[match] = {
                 "emb": gallery_space(match),
                 "frame": table["frame"].to_numpy(),
-                "fps": load_ingested(match).video.fps_value,
+                "fps": quick_fps(match),
                 "jpegs": table["jpeg"],
             }
         return self.data[match]

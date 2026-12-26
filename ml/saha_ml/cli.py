@@ -422,6 +422,49 @@ def identity_quick_cmd(
         raise typer.Exit(1) from exc
 
 
+@identity_app.command("clips")
+def identity_clips_cmd(
+    matches: Annotated[list[str], typer.Argument(help="Match ids (the catalog's; never golden)")],
+    download_only: Annotated[
+        bool, typer.Option("--download-only", help="Only download the clips")
+    ] = False,
+    force: Annotated[bool, typer.Option("--force", help="Make the crops again")] = False,
+) -> None:
+    """More shirts, looks and angles of our players from matches not used yet: a few short clips
+    of each (`clips` in identity.yaml) downloaded, each person followed through a clip, their
+    crops cut and embedded as quick crops with their track (data/matches/<id>/quick/). Named on
+    `saha review clips`."""
+    from saha_ml.identity.clips import download_clips, run_clips
+
+    for match in matches:
+        try:
+            if download_only:
+                download_clips(match, log=typer.echo)
+            else:
+                run_clips(match, force=force, log=typer.echo)
+        except RuntimeError as exc:
+            typer.echo(f"error: {match}: {exc}", err=True)
+            raise typer.Exit(1) from exc
+
+
+@identity_app.command("eval-clips")
+def identity_eval_clips_cmd(
+    match: Annotated[str, typer.Argument(help="A clips match named on `saha review clips`")],
+) -> None:
+    """The look models on a clips match the captain named and marked done (the test match is
+    never taught): each track named as a new match's would be, from the gallery, against the
+    captain's names. Report in data/reports/identity/clips_eval_*, into the accuracy history."""
+    from saha_ml.identity.clips import eval_clips
+    from saha_ml.progress import add, from_clips_eval
+
+    try:
+        path = eval_clips(match, log=typer.echo)
+    except RuntimeError as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+    add(from_clips_eval(path), log=typer.echo)
+
+
 @videos_app.command("catalog")
 def videos_catalog_cmd(
     channel: Annotated[
@@ -628,10 +671,11 @@ def render_coverage(
 
 @app.command()
 def review(
-    what: Annotated[str, typer.Argument(help="What to review: identities or teach")],
+    what: Annotated[str, typer.Argument(help="What to review: identities, teach or clips")],
     match: Annotated[str | None, typer.Argument(help="Match id (identities only)")] = None,
     port: Annotated[
-        int | None, typer.Option("--port", help="Port on localhost (8765; teach 8766)")
+        int | None,
+        typer.Option("--port", help="Port on localhost (8765; teach 8766; clips 8767)"),
     ] = None,
     no_open: Annotated[bool, typer.Option("--no-open", help="Don't open the browser")] = False,
     player: Annotated[
@@ -647,7 +691,18 @@ def review(
     teach: yes/no questions about pieces of unchecked matches that may be each of our players
     (the weakest in the latest `saha identity players` report, each --player, or --all); each
     answer is saved at once to that match's labels/teach.json. Crops in each player's strip of
-    examples can be removed too (someone else)."""
+    examples can be removed too (someone else). clips: name the people followed through
+    `saha identity clips` (every change saved to labels/clips.json; a match marked done teaches,
+    a test match only scores)."""
+    if what == "clips":
+        from saha_ml.review.clips import serve as clips
+
+        try:
+            clips(port=port or 8767, open_browser=not no_open, log=typer.echo)
+        except RuntimeError as exc:
+            typer.echo(f"error: {exc}", err=True)
+            raise typer.Exit(1) from exc
+        return
     if what == "teach":
         from saha_ml.identity.roster import load_roster
         from saha_ml.identity.teach import serve as teach

@@ -219,3 +219,32 @@ quick:
   people_groups: 40
   min_group_crops: 10
   group_shown: 3
+
+# `saha identity clips <match>` (captain, 2026-12-26): more shirts, looks and angles of our players
+# (from the back too: "the model is struggling when the players are backed"), without downloading
+# whole matches: from each match on the channel not used yet, clips of duration_s starting at these
+# shares of the video (both halves), one match left out for testing (`test_matches` in
+# golden.yaml). Each person is followed through a clip (the detector every stride-th frame, linked
+# by box overlap or by where the box was heading), so one answer names them from every angle. The
+# linking is cautious: a track ends rather than guess (two candidates within `ambiguity`, a box
+# another person's covers by more than max_overlap, or max_misses detected frames without it).
+clips:
+  at: [0.1, 0.25, 0.4, 0.65, 0.85]
+  duration_s: 30
+  format: "bv*[vcodec^=avc1][height<=1080]/bv*[height<=1080]"
+  stride: 3 # 10 detected frames a second at 30 fps (the detector runs about 4 a second on the Mac)
+  track_min_score: 0.4
+  link_iou: 0.3
+  link_dist: 0.4 # from where the box was heading to a box's centre, in box heights
+  max_height_ratio: 1.3
+  ambiguity: 0.15
+  max_misses: 2
+  crop_every: 4 # a crop every 4th detected frame of a track (0.4 s)
+  # `saha review clips`: tracks of min_track_crops or more crops are grouped into people per match;
+  # each track shows `strip` crops as unlike each other as possible (front, side, back). A group
+  # whose best look among our players is under not_ours_below opens as "not ours": off (-1), since
+  # on the test match (2026-08-26) neither team wore white and every group looked under 0.5 like
+  # our players, ours too: they would open hidden under "not ours".
+  min_track_crops: 3
+  strip: 8
+  not_ours_below: -1.0

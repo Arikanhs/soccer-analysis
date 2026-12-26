@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Name the people in the clips</title>
+<style>
+  :root { --ink:#1d2230; --muted:#667085; --line:#e4e7ec; --bg:#f6f7f9; --card:#fff; --accent:#2a6df4; --ok:#12805c; --warn:#b54708; }
+  * { box-sizing: border-box }
+  body { margin:0; font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:var(--bg) }
+  header { position:sticky; top:0; z-index:5; background:var(--card); border-bottom:1px solid var(--line); padding:10px 16px }
+  h1 { font-size:18px; margin:0 0 4px }
+  .help { color:var(--muted); font-size:13px; margin:0 0 8px; max-width:1100px }
+  .tabs { display:flex; flex-wrap:wrap; gap:6px }
+  .tab { border:1px solid var(--line); background:#fff; border-radius:8px; padding:4px 10px; cursor:pointer; font-size:13px }
+  .tab.on { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset }
+  .tab .p { color:var(--muted) }
+  .tab.done { background:#ecfdf3 }
+  .badge { font-size:11px; padding:1px 6px; border-radius:6px; background:#fef0c7; color:var(--warn); margin-left:4px }
+  main { padding:12px 16px 80px }
+  .bar { display:flex; align-items:center; gap:12px; margin:4px 0 12px; flex-wrap:wrap }
+  .bar .title { font-weight:600 }
+  .status { color:var(--muted); font-size:13px }
+  button { font:inherit; cursor:pointer }
+  .done-btn { border:1px solid var(--ok); color:var(--ok); background:#fff; border-radius:8px; padding:5px 12px }
+  .done-btn.on { background:var(--ok); color:#fff }
+  .row { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:8px 10px; margin:0 0 10px }
+  .row.named { border-left:4px solid var(--ok) }
+  .row.blank { border-left:4px solid var(--warn) }
+  .row.notours { opacity:.75 }
+  .rowhead { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px }
+  select { font:inherit; padding:2px 4px; border-radius:6px; border:1px solid var(--line) }
+  .cand { border:1px solid var(--line); background:#f9fafb; border-radius:6px; padding:1px 8px; font-size:13px }
+  .meta { color:var(--muted); font-size:12px }
+  .tracks { display:flex; flex-wrap:wrap; gap:8px }
+  .strip { border:1px solid var(--line); border-radius:6px; padding:3px; background:#fcfcfd }
+  .strip.over { border-color:var(--warn); background:#fffaeb }
+  .strip .imgs { display:flex; gap:1px }
+  .strip img { width:54px; height:108px; object-fit:cover; display:block; background:#eee; transition:transform .08s; position:relative }
+  .strip img:hover { transform:scale(2.6); z-index:4; box-shadow:0 4px 18px rgba(0,0,0,.35); border-radius:3px }
+  .strip .cap { display:flex; justify-content:space-between; align-items:center; gap:4px; font-size:11px; color:var(--muted); margin-top:2px }
+  .strip select { font-size:11px; padding:0 2px; max-width:110px }
+  .fold { color:var(--accent); background:none; border:none; padding:0; font-size:13px }
+</style>
+</head>
+<body>
+<header>
+  <h1>Name the people in the clips</h1>
+  <p class="help">Each box is one person as the model grouped them. Pick their name, or <b>not ours</b>. Each strip is one person followed through a few seconds, shown from the angles they turned to (front, side, back). If one strip is someone else, change that strip's own name; if it shows two people, pick <b>two people</b>. Hover over a picture to zoom in. Everything saves as you go. When a match is finished, press <b>Done with this match</b>: only then does it teach the model. The <span class="badge">TEST</span> match is never taught: its names only score the model.</p>
+  <div class="tabs" id="tabs"></div>
+</header>
+<main id="main">Loading…</main>
+<script>
+let S = null, cur = 0, timer = null;
+const rowName = {}, over = {};  // per match: row key -> name; track id -> name
+
+function opts(sel, val, extra) {
+  const all = [...extra, ...S.roster, S.not_ours, S.two];
+  sel.innerHTML = all.map(o => `<option value="${o.v ?? o}">${o.t ?? o}</option>`).join('');
+  sel.value = val ?? '';
+}
+function init() {
+  for (const m of S.matches) {
+    rowName[m.id] = {}; over[m.id] = {};
+    for (const r of m.rows) {
+      const saved = r.tracks.map(t => t.saved).filter(Boolean);
+      let name = r.prefill;
+      if (saved.length) {
+        const c = {}; saved.forEach(s => c[s] = (c[s] || 0) + 1);
+        name = Object.entries(c).sort((a, b) => b[1] - a[1])[0][0];
+      }
+      rowName[m.id][r.key] = name;
+      for (const t of r.tracks) if (t.saved && t.saved !== name) over[m.id][t.id] = t.saved;
+    }
+  }
+}
+function effective(m, r, t) { return over[m.id][t.id] || rowName[m.id][r.key] || ''; }
+function progress(m) {
+  const n = m.rows.length, named = m.rows.filter(r => rowName[m.id][r.key]).length;
+  return `${named}/${n}`;
+}
+function tabs() {
+  document.getElementById('tabs').innerHTML = S.matches.map((m, i) =>
+    `<button class="tab ${i === cur ? 'on' : ''} ${m.done ? 'done' : ''}" onclick="show(${i})">${m.id}${m.test ? '<span class="badge">TEST</span>' : ''} <span class="p">${progress(m)}${m.done ? ' ✓' : ''}</span></button>`).join('');
+}
+function save(m) {
+  clearTimeout(timer);
+  timer = setTimeout(async () => {
+    const tracks = {}, prefill = {};
+    for (const r of m.rows) for (const t of r.tracks) {
+      const e = effective(m, r, t); if (e) tracks[t.id] = e;
+      if (r.prefill) prefill[t.id] = r.prefill;
+    }
+    const st = document.getElementById('status');
+    try {
+      const res = await fetch('/api/save', {method: 'POST', body: JSON.stringify({match: m.id, tracks, prefill, done: m.done})});
+      if (!res.ok) throw new Error(await res.text());
+      const j = await res.json(); m.saved_at = j.saved_at;
+      if (st) st.textContent = 'Saved ' + new Date(j.saved_at).toLocaleTimeString();
+    } catch (e) { if (st) st.textContent = 'NOT saved: ' + e.message; }
+    tabs();
+  }, 400);
+}
+function show(i) { cur = i; render(); window.scrollTo(0, 0); }
+function render() {
+  tabs();
+  const m = S.matches[cur], main = document.getElementById('main');
+  main.innerHTML = `<div class="bar"><span class="title">${m.id}${m.title ? ' · ' + m.title : ''}</span>
+    ${m.test ? '<span class="badge">TEST: never taught</span>' : ''}
+    <span class="meta">${m.rows.length} people · ${m.tracks_shown} tracks shown (of ${m.tracks_all})</span>
+    <button class="done-btn ${m.done ? 'on' : ''}" id="done">${m.done ? 'Done ✓ (click to reopen)' : 'Done with this match'}</button>
+    <span class="status" id="status">${m.saved_at ? 'Saved ' + new Date(m.saved_at).toLocaleTimeString() : 'Nothing saved yet'}</span></div>
+    <div id="rows"></div><div id="hidden"></div>`;
+  document.getElementById('done').onclick = () => { m.done = !m.done; save(m); render(); };
+  const rows = document.getElementById('rows'), hidden = document.getElementById('hidden');
+  const notOurs = [];
+  for (const r of m.rows) {
+    if (m.done && rowName[m.id][r.key] === S.not_ours && !r.tracks.some(t => over[m.id][t.id])) { notOurs.push(r); continue; }
+    rows.appendChild(card(m, r));
+  }
+  if (notOurs.length) {
+    const b = document.createElement('button'); b.className = 'fold';
+    b.textContent = `Show ${notOurs.length} people marked not ours (check them too)`;
+    b.onclick = () => { b.remove(); notOurs.forEach(r => hidden.appendChild(card(m, r))); };
+    hidden.appendChild(b);
+  }
+}
+function card(m, r) {
+  const div = document.createElement('div');
+  const name = rowName[m.id][r.key];
+  div.className = 'row ' + (name === S.not_ours ? 'notours' : name ? 'named' : 'blank');
+  const head = document.createElement('div'); head.className = 'rowhead';
+  const sel = document.createElement('select');
+  opts(sel, name, [{v: '', t: '— who is this? —'}]);
+  sel.onchange = () => { rowName[m.id][r.key] = sel.value; save(m); div.replaceWith(card(m, r)); tabs(); };
+  head.appendChild(sel);
+  for (const [n, s] of r.candidates) {
+    const b = document.createElement('button'); b.className = 'cand'; b.textContent = `${n} ${s.toFixed(2)}`;
+    b.title = 'looks most like (similarity)';
+    b.onclick = () => { rowName[m.id][r.key] = n; save(m); div.replaceWith(card(m, r)); tabs(); };
+    head.appendChild(b);
+  }
+  const no = document.createElement('button'); no.className = 'cand'; no.textContent = 'Not ours';
+  no.onclick = () => { rowName[m.id][r.key] = S.not_ours; save(m); div.replaceWith(card(m, r)); tabs(); };
+  head.appendChild(no);
+  const clips = [...new Set(r.tracks.map(t => t.clip + 1))].sort();
+  head.insertAdjacentHTML('beforeend', `<span class="meta">${r.tracks.length} tracks · clips ${clips.join(', ')}${r.prefill && r.prefill !== name ? ' · model said ' + r.prefill : ''}</span>`);
+  div.appendChild(head);
+  const box = document.createElement('div'); box.className = 'tracks';
+  for (const t of r.tracks) {
+    const s = document.createElement('div'); s.className = 'strip' + (over[m.id][t.id] ? ' over' : '');
+    s.innerHTML = `<div class="imgs">${t.crops.map(c => `<img loading="lazy" src="/crop/${m.id}/${c}.jpg">`).join('')}</div>`;
+    const cap = document.createElement('div'); cap.className = 'cap';
+    const mm = Math.floor(t.at / 60), ss = String(Math.floor(t.at % 60)).padStart(2, '0');
+    cap.insertAdjacentHTML('beforeend', `<span>clip ${t.clip + 1} · ${mm}:${ss} · ${t.seconds}s</span>`);
+    const ts = document.createElement('select');
+    opts(ts, over[m.id][t.id] || '', [{v: '', t: 'same as box'}]);
+    ts.onchange = () => { if (ts.value) over[m.id][t.id] = ts.value; else delete over[m.id][t.id]; s.className = 'strip' + (ts.value ? ' over' : ''); save(m); };
+    cap.appendChild(ts); s.appendChild(cap); box.appendChild(s);
+  }
+  div.appendChild(box);
+  return div;
+}
+fetch('/api/state').then(r => r.json()).then(j => { S = j; init(); render(); });
+</script>
+</body>
+</html>

@@ -72,6 +72,7 @@ class Head(ConfigModel):
     temperature: float = Field(gt=0)
     seed: int
     names: HeadNames | None = None  # the captain's names on training matches, if trained on
+    clip_tracks: bool = False  # `saha identity clips` tracks as free labels (one person each)
 
 
 class GroupCheck(ConfigModel):
@@ -127,6 +128,25 @@ class Quick(ConfigModel):
     group_shown: int = Field(ge=1)
 
 
+class Clips(ConfigModel):
+    """`saha identity clips`: people followed through short clips of matches not used yet."""
+
+    at: list[float] = Field(min_length=1)  # clip starts, as shares of the video's length
+    duration_s: float = Field(gt=0)
+    format: str  # yt-dlp's format selector (video only)
+    stride: int = Field(ge=1)  # detect every stride-th frame
+    track_min_score: float = Field(ge=0, le=1)
+    link_iou: float = Field(ge=0, le=1)
+    link_dist: float = Field(gt=0)
+    max_height_ratio: float = Field(ge=1)
+    ambiguity: float = Field(ge=0)
+    max_misses: int = Field(ge=0)
+    crop_every: int = Field(ge=1)
+    min_track_crops: int = Field(ge=1)
+    strip: int = Field(ge=1)
+    not_ours_below: float
+
+
 class IdentityConfig(ConfigModel):
     every_n_frames: int = Field(ge=1)
     min_height_px: float = Field(gt=0)
@@ -150,6 +170,7 @@ class IdentityConfig(ConfigModel):
     players: Players
     teach: Teach
     quick: Quick
+    clips: Clips
 
     @model_validator(mode="after")
     def _known(self) -> IdentityConfig:

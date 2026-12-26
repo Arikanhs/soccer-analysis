@@ -321,6 +321,21 @@ def run_train_head(
                 data[key] = {"feats": quick_features(q, cfg.head.of, cfg, log)}
                 named[key] = q_named
                 quick.append(key)
+    clips: list[str] = []  # `saha identity clips` tracks: free labels, every angle of a person
+    if cfg.head.clip_tracks:
+        from saha_ml.identity.clips import clip_free_data
+        from saha_ml.identity.quick import quick_features, quick_matches
+
+        for q in quick_matches():
+            key = f"{q}~quick"
+            feats = data[key]["feats"] if key in data else quick_features(q, cfg.head.of, cfg, log)
+            if (free := clip_free_data(q, feats)) is None:
+                continue
+            data[key] = free
+            if key not in quick:
+                quick.append(key)
+            clips.append(q)
+        log(f"clip tracks as free labels: {len(clips)} matches")
     names = {
         m: {
             "players": len({n for n, _ in v if not n.startswith(NOT)}),
@@ -369,6 +384,7 @@ def run_train_head(
         "settings": cfg.head.model_dump(),
         "matches": matches,
         "quick": quick or None,
+        "clip_tracks": clips or None,
         "names": names or None,
         "held_out": {
             "all": pool(held_out),

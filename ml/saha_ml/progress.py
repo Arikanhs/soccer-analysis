@@ -798,6 +798,47 @@ def from_identity_eval(path: Path) -> list[Entry]:
     ]
 
 
+def from_clips_eval(path: Path) -> list[Entry]:
+    """`saha identity eval-clips`: names given to the people of a clips match (the test match:
+    never taught) against the captain's names."""
+    r = json.loads(path.read_text())
+    res, g = r["results"], r["gallery"]
+    look = f"names by look ({g.get('embedder')}"
+    look += ", taught looks" if g.get("taught") else ""
+    look += ", quick looks" if g.get("quick") else ""
+    return [
+        entry(
+            area="identity",
+            kind="test" if r.get("test") else "development",
+            benchmark=f"{r['match_id']}: the captain's names of the clips' people",
+            subject=look + ")",
+            weights=g.get("run"),
+            date=r["created_at"],
+            source=_source(path),
+            git_commit=r.get("git_commit"),
+            metrics={
+                k: res.get(k)
+                for k in (
+                    "named_right",
+                    "named_wrong",
+                    "blank",
+                    "right_when_named",
+                    "strangers_named",
+                )
+            },
+            labeled={
+                "crops": res.get("crops_ours") or 0,
+                "tracks": res.get("tracks_ours") or 0,
+                "people": res.get("players") or 0,
+            },
+            notes=[
+                "shares of our players' crops (time on screen); strangers: crops of people "
+                "not ours given one of our names"
+            ],
+        )
+    ]
+
+
 def collect(log: Callable[[str], None] = print) -> list[Entry]:
     """Every result in the reports and training records on disk now."""
     from saha_ml.ingest.sampler import golden_matches
@@ -823,6 +864,10 @@ def collect(log: Callable[[str], None] = print) -> list[Entry]:
         *(
             (p, from_identity_eval)
             for p in sorted((reports / "identity").glob("eval_*/results.json"))
+        ),
+        *(
+            (p, from_clips_eval)
+            for p in sorted((reports / "identity").glob("clips_eval_*/results.json"))
         ),
         *(
             (p, lambda q: from_track(q, golden))

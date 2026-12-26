@@ -197,12 +197,23 @@ def created_at(match_id: str) -> str | None:
     return json.loads(path.read_text())["created_at"] if path.exists() else None
 
 
+def quick_fps(match_id: str) -> float:
+    """The frame rate of the match's quick crops' frame numbers: crops.json's (clips), else the
+    ingested video's."""
+    info = quick_dir(match_id) / INFO
+    if info.exists() and (fps := json.loads(info.read_text()).get("fps")):
+        return float(fps)
+    from saha_ml.ingest.pipeline import load_ingested
+
+    return load_ingested(match_id).video.fps_value
+
+
 def quick_matches() -> list[str]:
-    """Matches with quick crops, never golden."""
-    from saha_ml.ingest.sampler import golden_matches
+    """Matches with quick crops that may teach: never golden or a test match."""
+    from saha_ml.ingest.sampler import golden_matches, test_matches
     from saha_ml.paths import data_dir
 
-    golden = set(golden_matches())
+    golden = set(golden_matches()) | set(test_matches())
     root = data_dir() / "matches"
     if not root.exists():
         return []
@@ -279,12 +290,12 @@ def save_answer(
     answer: str,
     not_crops: Collection[int] = (),
 ) -> Path:
-    from saha_ml.ingest.sampler import golden_matches
+    from saha_ml.ingest.sampler import golden_matches, test_matches
 
     if answer not in ANSWERS:
         raise ValueError(f"answer {answer!r}: one of {ANSWERS}")
-    if match_id in golden_matches():
-        raise ValueError("golden is never taught")
+    if match_id in golden_matches() or match_id in test_matches():
+        raise ValueError("golden and test matches are never taught")
     crops = sorted({int(c) for c in crops})
     gone = sorted({int(c) for c in not_crops})
     if gone and answer != "yes":
@@ -400,12 +411,10 @@ def quick_questions(
     among our players at `teach.min_similarity` or more, most alike first, at least
     `quick.min_gap_s` apart and from every crop kept as them, none answered for them or said to
     be someone else."""
-    from saha_ml.ingest.pipeline import load_ingested
-
     crops = load_quick(match_id)
     if crops is None or not gallery["players"]:
         return {}
-    fps = load_ingested(match_id).video.fps_value
+    fps = quick_fps(match_id)
     frame = crops["frame"].to_numpy()
     emb = gallery_space(match_id)
     names = list(gallery["players"])
