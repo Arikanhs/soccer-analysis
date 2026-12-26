@@ -454,6 +454,8 @@ def group_tracks(match_id: str, gallery: dict[str, Any]) -> dict[str, Any]:
         "players": names,
         "sims": sims,
         "names": [named.get(str(g), {}).get("name") for g in range(len(groups))],
+        "centroids": g_cent,
+        "conflicts": conflicts,
     }
 
 

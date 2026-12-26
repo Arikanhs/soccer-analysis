@@ -51,6 +51,9 @@ embedders:
   head-round3: {kind: head, run: identity-head/2026-12-25_v6}
   # v7: rounds 1-5, the strip fixes and the quick crops' answers (2026-09-23, 2026-12-23)
   head-round5: {kind: head, run: identity-head/2026-12-25_v7}
+  # v9: v7's teaching plus the captain's names of the clips' people (9 matches, 2026-12-26) and
+  # their tracks as free labels (`head.clip_tracks`); never the test matches
+  head-clips: {kind: head, run: identity-head/2026-12-26_v9}
 batch_size: 64
 device: auto
 
@@ -129,6 +132,11 @@ head:
     share: 0.5
     names_per_batch: 10
     pieces_per_name: 3
+  # `saha identity clips` tracks as free labels (one person from every angle; two tracks alive at
+  # once, two people). Chosen 2026-12-26 on the development data (3 seeds, 2026-09-02's clips held
+  # back): with the clip names and the tracks, mean names right 87.5% at mean wrong 2.8%; with the
+  # clip names alone, 69.9% at the same wrong-name ceiling (more wrong names on the clips).
+  clip_tracks: true
 
 # Names across matches (the gallery): every match's saved names of our players, golden's too, give
 # one mean look per player per match by `embedder` (none: the stage's embedder); with `taught`, the
@@ -150,12 +158,18 @@ head:
 # share the pitch most of the time. Chosen by eye on the training matches' crop sheets (2026-12-24),
 # before any of their names existed: in our plain white kit, rows of the right player and of others
 # are alike to within 0.03-0.1 (2026-11-11: one right and three wrong rows, all at 0.07-0.09), so
-# only a margin of 0.15 or more is offered: the keeper and the distinctive shirts.
+# only a margin of 0.15 or more is offered: the keeper and the distinctive shirts. With every player
+# taught (2026-12-26), the right player was the most alike for every one of our groups on 2026-09-02's
+# clips (held back), mostly beating the next by 0.06-0.14: a margin of 0.15 left 80% blank. Chosen
+# on the development data only (2026-11-11, 2026-11-26 and 2026-09-02's clips, 3 seeds; the highest
+# mean named right with mean wrong at most 3%, ties to the larger margin): head-clips' recipe at
+# 0.85 / 0.05, mean named right 62.3% -> 87.5% (v7 at 0.85 / 0.15 before), mean wrong 1.6% -> 2.8%.
+# Quick and clip looks in the gallery (`quick`) didn't help under that rule (85.7%).
 gallery:
-  embedder: head-round5
+  embedder: head-clips
   min_crops: 6
   min_similarity: 0.85
-  min_margin: 0.15
+  min_margin: 0.05
   max_together_share: 0.2
   taught: true
 
