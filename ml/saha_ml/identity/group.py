@@ -41,6 +41,7 @@ import pyarrow.parquet as pq
 
 from saha_ml.identity.config import Group, IdentityConfig, load_identity_config
 from saha_ml.identity.crops import identity_dir
+from saha_ml.identity.gallery import apart_pairs
 from saha_ml.paths import git_commit
 
 PIECES = "pieces.parquet"
@@ -195,10 +196,12 @@ def assign_groups(
     fps: float,
     cfg: Group,
     seen: set[tuple[tuple[int, int], tuple[int, int]]] | None = None,
+    clear: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray, dict[str, Any]]:
     """A group name per teams-stage piece (None: left out), each piece's fit, and a report.
     `seen`: the pairs of pieces seen together, if already known (the free grouping check hides
-    some of them)."""
+    some of them). `clear`: per piece, the named player of ours it clearly looks like (None:
+    unclear); two pieces clearly two different players are never one group."""
     n = len(pieces["track_id"])
     index = {
         (int(t), int(p)): i
@@ -239,6 +242,7 @@ def assign_groups(
         "groups_per_team": {},
         "pieces_grouped": {},
         "nearest": {},  # each group's 3 most alike groups it could still join (review hints)
+        "apart_pairs": {},  # pairs kept apart only because they clearly look like two players
     }
     first = pieces["first_frame"].astype(np.int64)
     last = pieces["last_frame"].astype(np.int64)
@@ -254,6 +258,10 @@ def assign_groups(
             if a in local and b in local:
                 cannot[local[a], local[b]] = cannot[local[b], local[a]] = True
                 neg.append((local[a], local[b]))
+        if clear is not None:
+            apart = apart_pairs(clear[mine].tolist())
+            report["apart_pairs"][team] = int(np.triu(apart & ~cannot, 1).sum())
+            cannot |= apart  # the bar still comes from the pieces seen together only
         label, bar = group_team(
             mean[mine], crops[mine], cannot, np.asarray(neg).reshape(-1, 2), cfg
         )
@@ -287,6 +295,7 @@ def run_identity(
 ) -> Path:
     from saha_ml.identity.crops import CROPS_INFO, load_crops
     from saha_ml.identity.embed import embed_match
+    from saha_ml.identity.gallery import piece_players
     from saha_ml.identity.split import cut_pieces
 
     started = time.monotonic()
@@ -304,7 +313,11 @@ def run_identity(
         # pieces are cut by `embedder` (so saved labels, kept per piece, stay valid) and grouped
         # by `group_embedder`'s looks (a head taught with the captain's names)
         emb = embed_match(match_id, cfg.group_embedder, cfg, log=log)
-    group, fit, report = assign_groups(box, pieces, key, emb, fps, cfg.group)
+    # pieces that clearly look like two different named players of ours are kept apart
+    clear = piece_players(match_id, pieces, key, cfg) if cfg.group.apart else None
+    group, fit, report = assign_groups(box, pieces, key, emb, fps, cfg.group, clear=clear)
+    if clear is not None:
+        report["pieces_clear"] = int(sum(1 for w in clear if w))
     crops_per_piece = report.pop("crops")
 
     folder = identity_dir(match_id)

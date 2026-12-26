@@ -408,7 +408,7 @@ def group_tracks(match_id: str, gallery: dict[str, Any]) -> dict[str, Any]:
     as a new match's would be: the gallery's player it clearly looks like (its bars), else none.
     Returns the track table, the tracks kept, their looks, the groups (lists of indices into the
     kept tracks, biggest first), each group's similarity to each gallery player and its name."""
-    from saha_ml.identity.gallery import _centroid, suggest
+    from saha_ml.identity.gallery import _centroid, apart_pairs, clear_players, suggest
     from saha_ml.identity.group import group_team
     from saha_ml.identity.quick import gallery_space
 
@@ -423,8 +423,22 @@ def group_tracks(match_id: str, gallery: dict[str, Any]) -> dict[str, Any]:
         else np.zeros((0, emb.shape[1]))
     )  # fmt: skip
     size = np.array([len(t["rows"][i]) for i in keep], float)
-    cannot = t["together"][np.ix_(keep, keep)] if keep else np.zeros((0, 0), bool)
-    label, _ = group_team(cents, size, cannot, np.argwhere(np.triu(cannot, 1)), cfg.group)
+    together = t["together"][np.ix_(keep, keep)] if keep else np.zeros((0, 0), bool)
+    cannot = together.copy()
+    apart = cfg.group.apart
+    clear: list[str | None] = [None] * len(keep)
+    if apart is not None and keep:
+        # tracks that clearly look like two different named players are never one person
+        sure = [k for k, i in enumerate(keep) if len(t["rows"][i]) >= apart.min_crops]
+        for k, w in zip(
+            sure,
+            clear_players(cents[sure], gallery, apart.min_similarity, apart.min_margin),
+            strict=True,
+        ):
+            clear[k] = w
+        cannot |= apart_pairs(clear)
+    # the bar comes from the tracks alive together only (certainly two people)
+    label, _ = group_team(cents, size, cannot, np.argwhere(np.triu(together, 1)), cfg.group)
     by: dict[int, list[int]] = {}
     for k, g in enumerate(label):
         by.setdefault(int(g), []).append(k)
@@ -433,7 +447,7 @@ def group_tracks(match_id: str, gallery: dict[str, Any]) -> dict[str, Any]:
     conflicts = {
         frozenset((str(a), str(b)))
         for a, ka in enumerate(groups) for b, kb in enumerate(groups)
-        if a < b and cannot[np.ix_(ka, kb)].any()
+        if a < b and together[np.ix_(ka, kb)].any()
     }  # fmt: skip
     names = list(gallery["players"])
     owners = np.asarray(gallery["owners"])
@@ -456,6 +470,7 @@ def group_tracks(match_id: str, gallery: dict[str, Any]) -> dict[str, Any]:
         "names": [named.get(str(g), {}).get("name") for g in range(len(groups))],
         "centroids": g_cent,
         "conflicts": conflicts,
+        "clear": clear,
     }
 
 

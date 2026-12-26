@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import json
 from collections import Counter
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from typing import Any
 
 import numpy as np
@@ -161,6 +161,71 @@ def load_gallery(exclude: str | None = None, skip: Collection[str] = ()) -> dict
         "matches": sources,
         "centroids": np.stack(centroids) if centroids else np.zeros((0, 0)),
     }
+
+
+def clear_players(
+    looks: np.ndarray, gallery: dict[str, Any], min_similarity: float, min_margin: float
+) -> list[str | None]:
+    """Per look (rows of `looks`, L2-normalised, in the gallery's space), the gallery player it
+    clearly looks like: its most alike at `min_similarity` or more, beating the next player by
+    `min_margin`; else None."""
+    players = list(gallery["players"])
+    if not players or not len(looks) or gallery["centroids"].shape[1] != looks.shape[1]:
+        return [None] * len(looks)
+    owners = np.asarray(gallery["owners"])
+    sim_c = looks @ gallery["centroids"].T
+    sim = np.stack([sim_c[:, owners == p].max(1) for p in players], 1)
+    out: list[str | None] = []
+    for row in sim:
+        order = np.argsort(-row)
+        best = float(row[order[0]])
+        second = float(row[order[1]]) if len(order) > 1 else -1.0
+        ok = best >= min_similarity and best - second >= min_margin
+        out.append(players[int(order[0])] if ok else None)
+    return out
+
+
+def apart_pairs(who: Sequence[str | None]) -> np.ndarray:
+    """(n, n): items that clearly look like two different players (`who`: clear_players')."""
+    a = np.array([w or "" for w in who], object)
+    known = a != ""
+    return known[:, None] & known[None, :] & (a[:, None] != a[None, :])
+
+
+def piece_players(
+    match_id: str, pieces: dict[str, np.ndarray], key: np.ndarray, cfg: Any
+) -> np.ndarray | None:
+    """Per piece (the identity stage's, after its cuts; `key`: each crop's track and piece), the
+    named player of ours it clearly looks like (`group.apart`), in the gallery's space held out
+    for the match, from the other matches' names; None where unclear. None without a gallery."""
+    from saha_ml.identity.embed import embed_match
+
+    apart = cfg.group.apart
+    gallery = load_gallery(exclude=match_id)
+    if apart is None or not gallery["players"]:
+        return None
+    emb = embed_match(
+        match_id, cfg.gallery.embedder or cfg.embedder, cfg, log=lambda _: None,
+        held_out=match_id,
+    )  # fmt: skip
+    index = {
+        (int(t), int(p)): i
+        for i, (t, p) in enumerate(zip(pieces["track_id"], pieces["piece"], strict=True))
+    }
+    rows: dict[int, list[int]] = {}
+    for r, (t, p) in enumerate(key):
+        i = index.get((int(t), int(p)))
+        if i is not None:
+            rows.setdefault(i, []).append(r)
+    ids = [i for i, rs in rows.items() if len(rs) >= apart.min_crops]
+    out = np.full(len(pieces["track_id"]), None, object)
+    if ids:
+        looks = np.stack([_centroid(emb, rows[i]) for i in ids])
+        for i, w in zip(
+            ids, clear_players(looks, gallery, apart.min_similarity, apart.min_margin), strict=True
+        ):
+            out[i] = w
+    return out
 
 
 def suggest(

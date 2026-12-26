@@ -696,6 +696,24 @@ The look head knows our players mostly by their clothes: a player in a plain T-s
 - **The test match, scored once** (`2026-10-28`'s clips, 120 of our tracks, 9 players): named right 71.2% → **78.7%**, named wrong 0.0% → **4.7%**, blank 28.8% → 16.7%; names given right 100% → 94.4%; strangers given one of our names 0.0% → 0.0%. Six players are named right on all their crops; one player's 50 crops are named after another (a pair mixed up on `2026-11-11` too), and two are blank (one was named right before). The 4.7% wrong is over the 3% the development rule allowed: it is reported, not tuned on.
 - **Golden, scored once:** names given right 96.5% → **96.5%**. Every one of our 22 groups on golden was already named under the old bars, and the new ones give each the same name (checked group by group): golden's misses are groups holding two people (purity 97.0%). Identity accuracy is unchanged (60.2%: same groups).
 - **The training matches** (each named by the copy taught without it): `2026-11-11` 79.6% → 81.7%, `2026-11-26` 84.6% → 93.7%. **Per player** (`saha identity players`, the three checked matches, each named from the other two): named right 87% → 91%, named wrong 2% → 4%, blank 10% → 6%; names given right 97% → 96%.
+- **Every miss on the test match was a mixed row.** Of its 16 rows, two held two of our players each: 5 tracks of one player in a row of 15 of another's (the row took the bigger share's name: the 4.7% wrong), and two players about half and half (alike both, under the margin: the 16.7% blank). Each player's tracks alone clearly look like him in v9 (0.94–0.98, leads 0.16–0.30). Grouping by look alone joins tracks over the match's bar (0.48 there) unless they were seen together, and 30 s clips of short tracks rarely show two teammates together.
+
+### Kept apart: two clearly different players are never one group (M4, 2026-12-26)
+
+The captain, on the mixed rows: "I don't think there is any benefit to keeping them in one group". `group.apart` in `identity.yaml`: a piece of the identity stage (after its cuts), or a clip track, whose crops' mean look (in the gallery's space held out for the match, against the other matches' names) is most like one of our named players at `min_similarity` or more, beating the next player by `min_margin`, over `min_crops` crops or more, is that player clearly. Two pieces clearly two different players are never one group: a constraint like "seen together", also between the groups that hold them. The grouping's bar still comes from the pieces seen together only. Naming is unchanged.
+
+- **Chosen on the development data only:** `2026-11-11` and `2026-11-26` regrouped (the real stage run into a scratch copy of each identity folder) and named, and `2026-09-02`'s clips (held back), with the three development heads of the clips' recipe (seeds 0–2); naming bars as kept (0.85 / 0.05). With the rule off, the copy reproduced the earlier development figures exactly. The same rule as before, fixed before looking: the highest mean named right, mean wrong at most 3%, ties to the larger margin. Every setting tried (similarity 0.80, 0.85, 0.90; margin 0.05, 0.10, 0.15; 3 or 6 crops) beat none, by 2.6 to 4.1 points.
+
+  | Mean of 3 seeds | Named right: 11-11 / 11-26 / 09-02 clips | Mean right | Mean wrong | Purity of our groups: 11-11 / 11-26 | Strangers named (09-02 clips) |
+  |---|---|--:|--:|---|--:|
+  | None | 81.7 / 93.9 / 87.0% | 87.5% | 2.8% | 93.8 / 95.6% | 11.7% |
+  | **0.90 / 0.05, 6 crops (kept)** | **87.1 / 96.8 / 90.9%** | **91.6%** | **1.5%** | **97.4 / 99.0%** | 9.1% |
+
+  Identity accuracy barely moves (63.4 → 63.7% and 64.9 → 64.9%): a mixed group's minor player becomes a group of their own, which completeness counts as a split.
+- **The identity stage re-run on all five matches** (3–5 s each; the pieces are the same, so the saved names stay valid; the groups before are kept in `data/matches/<id>/identity_before_apart/`).
+- **The test match, scored once** (`2026-10-28`'s clips): named right 78.7% → **99.6%**, wrong 4.7% → **0.4%**, blank 16.7% → **0.0%**; strangers given one of our names 0.0% → 0.0%.
+- **Golden, scored once:** names given right 96.5% → **96.1%**, wrong 1.6% → 1.6%, blank 2.0% → 2.3%; purity of our groups 97.0% → 97.6%, identity accuracy 60.2% → 59.2%. Two players gained (2,020 boxes), and one lost 3,012 boxes to a new row the gallery leaves blank; no name became wrong.
+- **The training matches:** `2026-11-11` 81.7% → 87.0%, `2026-11-26` 93.7% → 96.8%. **Per player** (the three checked matches, each named from the other two): named right 91% → 93%, named wrong 4% → 2%, blank 6% → 5%; names given right 96% → 97%.
 
 ## Test matches
 

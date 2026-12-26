@@ -40,12 +40,23 @@ class Bakeoff(ConfigModel):
     max_pairs: int = Field(ge=1000)
 
 
+class Apart(ConfigModel):
+    """Two pieces (or clip tracks) that each clearly look like a different one of our named
+    players are never one person: most alike at `min_similarity` or more, beating the next by
+    `min_margin`, over `min_crops` crops or more."""
+
+    min_similarity: float = Field(ge=-1, le=1)
+    min_margin: float = Field(ge=0, le=2)
+    min_crops: int = Field(ge=1)
+
+
 class Group(ConfigModel):
     min_common_frames: int = Field(ge=1)
     max_common_iou: float = Field(ge=0, le=1)
     max_speed_mps: float = Field(gt=0)
     position_slack_m: float = Field(ge=0)
     link_quantile: float = Field(gt=0, le=1)
+    apart: Apart | None = None  # None: grouping by look and the constraints only
 
 
 class Cut(ConfigModel):

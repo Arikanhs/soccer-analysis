@@ -98,6 +98,19 @@ group:
   max_speed_mps: 8.0
   position_slack_m: 3.0
   link_quantile: 0.7
+  # Two pieces (or clip tracks) that each clearly look like a different one of our named players
+  # (gallery space, other matches' names: most alike at min_similarity+, beating the next by
+  # min_margin, over min_crops+ crops) are never one person. Grouping by look alone put two of our
+  # players in one row (2026-12-26, the captain: "I don't think there is any benefit to keeping
+  # them in one group"). Chosen on the development data only (2026-11-11, 2026-11-26 regrouped,
+  # 2026-09-02's clips held back; 3 seeds; the highest mean named right with mean wrong at most 3%,
+  # ties to the larger margin): mean named right 87.5% -> 91.6%, mean wrong 2.8% -> 1.5%, purity
+  # of our groups 93.8% -> 97.4% (2026-11-11) and 95.6% -> 99.0% (2026-11-26). Every setting
+  # tried (similarity 0.80-0.90, margin 0.05-0.15, 3 or 6 crops) beat none.
+  apart:
+    min_similarity: 0.90
+    min_margin: 0.05
+    min_crops: 6
 # The free grouping check (`saha identity check-grouping`): pieces with split_min_crops crops or
 # more lose their middle third and become two pieces (do they end up in one group again?), and
 # hidden_share of the pairs seen together are hidden from the grouping (do two people end up in
