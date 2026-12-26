@@ -128,19 +128,41 @@ def match_state(match_id: str, gallery: dict[str, Any], players: list[str]) -> d
     }
 
 
-def build_state(log: Callable[[str], None] = print) -> dict[str, Any]:
+def ready(match_id: str) -> bool:
+    """Whether a clips match's crops are embedded (`saha identity clips` finished it)."""
+    from saha_ml.identity.config import load_identity_config
+    from saha_ml.identity.quick import created_at, quick_dir
+    from saha_ml.paths import models_dir
+
+    cfg = load_identity_config()
+    spec = cfg.embedders[cfg.gallery.embedder or cfg.embedder]
+    of = json.loads((models_dir() / str(spec.run) / "train.json").read_text())["of"]
+    made = created_at(match_id)
+    for name in of:
+        meta = quick_dir(match_id) / "embeddings" / f"{name}.json"
+        if not meta.exists() or json.loads(meta.read_text()).get("crops") != made:
+            return False
+    return True
+
+
+def build_state(
+    log: Callable[[str], None] = print, state: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """The page's matches; with `state`, the earlier one plus matches finished since."""
     from saha_ml.identity.gallery import load_gallery
     from saha_ml.review.identities import roster
 
-    gallery = load_gallery()
-    players = roster()
-    matches = clip_matches()
-    out = []
-    for m in matches:
-        log(f"{m}: grouping its tracks")
-        out.append(match_state(m, gallery, players))
-    out.sort(key=lambda d: (d["test"], d["id"]))  # the test match last
-    return {"matches": out, "roster": players, "not_ours": NOT_OURS, "two": TWO}
+    if state is None:
+        state = {"matches": [], "roster": roster(), "not_ours": NOT_OURS, "two": TWO}
+    have = {m["id"] for m in state["matches"]}
+    new = [m for m in clip_matches() if m not in have and ready(m)]
+    if new:
+        gallery = load_gallery()
+        for m in new:
+            log(f"{m}: grouping its tracks")
+            state["matches"].append(match_state(m, gallery, state["roster"]))
+        state["matches"].sort(key=lambda d: (d["test"], d["id"]))  # the test match last
+    return state
 
 
 def save(match_id: str, body: dict[str, Any], log: Callable[[str], None] = print) -> dict[str, Any]:
@@ -218,11 +240,17 @@ def serve(
     from saha_ml.identity.quick import load_quick
 
     state = build_state(log)
-    jpegs = {}
-    for m in state["matches"]:
-        table = load_quick(m["id"])
-        assert table is not None
-        jpegs[m["id"]] = table["jpeg"]
+    jpegs: dict[str, Any] = {}
+
+    def refresh() -> None:  # matches finished since the page started
+        build_state(log, state)
+        for m in state["matches"]:
+            if m["id"] not in jpegs:
+                table = load_quick(m["id"])
+                assert table is not None
+                jpegs[m["id"]] = table["jpeg"]
+
+    refresh()
     page = PAGE.read_bytes()
     lock = threading.Lock()
 
@@ -240,6 +268,7 @@ def serve(
                 self._send(HTTPStatus.OK, page, "text/html; charset=utf-8")
             elif self.path == "/api/state":
                 with lock:
+                    refresh()
                     body = json.dumps(state, ensure_ascii=False).encode()
                 self._send(HTTPStatus.OK, body, "application/json")
             elif self.path.startswith("/crop/"):
