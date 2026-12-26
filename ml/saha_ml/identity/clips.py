@@ -457,15 +457,12 @@ def group_tracks(match_id: str, gallery: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def eval_clips(match_id: str, *, log: Callable[[str], None] = print) -> Path:
-    """The look models on a clips match the captain named (a test match: never taught): each
-    track named as a new match's would be, from the gallery, against the captain's names.
-    Shares are of crops (one every `clips.crop_every` detected frames: time on screen)."""
-    from saha_ml.identity.gallery import load_gallery
+def clip_scores(match_id: str, gallery: dict[str, Any]) -> dict[str, Any]:
+    """A named clips match's tracks named as a new match's would be, from `gallery`, against the
+    captain's names: shares of our players' crops (time on screen) named right, wrong and blank,
+    right when named, strangers given one of our names; per player too."""
     from saha_ml.identity.roster import load_roster
-    from saha_ml.ingest.sampler import test_matches
 
-    cfg = load_identity_config()
     labels = clip_labels(match_id)
     if not labels or not labels.get("done"):
         raise RuntimeError(
@@ -473,7 +470,7 @@ def eval_clips(match_id: str, *, log: Callable[[str], None] = print) -> Path:
         )
     players = {p["name"] for p in load_roster()}
     truth = labels["tracks"]
-    g = group_tracks(match_id, load_gallery())
+    g = group_tracks(match_id, gallery)
     t = g["table"]
     given: dict[int, str | None] = {}
     for gi, ks in enumerate(g["groups"]):
@@ -504,19 +501,38 @@ def eval_clips(match_id: str, *, log: Callable[[str], None] = print) -> Path:
             wrong_as.setdefault(who, {}).setdefault(str(name), 0)
             wrong_as[who][str(name)] += n
     total = sum(count.values())
-    share = lambda k: count[k] / total if total else None  # noqa: E731
     named = count["right"] + count["wrong"]
-    results = {
-        "named_right": share("right"),
-        "named_wrong": share("wrong"),
-        "blank": share("blank"),
-        "right_when_named": count["right"] / named if named else None,
-        "strangers_named": strangers["named"] / strangers["all"] if strangers["all"] else None,
-        "crops_ours": total,
-        "tracks_ours": tracks_ours,
-        "crops_not_ours": strangers["all"],
-        "players": len(per),
+    return {
+        "results": {
+            "named_right": count["right"] / total if total else None,
+            "named_wrong": count["wrong"] / total if total else None,
+            "blank": count["blank"] / total if total else None,
+            "right_when_named": count["right"] / named if named else None,
+            "strangers_named": strangers["named"] / strangers["all"] if strangers["all"] else None,
+            "crops_ours": total,
+            "tracks_ours": tracks_ours,
+            "crops_not_ours": strangers["all"],
+            "players": len(per),
+        },
+        "per_player": {
+            p: {k: v / max(sum(c.values()), 1) for k, v in c.items()} | {"crops": sum(c.values())}
+            for p, c in sorted(per.items())
+        },
+        "mistaken_for": wrong_as,
+        "labels": {"saved_at": labels.get("saved_at"), "tracks": len(truth)},
     }
+
+
+def eval_clips(match_id: str, *, log: Callable[[str], None] = print) -> Path:
+    """The look models on a clips match the captain named (a test match: never taught): each
+    track named as a new match's would be, from the gallery, against the captain's names.
+    Shares are of crops (one every `clips.crop_every` detected frames: time on screen)."""
+    from saha_ml.identity.gallery import load_gallery
+    from saha_ml.ingest.sampler import test_matches
+
+    cfg = load_identity_config()
+    sc = clip_scores(match_id, load_gallery())
+    results = sc["results"]
     gcfg = cfg.gallery
     out = {
         "match_id": match_id,
@@ -527,13 +543,10 @@ def eval_clips(match_id: str, *, log: Callable[[str], None] = print) -> Path:
             "quick": gcfg.quick,
             "run": cfg.embedders[gcfg.embedder or cfg.embedder].run,
         },
-        "labels": {"saved_at": labels.get("saved_at"), "tracks": len(truth)},
+        "labels": sc["labels"],
         "results": results,
-        "per_player": {
-            p: {k: v / max(sum(c.values()), 1) for k, v in c.items()} | {"crops": sum(c.values())}
-            for p, c in sorted(per.items())
-        },
-        "mistaken_for": wrong_as,
+        "per_player": sc["per_player"],
+        "mistaken_for": sc["mistaken_for"],
         "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "git_commit": git_commit(),
     }
@@ -547,5 +560,5 @@ def eval_clips(match_id: str, *, log: Callable[[str], None] = print) -> Path:
         f"{pct(results['named_right'])}, wrong {pct(results['named_wrong'])}, blank "
         f"{pct(results['blank'])}; right when named {pct(results['right_when_named'])}; "
         f"strangers given one of our names {pct(results['strangers_named'])} "
-        f"({tracks_ours} of our tracks, {len(per)} players)")  # fmt: skip
+        f"({results['tracks_ours']} of our tracks, {results['players']} players)")  # fmt: skip
     return path
