@@ -73,5 +73,6 @@ Each is asked before the phase it blocks. Until then, the default applies and no
 | Do the original camera files still exist? They are sharper than YouTube's copy | Nothing now (not accessible for now) | Ingest from YouTube |
 | Are all match videos public or unlisted (embeddable)? | W2 (YouTube moments) | `saha ingest` checks each one; the four so far are public and embeddable |
 | Kickoff time of each half in each video. The videos run 43–51 minutes and include halftime, so kickoffs can't be inferred from the length. The burned-in clock can help | M2 onward (match time to YouTube time); not needed for M1 | The fixture uses made-up offsets |
-| Roster: names, shirt numbers, usual positions. Do numbers ever change? | M4 (identity), W3 (real data) | The fixture uses invented names |
+| Roster: usual positions. Names and shirt numbers are answered (M4: `data/roster.json`, never in git); numbers do change, since players wear other shirts and two of ours share one | W3 (real data) | The fixture uses invented names; positions unknown |
+| M4 leftovers: a rostered player not found on golden (did they play?), a 7 on the keeper's green shirt?, `2026-11-26` kit 6 (white) ours? | Nothing now (identity accuracy is reported without them) | Listed in CLAUDE.md, "Needed from the captain" |
 | Camera model: is it an XbotGo Falcon? | Nothing (nice to know) | |

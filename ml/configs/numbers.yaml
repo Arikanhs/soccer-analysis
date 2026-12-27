@@ -1,0 +1,85 @@
+# Shirt numbers (Phase M4 step 3; `saha run-match <id> --stage numbers`, saha_ml/numbers/).
+# PARSeq (Apache-2.0, code in saha_ml/numbers/parseq/ with its LICENSE and NOTICE; the base
+# model's pretrained weights, checked by their hash) reads each crop of the appearance stage.
+# Settings are chosen on training matches (2026-11-11, with the captain's names and the roster's
+# numbers), never golden.
+
+# The base model's weights, downloaded once into models/<folder>/.
+model:
+  url: https://github.com/baudm/parseq/releases/download/v1.0.0/parseq-bb5792a6.pt
+  folder: parseq
+  # The reader taught our shirts (`saha numbers train`; remove for the zero-shot reader, and set
+  # min_confidence back to 0.9). On a match it was taught on, the copy taught without it reads.
+  tuned: parseq-ours/2026-12-25_v1
+
+# Where on a crop (the box, stretched to the crop size) a number is read: [y0, y1, x0, x1] as
+# shares of its height and width; each window is squeezed to the model's 32 x 128 input, as its
+# training words were. Per crop the most confident read of 1-2 digits is kept. On 2026-11-11's
+# crops of named players with a roster number, zero-shot, at min_confidence 0.9: mid alone read
+# 2.4% of crops, 84% of them the player's number; mid and upper 3.8%, 82%; with the whole torso
+# too 5.4%, 67%.
+windows:
+  mid: [0.25, 0.55, 0.2, 0.8]
+  upper: [0.12, 0.42, 0.2, 0.8]
+batch_size: 256
+device: auto
+# A read counts (a vote) at this confidence or more. 0.9 for the zero-shot reader (chosen on
+# 2026-11-11); 0.95 for the taught one (model.tuned): left out in turn on 2026-11-11 and
+# 2026-11-26, it read the player's own number on 2.0-2.6x the boxes of the zero-shot reader at 0.9,
+# with 82-83% of its confident reads on named players with a number their own, against 68-75%.
+min_confidence: 0.95
+
+# Every box: besides the crops (12 a piece), every box of our team the appearance stage could crop
+# (identity.yaml: every 6th frame, the body in the picture, not overlapping another person) and at
+# least min_height_px tall is read straight from the video, the windows cut from the box at full
+# resolution; both teams where the match doesn't say which is ours. The votes count these reads
+# (a superset of the crops' boxes) where there are some. Remove the block to read crops only.
+# 2026-12-24: 36-39 thousand boxes of our team on 2026-11-11 and 2026-11-26, about 4 min each;
+# confident reads 3.8% and 2.6% of boxes, against 3.6% and 1.2% of crops (full resolution reads
+# better). The vote kept its settings: on both matches every wrong number at them was the keeper's
+# shirt read as an outfield number (the look overrides it: saha_ml/identity/gallery.py) or a
+# mixed group reading a shared number (only offered as a choice).
+boxes:
+  min_height_px: 60
+
+# A group of our team takes the number most read on its crops if it has min_votes reads or more
+# and min_share or more of the group's reads; the roster turns it into a name (one player with
+# that number), or the look chooses among the players who share it. On 2026-11-11's 37 groups of
+# our team (the identity stage's, before the captain's fixes): min_confidence 0.9, 5 votes and
+# half the reads numbered 10 groups, all 10 with the number of the player the captain named most
+# of their crops, 32% of our crops; 2 votes numbered 16 groups, 10 right (0.8-0.95, 2-5 votes and
+# 0.4-0.7 tried).
+vote:
+  min_votes: 5
+  min_share: 0.5
+
+# Numbers worn on many teams' shirts (captain, 2026-12-25: our players wear white shirts of other
+# teams, and 10 is common on them): a group's vote for one counts only if the group looks most
+# like one of its wearers; otherwise its look alone names it. Ignoring 10 altogether left one of
+# its two wearers unnamed (60% -> 0% of their time on the checked matches; all three 69.2% ->
+# 62.7% named right); this rule changed nothing there, and keeps a teammate in another 10 shirt
+# from being pulled to its wearers.
+common_numbers: ["10"]
+
+# `saha numbers train <run>` (saha_ml/numbers/tune.py): the reader taught our shirts with the
+# captain's names. On training matches with saved identities, each box of a named player with a
+# roster number is labelled with that number on the window where the zero-shot reader finds it at
+# least min_label_probability likely (and no other number confidently); the zero-shot reader's
+# confident reads of other text (teacher_min_confidence) on other boxes are a teacher_share of each
+# batch. torso: the share of each box cached for training (its top, full width). jitter: each
+# window edge moved by up to this share of the box. Each match is left out in turn and checked.
+# 2026-12-24, taught on one of 2026-11-11 and 2026-11-26 and checked on the other: 100 steps read
+# the player's own number confidently on 2-3x the boxes; 500 steps read our numbers everywhere
+# (another number 347 -> 2858 boxes on 2026-11-11, more groups numbered wrong). teacher_share 0.5,
+# min_label_probability 0.3 or 0.6, and 250 steps at 1e-5 gave alike results.
+tune:
+  torso: 0.7
+  zero_shot_min_confidence: 0.9
+  min_label_probability: 0.6
+  teacher_min_confidence: 0.9
+  teacher_share: 0.3
+  jitter: 0.04
+  steps: 100
+  batch_size: 96
+  learning_rate: 3.0e-5
+  seed: 0

@@ -34,6 +34,12 @@ ball_app = typer.Typer(no_args_is_help=True, help="The multi-frame ball model (P
 app.add_typer(ball_app, name="ball")
 pitch_app = typer.Typer(no_args_is_help=True, help="Pitch registration (Phase M3).")
 app.add_typer(pitch_app, name="pitch")
+identity_app = typer.Typer(no_args_is_help=True, help="Who is who (Phase M4).")
+app.add_typer(identity_app, name="identity")
+numbers_app = typer.Typer(no_args_is_help=True, help="Shirt numbers (Phase M4).")
+app.add_typer(numbers_app, name="numbers")
+videos_app = typer.Typer(no_args_is_help=True, help="Our channel's match videos.")
+app.add_typer(videos_app, name="videos")
 
 CheckOption = Annotated[
     bool, typer.Option("--check", help="Only report stale files (exit 1); write nothing.")
@@ -162,14 +168,17 @@ def config_check() -> None:
                 )
     from saha_ml.ball.config import BallConfig
     from saha_ml.detect.bakeoff import DetectConfig
+    from saha_ml.identity.config import IdentityConfig
     from saha_ml.ingest.sampler import GoldenConfig, SamplerConfig
     from saha_ml.ingest.settings import IngestConfig
     from saha_ml.labeling.cvat import CvatConfig
+    from saha_ml.numbers.config import NumbersConfig
     from saha_ml.pitch.config import KeypointsConfig
     from saha_ml.pitch.fit import CameraFitConfig
     from saha_ml.pitch.positions import PositionsConfig
     from saha_ml.progress import ProgressConfig
     from saha_ml.quality.settings import QualityConfig
+    from saha_ml.team.config import TeamsConfig
     from saha_ml.track.config import TrackConfig
 
     for name, stage_model in (
@@ -184,6 +193,9 @@ def config_check() -> None:
         ("keypoints", KeypointsConfig),
         ("camera_fit", CameraFitConfig),
         ("positions", PositionsConfig),
+        ("teams", TeamsConfig),
+        ("identity", IdentityConfig),
+        ("numbers", NumbersConfig),
         ("progress", ProgressConfig),
     ):
         path = config_dir() / f"{name}.yaml"
@@ -386,8 +398,89 @@ def cvat_pull(
         raise typer.Exit(1) from exc
 
 
-STAGES = ("quality", "detect", "ball-model", "track", "pitch-keypoints", "camera-fit", "positions")
-"""Pipeline stages in order. Identity and events join in M4-M6."""
+STAGES = (
+    "quality", "detect", "ball-model", "track", "pitch-keypoints", "camera-fit", "positions", "teams",
+    "appearance", "numbers", "identity",
+)  # fmt: skip
+"""Pipeline stages in order. Events join in M5-M6."""
+
+
+@identity_app.command("quick")
+def identity_quick_cmd(
+    match: Annotated[str, typer.Argument(help="Match id (ingested; never golden)")],
+    force: Annotated[bool, typer.Option("--force", help="Make the crops again")] = False,
+) -> None:
+    """Find our players fast, without the whole pipeline: the detector on one frame every
+    `quick.every_s` seconds, each person cut out and embedded (data/matches/<id>/quick/). The
+    teaching page then shows each player rows of the crops that look most like them."""
+    from saha_ml.identity.quick import run_quick
+
+    try:
+        run_quick(match, force=force, log=typer.echo)
+    except RuntimeError as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
+@identity_app.command("clips")
+def identity_clips_cmd(
+    matches: Annotated[list[str], typer.Argument(help="Match ids (the catalog's; never golden)")],
+    download_only: Annotated[
+        bool, typer.Option("--download-only", help="Only download the clips")
+    ] = False,
+    force: Annotated[bool, typer.Option("--force", help="Make the crops again")] = False,
+) -> None:
+    """More shirts, looks and angles of our players from matches not used yet: a few short clips
+    of each (`clips` in identity.yaml) downloaded, each person followed through a clip, their
+    crops cut and embedded as quick crops with their track (data/matches/<id>/quick/). Named on
+    `saha review clips`."""
+    from saha_ml.identity.clips import download_clips, run_clips
+
+    for match in matches:
+        try:
+            if download_only:
+                download_clips(match, log=typer.echo)
+            else:
+                run_clips(match, force=force, log=typer.echo)
+        except RuntimeError as exc:
+            typer.echo(f"error: {match}: {exc}", err=True)
+            raise typer.Exit(1) from exc
+
+
+@identity_app.command("eval-clips")
+def identity_eval_clips_cmd(
+    match: Annotated[str, typer.Argument(help="A clips match named on `saha review clips`")],
+) -> None:
+    """The look models on a clips match the captain named and marked done (the test match is
+    never taught): each track named as a new match's would be, from the gallery, against the
+    captain's names. Report in data/reports/identity/clips_eval_*, into the accuracy history."""
+    from saha_ml.identity.clips import eval_clips
+    from saha_ml.progress import add, from_clips_eval
+
+    try:
+        path = eval_clips(match, log=typer.echo)
+    except RuntimeError as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+    add(from_clips_eval(path), log=typer.echo)
+
+
+@videos_app.command("catalog")
+def videos_catalog_cmd(
+    channel: Annotated[
+        str | None,
+        typer.Option("--channel", help="The channel's address (remembered in data/videos/)"),
+    ] = None,
+) -> None:
+    """Every video on our channel and what it is used for (test, training, teaching, not used):
+    data/videos/catalog.md and catalog.json, never in git."""
+    from saha_ml.ingest.catalog import run_catalog
+
+    try:
+        run_catalog(channel, log=typer.echo)
+    except RuntimeError as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
 
 
 @app.command("run-match")
@@ -471,10 +564,31 @@ def run_match(
                 from saha_ml.pitch.positions import run_positions
 
                 run_positions(match, log=typer.echo)
+            elif name == "teams":
+                from saha_ml.team.assign import run_teams
+
+                run_teams(match, log=typer.echo)
+            elif name == "appearance":
+                from saha_ml.identity.config import load_identity_config
+                from saha_ml.identity.crops import load_crops, run_crops
+                from saha_ml.identity.embed import embed_match
+
+                cfg = load_identity_config()
+                if force or load_crops(match) is None:
+                    run_crops(match, config=cfg, log=typer.echo)
+                embed_match(match, cfg.embedder, cfg, log=typer.echo)
+            elif name == "numbers":
+                from saha_ml.numbers.read import run_numbers
+
+                run_numbers(match, log=typer.echo)
+            elif name == "identity":
+                from saha_ml.identity.group import run_identity
+
+                run_identity(match, log=typer.echo)
     except (IngestError, RuntimeError) as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from exc
-    if "track" in chosen:
+    if {"track", "positions", "teams", "identity"} & set(chosen):
         _record_progress()
 
 
@@ -493,6 +607,32 @@ def render_tracks_cmd(
     except (MediaError, RuntimeError) as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from exc
+
+
+@render_app.command("identities")
+def render_identities_cmd(
+    match: Annotated[str, typer.Argument(help="Match id")],
+    start: Annotated[float, typer.Option("--start", help="From this second")],
+    duration: Annotated[float, typer.Option("--duration", help="Seconds to render")] = 60.0,
+) -> None:
+    """Review video of who is who as a new match gets it (names from the other matches, before
+    fixing; checked against the captain's saves where there are some):
+    data/matches/<id>/review/identities_<start>s.mp4, never in git."""
+    from saha_ml.media import MediaError
+    from saha_ml.render.identities import KINDS, render_identities
+
+    try:
+        _, tally = render_identities(match, start_s=start, duration_s=duration, log=typer.echo)
+    except (MediaError, RuntimeError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+    n = sum(tally.values())
+    if n:
+        typer.echo(
+            "our players' boxes: "
+            + ", ".join(f"{k} {100 * tally[k] / n:.1f}%" for k in KINDS)
+            + f" ({n} boxes)"
+        )
 
 
 @render_app.command("minimap")
@@ -530,9 +670,83 @@ def render_coverage(
 
 
 @app.command()
-def review(what: Annotated[str, typer.Argument(help="What to review, e.g. identities")]) -> None:
-    """Open a local review tool on localhost (Phase M4)."""
-    _not_yet("review", "M4")
+def review(
+    what: Annotated[
+        str, typer.Argument(help="What to review: identities, teach, clips, check or players")
+    ],
+    match: Annotated[
+        str | None, typer.Argument(help="Match id (identities; check: only this match)")
+    ] = None,
+    port: Annotated[
+        int | None,
+        typer.Option(
+            "--port",
+            help="Port on localhost (8765; teach 8766; clips 8767; check 8768; players 8770)",
+        ),
+    ] = None,
+    no_open: Annotated[bool, typer.Option("--no-open", help="Don't open the browser")] = False,
+    player: Annotated[
+        list[str] | None,
+        typer.Option("--player", help="teach: ask about these players (repeat), not the weakest"),
+    ] = None,
+    all_players: Annotated[
+        bool, typer.Option("--all", help="teach: ask about every player of the roster")
+    ] = False,
+) -> None:
+    """Open a local review tool on localhost. identities <match>: check and fix who is who in a
+    match (name our players, move pieces, merge groups); Save writes labels/identities.json.
+    teach: yes/no questions about pieces of unchecked matches that may be each of our players
+    (the weakest in the latest `saha identity players` report, each --player, or --all); each
+    answer is saved at once to that match's labels/teach.json. Crops in each player's strip of
+    examples can be removed too (someone else). clips: name the people followed through
+    `saha identity clips` (every change saved to labels/clips.json; a match marked done teaches,
+    a test match only scores). check: the saved names on the checked matches that are likely
+    wrong (the same name on two people at the same moment, or a piece that clearly looks like
+    another player), each fixed in one click (labels/identities.json, labels/check.json).
+    players: every photo of each of our players on every match (training, golden, test), least
+    like them first; single photos moved where their label lives."""
+    if what == "players":
+        from saha_ml.review.players import serve as players
+
+        players(port=port or 8770, open_browser=not no_open, log=typer.echo)
+        return
+    if what == "check":
+        from saha_ml.review.check import serve as check
+
+        try:
+            check([match] if match else None, port=port or 8768, open_browser=not no_open,
+                  log=typer.echo)  # fmt: skip
+        except RuntimeError as exc:
+            typer.echo(f"error: {exc}", err=True)
+            raise typer.Exit(1) from exc
+        return
+    if what == "clips":
+        from saha_ml.review.clips import serve as clips
+
+        try:
+            clips(port=port or 8767, open_browser=not no_open, log=typer.echo)
+        except RuntimeError as exc:
+            typer.echo(f"error: {exc}", err=True)
+            raise typer.Exit(1) from exc
+        return
+    if what == "teach":
+        from saha_ml.identity.roster import load_roster
+        from saha_ml.identity.teach import serve as teach
+
+        if all_players:
+            player = [p["name"] for p in load_roster()]
+        teach(port=port or 8766, open_browser=not no_open, log=typer.echo, players=player)
+        return
+    if what != "identities" or not match:
+        typer.echo("error: try `saha review identities <match>` or `saha review teach`", err=True)
+        raise typer.Exit(1)
+    from saha_ml.review.identities import serve
+
+    try:
+        serve(match, port=port or 8765, open_browser=not no_open, log=typer.echo)
+    except RuntimeError as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
 
 
 @app.command()
@@ -938,5 +1152,125 @@ def pitch_eval(
     try:
         run_pitch_eval(model, match_id=match, device=device, log=typer.echo)
     except (RuntimeError, ValueError, FileNotFoundError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
+@identity_app.command("bakeoff")
+def identity_bakeoff_cmd(
+    match: Annotated[
+        list[str] | None,
+        typer.Option("--match", help="Training matches (default: identity.yaml's bakeoff)"),
+    ] = None,
+    only: Annotated[
+        list[str] | None, typer.Option("--only", help="Only these embedders (identity.yaml)")
+    ] = None,
+) -> None:
+    """Compare appearance embedders on the free check: crops of one piece are one person,
+    pieces of one team seen together are two (configs/identity.yaml). Training matches only."""
+    from saha_ml.identity.bakeoff import run_bakeoff
+
+    try:
+        run_bakeoff(matches=match, only=only, log=typer.echo)
+    except RuntimeError as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
+@identity_app.command("check-grouping")
+def identity_check_grouping_cmd(
+    match: Annotated[
+        list[str] | None,
+        typer.Option("--match", help="Training matches (default: identity.yaml's bakeoff)"),
+    ] = None,
+    embedder: Annotated[
+        list[str] | None,
+        typer.Option("--embedder", help="Embedders to group with (default: identity.yaml's)"),
+    ] = None,
+) -> None:
+    """The free grouping check: long pieces split in two (are they rejoined?) and pairs seen
+    together hidden (are two people joined?), with identity.yaml's grouping settings."""
+    from saha_ml.identity.groupcheck import run_group_check
+
+    try:
+        run_group_check(matches=match, embedders=embedder, log=typer.echo)
+    except RuntimeError as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
+@identity_app.command("train-head")
+def identity_train_head_cmd(
+    run: Annotated[str, typer.Argument(help="Run name, its folder under models/")],
+    tag: Annotated[str, typer.Option("--tag", help="Folder tag: <date>_<tag>")] = "v1",
+    match: Annotated[
+        list[str] | None,
+        typer.Option("--match", help="Training matches (default: identity.yaml's bakeoff)"),
+    ] = None,
+) -> None:
+    """Train a head on frozen appearance embeddings with the free labels (identity.yaml's
+    head): leaving each match out in turn and scoring it there, then on all of them."""
+    from saha_ml.identity.head import run_train_head
+
+    try:
+        run_train_head(run, tag=tag, matches=match, log=typer.echo)
+    except (RuntimeError, FileExistsError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
+@numbers_app.command("train")
+def numbers_train_cmd(
+    run: Annotated[str, typer.Argument(help="Run name, its folder under models/")],
+    tag: Annotated[str, typer.Option("--tag", help="Folder tag: <date>_<tag>")] = "v1",
+    match: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--match", help="Training matches (default: identity.yaml's bakeoff, with saved names)"
+        ),
+    ] = None,
+) -> None:
+    """Teach the shirt-number reader our shirts with the captain's names and the roster
+    (numbers.yaml's tune): leaving each match out in turn and checking it there, then on all of
+    them. Training matches only, never golden."""
+    from saha_ml.numbers.tune import run_train
+
+    try:
+        run_train(run, tag=tag, matches=match, log=typer.echo)
+    except (RuntimeError, FileExistsError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
+@identity_app.command("players")
+def identity_players_cmd(
+    match: Annotated[
+        list[str] | None,
+        typer.Option("--match", help="Matches (default: every match with saved identities)"),
+    ] = None,
+) -> None:
+    """How well each of our players is identified, against the captain's saved identities: named
+    right, offered, named wrong, blank, right when named, rows, number reads, who they're
+    mistaken for. Each match named from the others only. Report in data/reports/identity/."""
+    from saha_ml.identity.players import run_players
+
+    try:
+        run_players(match, log=typer.echo)
+    except RuntimeError as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
+@identity_app.command("eval")
+def identity_eval_cmd(
+    match: Annotated[str, typer.Argument(help="Match id with saved identities")],
+) -> None:
+    """Score the identity stage on the captain's saved identities (labels/identities.json):
+    identity accuracy, group purity, person completeness, our players named right."""
+    from saha_ml.identity.evaluate import run_eval
+
+    try:
+        run_eval(match, log=typer.echo)
+    except RuntimeError as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from exc

@@ -1,0 +1,290 @@
+# Identity (Phase M4): who is who. Crops of each teams-stage piece from the full video, an
+# appearance embedding per crop, then pieces grouped into players per match
+# (`saha run-match <id> --stage appearance --stage identity`, saha_ml/identity/).
+# Settings are chosen on training matches, never golden.
+
+# Crops: candidate boxes on every every_n_frames-th frame, kept by the positions stage with
+# their feet on the turf or hidden by the near boards (not cut by the picture's edge), at least
+# min_height_px tall in the video, overlapping another person's box by at most max_overlap of
+# their area (the crop would show them too), and at least edge_px inside the picture. Per piece
+# up to crops_per_piece, spread over its time: the piece is split into that many slices and the
+# tallest candidate of each is taken. Crops are stored as JPEG at crop_size (height, width;
+# a box is stretched to it, as person re-identification usually does).
+every_n_frames: 6
+min_height_px: 60
+max_overlap: 0.15
+edge_px: 4
+crops_per_piece: 12
+crop_size: [224, 112]
+jpeg_quality: 90
+
+# Embedders, compared by `saha identity bakeoff` on the free check (below); `embedder` is the one
+# the identity stage uses. hf: a Hugging Face vision model (weights cached in models/, licences
+# in docs/licenses.md), fed `input` (height, width; letterboxed to it if the aspect differs from
+# crop_size), the CLS token and the mean patch token concatenated. colour: a baseline, Lab
+# histograms of five horizontal bands of the crop (head, chest, belly, shorts, legs and shoes).
+# concat: others joined, each weighted in the cosine. head: a head trained on the free labels
+# (`saha identity train-head`) over the embedders it names.
+embedder: head
+# Pieces are cut by `embedder` (so the captain's saved labels, kept per piece, stay valid) and
+# grouped by group_embedder's looks. Chosen on the training matches (2026-12-25, our team): grouped
+# by head-round5 instead of head, identity accuracy 43.9% -> 63.0% (2026-11-11) and 62.0% -> 64.9%
+# (2026-11-26), our team in 41 -> 32 and 29 -> 23 groups, names given right 67.1% -> 79.2% and
+# 90.2% -> 84.6%. The free grouping check agrees: split pieces rejoined 60.9% -> 63.8%, hidden
+# pairs wrongly joined 2.0% -> 1.7%.
+group_embedder: head-round5
+embedders:
+  colour: {kind: colour}
+  dinov2-small: {kind: hf, model: facebook/dinov2-small, input: [224, 112]}
+  dinov2-base: {kind: hf, model: facebook/dinov2-base, input: [224, 112]}
+  siglip-base: {kind: hf, model: google/siglip-base-patch16-224, input: [224, 224]}
+  colour+siglip: {kind: concat, of: [colour, siglip-base], weights: [1, 1]}
+  colour2+siglip: {kind: concat, of: [colour, siglip-base], weights: [2, 1]}
+  head: {kind: head, run: identity-head/2026-12-24_v1}
+  head-names: {kind: head, run: identity-head/2026-12-24_v2}
+  # v3 was taught with round 1's answers, some picked with golden's names: not used (2026-12-25)
+  head-taught: {kind: head, run: identity-head/2026-12-25_v3}
+  # v4: the answers to questions picked without golden; v5: round 2's answers and removed crops too
+  head-clean: {kind: head, run: identity-head/2026-12-25_v4}
+  head-round2: {kind: head, run: identity-head/2026-12-25_v5}
+  # v6: round 3's answers too; not used: 3 points under v5 on the training matches over 3 seeds
+  head-round3: {kind: head, run: identity-head/2026-12-25_v6}
+  # v7: rounds 1-5, the strip fixes and the quick crops' answers (2026-09-23, 2026-12-23)
+  head-round5: {kind: head, run: identity-head/2026-12-25_v7}
+  # v9: v7's teaching plus the captain's names of the clips' people (9 matches, 2026-12-26) and
+  # their tracks as free labels (`head.clip_tracks`); never the test matches
+  head-clips: {kind: head, run: identity-head/2026-12-26_v9}
+batch_size: 64
+device: auto
+
+# The free check (`saha identity bakeoff`): no labels needed. Two crops of one piece at least
+# min_gap_s apart are the same person; two pieces of the same team seen together for at least
+# min_together_s (boxes overlapping by less than max_together_iou: not two tracks on one person)
+# are two people. Piece retrieval: a piece's first third against its last third, among the
+# pieces of its team seen together with it, each with at least min_piece_crops crops.
+bakeoff:
+  matches: ["2026-11-11", "2026-11-26", "2026-12-02", "2026-12-09"]
+  min_gap_s: 2.0
+  min_together_s: 1.0
+  max_together_iou: 0.3
+  min_piece_crops: 6
+  max_pairs: 200000
+
+# Swaps inside a piece (`--stage identity`, before grouping), by the embedder's looks: a piece's
+# crops in time order are split into a first and a last run where they differ most (the lower
+# within-run mean similarity minus the between-run one); cut if that is at least min_change,
+# with min_side crops a side, up to max_cuts a piece. The cut goes where the piece's box is most
+# covered by another person's between the two runs (swaps happen as players cross). A part that
+# looks more like the other team than its own by team_margin (each team's mean look) moves.
+cut:
+  min_change: 0.3
+  min_side: 2
+  max_cuts: 2
+  team_margin: 0.05
+
+# Grouping pieces into players (`--stage identity`), per match and per team (A, B and the
+# referee apart; keepers in their team). A piece is described by the mean of its crops'
+# embeddings (pieces without a crop are left out). Two pieces can never be one person if they
+# were seen together in min_common_frames frames or more with boxes overlapping by less than
+# max_common_iou, or if one ends too far from where the other starts to get there in time
+# (max_speed_mps, plus position_slack_m for errors in the positions). Pieces are merged most
+# similar first (average similarity between the two groups' pieces, each weighted by its crops),
+# never across those constraints, while the similarity is at least the link_quantile of the
+# similarities between pieces of the team seen together (two people): each match sets its own
+# bar, in its own light.
+group:
+  min_common_frames: 3
+  max_common_iou: 0.3
+  max_speed_mps: 8.0
+  position_slack_m: 3.0
+  link_quantile: 0.7
+  # Two pieces (or clip tracks) that each clearly look like a different one of our named players
+  # (gallery space, other matches' names: most alike at min_similarity+, beating the next by
+  # min_margin, over min_crops+ crops) are never one person. Grouping by look alone put two of our
+  # players in one row (2026-12-26, the captain: "I don't think there is any benefit to keeping
+  # them in one group"). Chosen on the development data only (2026-11-11, 2026-11-26 regrouped,
+  # 2026-09-02's clips held back; 3 seeds; the highest mean named right with mean wrong at most 3%,
+  # ties to the larger margin): mean named right 87.5% -> 91.6%, mean wrong 2.8% -> 1.5%, purity
+  # of our groups 93.8% -> 97.4% (2026-11-11) and 95.6% -> 99.0% (2026-11-26). Every setting
+  # tried (similarity 0.80-0.90, margin 0.05-0.15, 3 or 6 crops) beat none.
+  apart:
+    min_similarity: 0.90
+    min_margin: 0.05
+    min_crops: 6
+# The free grouping check (`saha identity check-grouping`): pieces with split_min_crops crops or
+# more lose their middle third and become two pieces (do they end up in one group again?), and
+# hidden_share of the pairs seen together are hidden from the grouping (do two people end up in
+# one group?). Training matches only.
+group_check:
+  split_min_crops: 9
+  hidden_share: 0.5
+
+# A head trained on the free labels (`saha identity train-head <run>`): a small network on the
+# frozen embeddings of `of` (joined), trained so that crops of one piece come together and pieces
+# of one team seen together come apart (a contrastive loss over known pairs only: two pieces not
+# seen together may be one player, so they're never pushed apart). Leave-one-match-out on the
+# bakeoff matches first, scored with the free check on the match left out; then one head on all
+# of them, saved in models/<run>/<date>_<tag>/. An embedder of kind head uses it.
+# names: the captain's names on the training matches teach it too (never golden's): a share of
+# the batches hold names_per_batch named players of ours, pieces_per_name pieces each from any
+# of those matches; the same name is one person, two names two people. v1 (2026-12-24) had no
+# names and 3000 steps; v2 has names and 4000 steps, so it sees the free labels about as often.
+# Chosen on the two named training matches, each named from the other's names with a head that
+# never saw its names (2026-12-24): share 0.3 and 0.5 gave alike results.
+head:
+  of: [colour, siglip-base]
+  hidden: 512
+  dim: 128
+  steps: 4000
+  pieces_per_batch: 32
+  crops_per_piece: 4
+  learning_rate: 0.001
+  temperature: 0.1
+  seed: 0
+  names:
+    share: 0.5
+    names_per_batch: 10
+    pieces_per_name: 3
+  # `saha identity clips` tracks as free labels (one person from every angle; two tracks alive at
+  # once, two people). Chosen 2026-12-26 on the development data (3 seeds, 2026-09-02's clips held
+  # back): with the clip names and the tracks, mean names right 87.5% at mean wrong 2.8%; with the
+  # clip names alone, 69.9% at the same wrong-name ceiling (more wrong names on the clips).
+  clip_tracks: true
+
+# Names across matches (the gallery): every match's saved names of our players, golden's too, give
+# one mean look per player per match by `embedder` (none: the stage's embedder); with `taught`, the
+# pieces answered yes on the teaching page too, per player per unchecked match. Chosen on the
+# training matches (2026-12-25, after round 2; named right on 2026-11-11 and 2026-11-26):
+# head-round2 without taught looks 58.5% and 87.0%, with them 60.5% and 82.7%; head-names 60.1% and
+# 79.3%; head-clean 50.2% and 73.3%. head-taught learned from answers to questions picked with
+# golden's names, so it isn't used. The yes answers still teach the head. After round 5 (2026-12-25,
+# mean of 3 seeds each): head-round5 without taught looks 63.0% and 90.2%, with them 65.8% and
+# 90.2% (every seed 1-2 points up); head-round2 without 59.0% and 83.7%. With 5 rounds of answers
+# the yes pieces help as looks too. Looks compare in one
+# space: the head trained on all matches, or, naming a match it was trained on, its copy trained
+# without that match, for every match; a match's own labels never suggest its names. A group of our
+# team with min_crops crops or more is offered its most alike player's name if that similarity is
+# min_similarity or more and beats every other player's by min_margin; a name can go to several
+# groups (a player split by the grouping), but never to two seen together for more than
+# max_together_share of the shorter one's frames: groups hold a few wrong pieces, and two of one
+# player's groups on 2026-12-09 share 0.1-5% of their frames through one piece each, while teammates
+# share the pitch most of the time. Chosen by eye on the training matches' crop sheets (2026-12-24),
+# before any of their names existed: in our plain white kit, rows of the right player and of others
+# are alike to within 0.03-0.1 (2026-11-11: one right and three wrong rows, all at 0.07-0.09), so
+# only a margin of 0.15 or more is offered: the keeper and the distinctive shirts. With every player
+# taught (2026-12-26), the right player was the most alike for every one of our groups on 2026-09-02's
+# clips (held back), mostly beating the next by 0.06-0.14: a margin of 0.15 left 80% blank. Chosen
+# on the development data only (2026-11-11, 2026-11-26 and 2026-09-02's clips, 3 seeds; the highest
+# mean named right with mean wrong at most 3%, ties to the larger margin): head-clips' recipe at
+# 0.85 / 0.05, mean named right 62.3% -> 87.5% (v7 at 0.85 / 0.15 before), mean wrong 1.6% -> 2.8%.
+# Quick and clip looks in the gallery (`quick`) didn't help under that rule (85.7%).
+gallery:
+  embedder: head-clips
+  min_crops: 6
+  min_similarity: 0.85
+  min_margin: 0.05
+  max_together_share: 0.2
+  taught: true
+
+# The review page (`saha review identities`). Only our players are named and checked (captain,
+# 2026-12-24: the opponents aren't identified for now), so the page opens on our team. A row
+# filed under the opponents or the referee whose look (the embedder's, crops averaged) is nearer
+# our team's mean look than the opponents' by maybe_ours_margin or more is listed under "Maybe
+# ours", with the named row of ours it looks most like and a one-click move there.
+review:
+  maybe_ours_margin: 0.0
+
+# `saha identity players`: each of our players against the captain's saves (named right, offered,
+# named wrong, blank; right when named; rows). A player's rows are the identity stage's groups
+# holding this share of their boxes or more (smaller scraps aren't counted as a row).
+players:
+  row_min_share: 0.05
+
+# `saha review teach`: per player named right under focus_below of their time (the latest
+# `saha identity players` report; every player without one), up to per_player pieces of unchecked
+# matches (no saved identities; never golden) to answer yes/no: pieces where the player's number
+# was read, then pieces whose look puts the player first or second at min_similarity or more (the
+# gallery's space, golden's names left out), at most per_group from one of the stage's groups, with
+# min_crops crops or more, up to crops_shown of them shown (12, every crop: any can be removed as
+# someone else). references: crops of the player from checked matches (not golden), shown above.
+# Second round (2026-12-25): six players under 70%, 20 questions each at most.
+teach:
+  focus_below: 0.7
+  per_player: 20
+  per_group: 2
+  per_group_asked: 6 # players asked about by name: rows already named them are asked too
+  min_crops: 4
+  min_similarity: 0.6
+  crops_shown: 12
+  references: 8
+
+# `saha identity quick <match>`: finding our players fast, without the whole pipeline (captain,
+# 2026-12-25: "there has to be a faster way for finding people"). The detector runs on one frame
+# every every_s seconds, not on all of them, and each person it calls one of `kinds` at min_score
+# or more becomes a crop (the min_height_px, max_overlap and edge_px above; no on-turf filter, which
+# needs the camera fit). The teaching page shows each player up to rows_per_player rows of
+# crops_per_row crops that look most like them (the player first or second at teach.min_similarity
+# or more, in the gallery's space).
+quick:
+  every_s: 1.0
+  min_score: 0.5
+  kinds: [player, goalkeeper]
+  crops_per_row: 12
+  rows_per_player: 3
+  # Every row's crops are at least min_gap_s apart and from every crop already kept as the player
+  # on that match: new moments only (3 s until 2026-12-25, when the captain saw "the same
+  # pictures": on 2026-09-23, 81% of one player's 492 kept crops were under 5 s from the next).
+  min_gap_s: 15.0
+  # After a yes, another row by the crops kept as the player on that match, up to more_rows of
+  # them; one that comes back "no" or mostly removed stops them (captain, 2026-12-25: "it keeps
+  # going for forever"). Picking a person under "people in this match" starts them again.
+  more_rows: 5
+  # "People in this match" on the teaching page: the crops grouped by look into up to
+  # people_groups groups (k-means), those of min_group_crops crops or more shown, each by
+  # group_shown crops; clicking one opens a row of its crops. A player's looks from other matches
+  # (other clothes) can miss them all; one click here gives rows by their own crops.
+  people_groups: 40
+  min_group_crops: 10
+  group_shown: 3
+
+# `saha identity clips <match>` (captain, 2026-12-26): more shirts, looks and angles of our players
+# (from the back too: "the model is struggling when the players are backed"), without downloading
+# whole matches: from each match on the channel not used yet, clips of duration_s starting at these
+# shares of the video (both halves), one match left out for testing (`test_matches` in
+# golden.yaml). Each person is followed through a clip (the detector every stride-th frame, linked
+# by box overlap or by where the box was heading), so one answer names them from every angle. The
+# linking is cautious: a track ends rather than guess (two candidates within `ambiguity`, a box
+# another person's covers by more than max_overlap, or max_misses detected frames without it).
+# `saha review check`: the captain's saved names that are likely wrong. Two pieces of ours with the
+# same name on screen together, boxes apart, for min_together_s+ seconds and min_together_share+
+# of the shorter one's frames, are two people (one name is wrong); a piece that clearly looks like
+# another player (group.apart's bars) may be wrong. Under 1 s, overlaps are mostly where one piece
+# ends as the next starts; above it, 5 of 5 looked at (2026-12-26) were two people.
+check:
+  min_together_s: 1.0
+  min_together_share: 0.2
+  strip: 12 # every crop of a piece (the identity stage keeps up to 12): moved photos map one to one
+  suggestions: reports/identity/check_suggestions.json # suggested fixes shown on the page (names: never in git)
+  ref_pieces: 4
+  unlike_margin: 0.05 # saha review players: a photo is flagged when another player's mean look beats its own by this (the gallery's margin)
+
+clips:
+  at: [0.1, 0.25, 0.4, 0.65, 0.85]
+  duration_s: 30
+  format: "bv*[vcodec^=avc1][height<=1080]/bv*[height<=1080]"
+  stride: 3 # 10 detected frames a second at 30 fps (the detector runs about 4 a second on the Mac)
+  track_min_score: 0.4
+  link_iou: 0.3
+  link_dist: 0.4 # from where the box was heading to a box's centre, in box heights
+  max_height_ratio: 1.3
+  ambiguity: 0.15
+  max_misses: 2
+  crop_every: 4 # a crop every 4th detected frame of a track (0.4 s)
+  # `saha review clips`: tracks of min_track_crops or more crops are grouped into people per match;
+  # each track shows `strip` crops as unlike each other as possible (front, side, back). A group
+  # whose best look among our players is under not_ours_below opens as "not ours": off (-1), since
+  # on the test match (2026-08-26) neither team wore white and every group looked under 0.5 like
+  # our players, ours too: they would open hidden under "not ours".
+  min_track_crops: 3
+  strip: 8
+  not_ours_below: -1.0

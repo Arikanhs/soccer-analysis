@@ -208,6 +208,44 @@ def test_training_and_tracking_runs_are_read(disk: Path, tmp_path: Path) -> None
     )
 
 
+def test_a_teams_run_and_its_check_on_the_captains_labels_are_read(disk: Path) -> None:
+    path = disk / "matches" / "m1" / "teams" / "teams.json"
+    path.parent.mkdir(parents=True)
+    check = {
+        "said_on": "2026-12-23",
+        "boxes": 114,
+        "team_right_share": 0.97,
+        "team_boxes": 114,
+        "keeper_right_share": 1.0,
+        "keeper_boxes": 22,
+        "measures": {"team_flagged": {"right": 2, "total": 5}},
+        "wrong": [{"crop": 45}, {"crop": 51}, {"crop": 45}],
+    }
+    report = {
+        "match_id": "m1",
+        "pieces": 2210,
+        "kit_cuts": 144,
+        "role_cuts": 67,
+        "goalkeeper_pieces": 197,
+        "referee_pieces_by_detector": 57,
+        "boxes_with_team": 97,
+        "kept_boxes": 100,
+        "halftime_s": 1440.0,
+        "labels_check": check,
+        "created_at": "2026-12-23T00:00:00+00:00",
+    }
+    path.write_text(json.dumps(report))
+    new = {e["kind"]: e for e in progress.sync(log=lambda _: None) if e["area"] == "teams"}
+    assert new["run"]["metrics"]["halftime_min"] == 24.0
+    assert new["run"]["metrics"]["boxes_with_team_share"] == 0.97
+    dev = new["development"]
+    assert dev["benchmark"] == "m1: the captain's crop-sheet answers of 2026-12-23"
+    assert dev["metrics"]["flagged_team_right_share"] == 0.4
+    assert dev["metrics"]["flagged_keeper_right_share"] is None
+    assert dev["notes"] == ["still wrong: crops 45, 51"]
+    assert "Teams on the captain's crop-sheet answers" in progress.files()[1].read_text()
+
+
 def test_a_broken_report_is_skipped_with_a_warning(disk: Path) -> None:
     bad = disk / "reports" / "ball" / "eval_broken.json"
     bad.parent.mkdir(parents=True)

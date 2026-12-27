@@ -7,7 +7,8 @@ report is deleted, and a re-run adds a new line. `docs/metrics.md` is rewritten 
 table per set of labels, oldest first, since numbers only compare on the same labels.
 
 `sync()` adds what it finds on disk that the log doesn't have yet. `saha progress` runs it, and so
-do `saha detect bakeoff`, `saha ball eval` and `saha run-match --stage track` when they finish.
+do `saha detect bakeoff`, `saha ball eval` and `saha run-match` with the track, positions or
+teams stage when they finish.
 Training runs (in Colab) are picked up from models/ the next time it runs on the Mac.
 
 - data/reports/detect/*/results.json (kind `test`): the detector bakeoffs, per scoring dataset
@@ -22,13 +23,19 @@ Training runs (in Colab) are picked up from models/ the next time it runs on the
 - data/matches/*/track/track.json (`run`): tracking runs. No labels: counts, not accuracy;
 - data/matches/*/positions/positions.json (area `visibility`, `run`): what the camera sees of
   the players and the pitch, from the positions stage. No labels: a measure, not accuracy;
+- data/matches/*/teams/teams.json (area `teams`): the teams stage's counts (`run`), and its
+  check against the captain's answers on the crop sheets (`development`);
 - data/reports/eval/*/results.json (area `golden`, `test`): `saha eval` on a golden match,
   the detectors and what the track stage keeps (people, the ball per frame), and the people
   the positions stage keeps on the turf;
 - data/reports/pitch/*/results.json (area `golden`, `test`): `saha pitch eval`, a pitch keypoint
   model on a golden match's keypoints;
 - data/reports/camera_fit/*/results.json: `saha pitch eval-fit`, a match's camera fit on labeled
-  keypoints: area `golden` (`test`) on golden labels, else `camera` (`development`).
+  keypoints: area `golden` (`test`) on golden labels, else `camera` (`development`);
+- data/reports/identity/bakeoff_*/results.json and grouping_*/results.json (area `identity`,
+  `development`): appearance embedders on the free check, and the free grouping check;
+- data/reports/identity/eval_*/results.json: `saha identity eval`, the identity stage against
+  the captain's identities: area `golden` (`test`) on a golden match, else `identity`.
 
 A few early results came from one-off checks, entered once by hand with their source (`check`).
 """
@@ -248,6 +255,10 @@ def _detector_validation(folder: Path, backend: str) -> dict[str, float] | None:
 def from_training(path: Path) -> list[Entry]:
     """A training run's train.json: its score on its own validation slice."""
     t = json.loads(path.read_text())
+    if t.get("task") == "identity-head":
+        return _identity_head(path, t)
+    if t.get("task") == "numbers-reader":
+        return _numbers_reader(path, t)
     run = t.get("run") or {}
     folder = path.parent
     datasets = sorted(t.get("datasets") or {})
@@ -302,6 +313,79 @@ def from_training(path: Path) -> list[Entry]:
         return []
     frames = len(t.get("valid_frames") or [])
     return [entry(area="detector", metrics=scores, labeled={"frames": frames}, **common)]
+
+
+def _identity_head(path: Path, t: dict[str, Any]) -> list[Entry]:
+    """`saha identity train-head`: the free check on each training match, scored by a head
+    trained without it; and the joined input embeddings it starts from, on the same match."""
+    weights = path.parent.relative_to(models_dir()).as_posix()
+    names = t.get("names") or {}
+    taught = f" and the captain's names on {len(names)} matches" if names else ""
+    out = []
+    for what, subject, w in (
+        ("held_out", f"head on {' + '.join(t['of'])}{taught}, trained without the match", weights),
+        ("joined_input", f"{' + '.join(t['of'])} joined (the head's input)", None),
+    ):
+        res = t[what]
+        per = [(f"free check: {m}", s) for m, s in res["per_match"].items()]
+        per.append((f"free check: {len(t['matches'])} training matches together", res["all"]))
+        for bench, s in per:
+            out.append(
+                entry(
+                    area="identity",
+                    kind="development",
+                    benchmark=bench,
+                    subject=subject,
+                    weights=w,
+                    date=t["created_at"],
+                    source=_source(path),
+                    git_commit=t.get("git_commit"),
+                    metrics={k: s.get(k) for k in ("auc", "tpr_at_fpr_1", "tpr_at_fpr_5", "rank1")},
+                    labeled={"pairs": (s.get("positive_pairs") or 0) + (s.get("negative_pairs") or 0),
+                             "pieces": s.get("rank1_pieces") or 0},
+                )
+            )  # fmt: skip
+    return out
+
+
+def _numbers_reader(path: Path, t: dict[str, Any]) -> list[Entry]:
+    """`saha numbers train`: shirt numbers read on each training match's boxes of named players,
+    by the reader taught without that match and by the zero-shot reader."""
+    weights = path.parent.relative_to(models_dir()).as_posix()
+    keys = (
+        "own_number_reads", "own_number_read_share", "other_number_reads",
+        "reads_on_players_without_a_number", "groups_numbered_right", "groups_numbered_wrong",
+        "named_boxes_in_groups_numbered_right",
+    )  # fmt: skip
+    out = []
+    for what, subject, w, bar_key in (
+        (
+            "held_out",
+            "PARSeq taught our shirts with the captain's names, without the match",
+            weights,
+            "min_confidence",
+        ),
+        ("zero_shot", "PARSeq zero-shot", None, "zero_shot_min_confidence"),
+    ):
+        for m, s in (t.get(what) or {}).items():
+            if m not in t.get("held_out", {}):
+                continue  # compared only where a copy was taught without the match
+            out.append(
+                entry(
+                    area="identity",
+                    kind="development",
+                    benchmark=f"shirt numbers on {m}'s boxes of named players",
+                    subject=subject,
+                    weights=w,
+                    date=t["created_at"],
+                    source=_source(path),
+                    git_commit=t.get("git_commit"),
+                    metrics={k: s.get(k) for k in keys},
+                    labeled={"boxes": s.get("named_boxes") or 0, "groups": s.get("groups") or 0},
+                    notes=[f"confident at {t.get(bar_key) or t.get('min_confidence')}"],
+                )
+            )
+    return out
 
 
 def from_track(path: Path, golden: Iterable[str] = ()) -> list[Entry]:
@@ -531,6 +615,230 @@ def from_positions(path: Path, golden: Iterable[str] = ()) -> list[Entry]:
     ]
 
 
+def from_teams(path: Path, golden: Iterable[str] = ()) -> list[Entry]:
+    """A match's teams.json: counts (no labels), and the check against the captain's answers
+    on the crop sheets where there is one (a training match: a development check)."""
+    r = json.loads(path.read_text())
+    notes = ["golden match: looked at, never tuned on"] if r["match_id"] in golden else []
+    ht = r.get("halftime_s")
+    out = [
+        entry(
+            area="teams",
+            kind="run",
+            benchmark=r["match_id"],
+            subject="teams stage",
+            date=r["created_at"],
+            source=_source(path),
+            git_commit=r.get("git_commit"),
+            metrics={
+                "pieces": r["pieces"],
+                "kit_cuts": r["kit_cuts"],
+                "role_cuts": r.get("role_cuts"),
+                "goalkeeper_pieces": r["goalkeeper_pieces"],
+                "referee_pieces_by_detector": r["referee_pieces_by_detector"],
+                "boxes_with_team_share": r["boxes_with_team"] / r["kept_boxes"]
+                if r.get("kept_boxes")
+                else None,
+                "halftime_min": ht / 60 if ht is not None else None,
+            },
+            labeled={},
+            notes=notes,
+        )
+    ]
+    check = r.get("labels_check")
+    if check:
+        m = check["measures"]
+
+        def share(key: str) -> float | None:
+            v = m.get(key)
+            return v["right"] / v["total"] if v and v["total"] else None
+
+        wrong = sorted({w["crop"] for w in check["wrong"] if w.get("crop") is not None})
+        out.append(
+            entry(
+                area="teams",
+                kind="development",
+                benchmark=f"{r['match_id']}: the captain's crop-sheet answers of "
+                f"{check['said_on']}",
+                subject="teams stage",
+                date=r["created_at"],
+                source=_source(path),
+                git_commit=r.get("git_commit"),
+                metrics={
+                    "team_right_share": check["team_right_share"],
+                    "flagged_team_right_share": share("team_flagged"),
+                    "keeper_right_share": check["keeper_right_share"],
+                    "flagged_keeper_right_share": share("keeper_flagged"),
+                    "team_boxes": check["team_boxes"],
+                    "keeper_boxes": check["keeper_boxes"],
+                },
+                labeled={"boxes": check["boxes"]},
+                notes=[f"still wrong: crops {', '.join(map(str, wrong))}"] if wrong else [],
+            )
+        )
+    return out
+
+
+def from_identity_bakeoff(path: Path) -> list[Entry]:
+    """`saha identity bakeoff`: appearance embedders on the free check, per training match and
+    over all of them."""
+    r = json.loads(path.read_text())
+    out = []
+    for name, res in r["results"].items():
+        spec = r["embedders"].get(name, {})
+        subject = name if spec.get("kind") != "hf" else f"{name} ({spec.get('model')})"
+        per = [(f"free check: {m}", s) for m, s in res["per_match"].items()]
+        per.append((f"free check: {len(r['matches'])} training matches together", res["all"]))
+        for bench, s in per:
+            out.append(
+                entry(
+                    area="identity",
+                    kind="development",
+                    benchmark=bench,
+                    subject=subject,
+                    date=r["created_at"],
+                    source=_source(path),
+                    git_commit=r.get("git_commit"),
+                    metrics={
+                        "auc": s.get("auc"),
+                        "tpr_at_fpr_1": s.get("tpr_at_fpr_1"),
+                        "tpr_at_fpr_5": s.get("tpr_at_fpr_5"),
+                        "rank1": s.get("rank1"),
+                    },
+                    labeled={"pairs": (s.get("positive_pairs") or 0) + (s.get("negative_pairs") or 0),
+                             "pieces": s.get("rank1_pieces") or 0},
+                )
+            )  # fmt: skip
+    return out
+
+
+def from_identity_grouping(path: Path) -> list[Entry]:
+    """`saha identity check-grouping`: pieces grouped into players, the free grouping check."""
+    r = json.loads(path.read_text())
+    q = r["settings"]["group"]["link_quantile"]
+    out = []
+    for name, res in r["results"].items():
+        per = [(f"free grouping check: {m}", s) for m, s in res["per_match"].items()]
+        per.append(
+            (f"free grouping check: {len(r['matches'])} training matches together", res["all"])
+        )
+        for bench, s in per:
+            teams = s.get("groups_per_team") or {}
+            out.append(
+                entry(
+                    area="identity",
+                    kind="development",
+                    benchmark=bench,
+                    subject=f"{name}, bar at the {q:g} quantile",
+                    date=r["created_at"],
+                    source=_source(path),
+                    git_commit=r.get("git_commit"),
+                    metrics={
+                        "rejoined": s.get("rejoined"),
+                        "wrongly_joined": s.get("wrongly_joined"),
+                        "groups_a": teams.get("A"),
+                        "groups_b": teams.get("B"),
+                    },
+                    labeled={"split pieces": s.get("split_pieces") or 0,
+                             "hidden pairs": s.get("hidden_pairs") or 0},
+                )
+            )  # fmt: skip
+    return out
+
+
+def _identity_subject(identity: dict[str, Any]) -> str:
+    """The identity stage, by the embedder that cut its pieces and, if another, the one that
+    grouped them."""
+    cut, grouped = identity.get("embedder"), identity.get("group_embedder")
+    return f"identity stage ({cut}" + (
+        f", grouped by {grouped})" if grouped and grouped != cut else ")"
+    )
+
+
+def from_identity_eval(path: Path) -> list[Entry]:
+    """`saha identity eval`: the identity stage against the captain's identities."""
+    r = json.loads(path.read_text())
+    ours = r["results"].get("our_team")  # the headline since 2026-12-24; earlier: all teams
+    a = r["results"][ours] if ours else r["results"]["all"]
+    actions = r["labels"].get("actions") or {}
+    fixes = sum(v for v in actions.values() if isinstance(v, int))
+    notes = [f"the captain's corrections: {fixes} actions"] if actions else []
+    if ours:
+        notes.append(f"our team: {a.get('people')} people in {a.get('groups')} groups")
+    if r["results"].get("named_accuracy") is not None:
+        by = (r.get("naming") or {}).get("embedder")
+        look = f"look ({by})" if by else "look"
+        numbers = r.get("numbers") or {}
+        read = " on every box" if numbers.get("boxes") else ""
+        if str(numbers.get("reader") or "").startswith("parseq-ours"):
+            read += ", the reader taught our shirts"
+        if numbers.get("common"):
+            read += f"; {', '.join(numbers['common'])} only where the look agrees"
+        notes.append(f"names by {look} and shirt number{read}" if numbers else f"names by {look}")
+    else:
+        notes.append("all teams, the unchecked ones included")
+    return [
+        entry(
+            area="golden" if r["golden"] else "identity",
+            kind="test" if r["golden"] else "development",
+            benchmark=f"{r['match_id']}: the captain's identities",
+            subject=_identity_subject(r["identity"]) + (", our team" if ours else ""),
+            date=r["created_at"],
+            source=_source(path),
+            git_commit=r.get("git_commit"),
+            metrics={
+                "identity_accuracy": a.get("identity_accuracy"),
+                "purity": a.get("purity"),
+                "completeness": a.get("completeness"),
+                "named_accuracy": r["results"].get("named_accuracy"),
+            },
+            labeled={"boxes": a.get("boxes") or 0, "people": a.get("people") or 0},
+            notes=notes,
+        )
+    ]
+
+
+def from_clips_eval(path: Path) -> list[Entry]:
+    """`saha identity eval-clips`: names given to the people of a clips match (the test match:
+    never taught) against the captain's names."""
+    r = json.loads(path.read_text())
+    res, g = r["results"], r["gallery"]
+    look = f"names by look ({g.get('embedder')}"
+    look += ", taught looks" if g.get("taught") else ""
+    look += ", quick looks" if g.get("quick") else ""
+    return [
+        entry(
+            area="identity",
+            kind="test" if r.get("test") else "development",
+            benchmark=f"{r['match_id']}: the captain's names of the clips' people",
+            subject=look + ")",
+            weights=g.get("run"),
+            date=r["created_at"],
+            source=_source(path),
+            git_commit=r.get("git_commit"),
+            metrics={
+                k: res.get(k)
+                for k in (
+                    "named_right",
+                    "named_wrong",
+                    "blank",
+                    "right_when_named",
+                    "strangers_named",
+                )
+            },
+            labeled={
+                "crops": res.get("crops_ours") or 0,
+                "tracks": res.get("tracks_ours") or 0,
+                "people": res.get("players") or 0,
+            },
+            notes=[
+                "shares of our players' crops (time on screen); strangers: crops of people "
+                "not ours given one of our names"
+            ],
+        )
+    ]
+
+
 def collect(log: Callable[[str], None] = print) -> list[Entry]:
     """Every result in the reports and training records on disk now."""
     from saha_ml.ingest.sampler import golden_matches
@@ -546,12 +854,32 @@ def collect(log: Callable[[str], None] = print) -> list[Entry]:
         *((p, from_pitch_eval) for p in sorted((reports / "pitch").glob("*/results.json"))),
         *((p, from_fit_eval) for p in sorted((reports / "camera_fit").glob("*/results.json"))),
         *(
+            (p, from_identity_bakeoff)
+            for p in sorted((reports / "identity").glob("bakeoff_*/results.json"))
+        ),
+        *(
+            (p, from_identity_grouping)
+            for p in sorted((reports / "identity").glob("grouping_*/results.json"))
+        ),
+        *(
+            (p, from_identity_eval)
+            for p in sorted((reports / "identity").glob("eval_*/results.json"))
+        ),
+        *(
+            (p, from_clips_eval)
+            for p in sorted((reports / "identity").glob("clips_eval_*/results.json"))
+        ),
+        *(
             (p, lambda q: from_track(q, golden))
             for p in sorted((data_dir() / "matches").glob("*/track/track.json"))
         ),
         *(
             (p, lambda q: from_positions(q, golden))
             for p in sorted((data_dir() / "matches").glob("*/positions/positions.json"))
+        ),
+        *(
+            (p, lambda q: from_teams(q, golden))
+            for p in sorted((data_dir() / "matches").glob("*/teams/teams.json"))
         ),
     ]
     out = []
@@ -628,6 +956,13 @@ FIT_COLUMNS = [  # the camera fit (`saha pitch eval-fit`)
     _pct("match_flagged_share", "Match frames flagged %", "low"),
 ]
 
+IDENTITY_COLUMNS = [  # `saha identity eval` on the captain's identities
+    _pct("identity_accuracy", "Identity accuracy %"),
+    _pct("purity", "Group purity %"),
+    _pct("completeness", "Person completeness %"),
+    _pct("named_accuracy", "Our players named right %"),
+]
+
 COLUMNS: dict[tuple[str, str], list[Col]] = {
     # Two tables per golden match (`from_golden`): each shows only the columns it has.
     ("golden", "test"): [
@@ -646,6 +981,7 @@ COLUMNS: dict[tuple[str, str], list[Col]] = {
         _pct("frames_4_share", "Frames with 4+ found %"),
         Col("threshold", "Threshold", "num2", None),
         *FIT_COLUMNS,
+        *IDENTITY_COLUMNS,
     ],
     ("camera", "development"): FIT_COLUMNS,
     ("detector", "test"): [
@@ -691,6 +1027,42 @@ COLUMNS: dict[tuple[str, str], list[Col]] = {
         _pct("least_seen_zone", "Least seen zone %", None),
         _pct("kept_share", "People kept on the turf %", None),
         _pct("frames_flagged_share", "Frames flagged %", None),
+    ],
+    ("teams", "development"): [
+        _pct("team_right_share", "Team right %"),
+        _pct("flagged_team_right_share", "Flagged crops: team right %"),
+        _pct("keeper_right_share", "Keeper or not right %"),
+        _pct("flagged_keeper_right_share", "Flagged crops: keeper or not right %"),
+        Col("team_boxes", "Boxes with a team said", "int", None),
+        Col("keeper_boxes", "Boxes with keeper or not said", "int", None),
+    ],
+    ("teams", "run"): [
+        Col("pieces", "Pieces", "int", None),
+        Col("kit_cuts", "Cuts: kit", "int", None),
+        Col("role_cuts", "Cuts: detector's role", "int", None),
+        Col("goalkeeper_pieces", "Keeper pieces", "int", None),
+        Col("referee_pieces_by_detector", "Referee pieces from the detector", "int", None),
+        _pct("boxes_with_team_share", "Kept boxes with a team %", None),
+        Col("halftime_min", "Halftime (video min)", "num", None),
+    ],
+    ("identity", "development"): [
+        _pct("auc", "AUC %"),
+        _pct("tpr_at_fpr_1", "Same person found at 1% false %"),
+        _pct("tpr_at_fpr_5", "Same person found at 5% false %"),
+        _pct("rank1", "Rank-1 %"),
+        _pct("rejoined", "Split pieces rejoined %"),
+        _pct("wrongly_joined", "Two people joined %", "low"),
+        Col("groups_a", "Groups, team A", "int", None),
+        Col("groups_b", "Groups, team B", "int", None),
+        *IDENTITY_COLUMNS,
+        # `saha numbers train`: shirt numbers on a training match's boxes of named players
+        Col("own_number_reads", "Own number read, boxes", "int", "high"),
+        _pct("own_number_read_share", "Own number read %"),
+        Col("other_number_reads", "Another number read, boxes", "int", None),
+        Col("reads_on_players_without_a_number", "Read on players without one, boxes", "int", None),
+        Col("groups_numbered_right", "Groups numbered right", "int", "high"),
+        Col("groups_numbered_wrong", "Groups numbered wrong", "int", "low"),
+        _pct("named_boxes_in_groups_numbered_right", "Named boxes in groups numbered right %"),
     ],
     ("labeling", "check"): [
         Col("dots", "Dots", "int", None),
@@ -779,6 +1151,39 @@ SECTIONS = [
         "Pitch in the picture: the share of the pitch's square metres in the picture, averaged "
         "over frames; least seen zone: the lowest of the six (thirds x halves). Kept: the track "
         "stage's people the stage keeps on the turf.",
+    ),
+    (
+        "teams",
+        "development",
+        "Teams on the captain's crop-sheet answers: a development check",
+        "The teams stage (`saha run-match <id> --stage teams`) on the boxes behind the crops the "
+        "captain answered about, on training matches where its settings are chosen "
+        "(data/matches/<id>/labels/teams.json, team/check.py): a guide, not a test. Flagged: the "
+        "crops the captain said were wrong on an earlier sheet, the hard ones by construction. "
+        "The rest were shown in a row whose team the captain named and left as they were, or "
+        "read by eye where the captain passed a crop that was plainly wrong.",
+    ),
+    (
+        "teams",
+        "run",
+        "Teams stage runs",
+        "Counts from `saha run-match --stage teams`. No labels are involved, so these are a "
+        "measure, not accuracy. Cuts: pieces cut where a tracker swap shows in the kit colour or "
+        "in the detector's role.",
+    ),
+    (
+        "identity",
+        "development",
+        "Who is who on training matches: development checks without labels",
+        "Free checks (configs/identity.yaml), where the identity settings are chosen: a guide, "
+        "not a test. Free check (`saha identity bakeoff`): crops of one piece 2 s or more apart "
+        "are one person, pieces of one team seen together are two; AUC is the chance a same-"
+        "person pair is more alike than a two-people pair, and rank-1 how often a piece's first "
+        "third finds its last third among the pieces of its team seen together with it. Free "
+        "grouping check (`saha identity check-grouping`): long pieces lose their middle third "
+        "and are split in two (rejoined: the two parts end up in one group), and half the pairs "
+        "seen together are hidden from the grouping (two people joined: they end up in one "
+        "group anyway).",
     ),
     (
         "labeling",

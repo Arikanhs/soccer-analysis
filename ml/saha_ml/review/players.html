@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Every photo of each player</title>
+<style>
+  :root { --ink:#1d2230; --muted:#667085; --line:#e4e7ec; --bg:#f6f7f9; --card:#fff; --accent:#2a6df4; --ok:#12805c; --warn:#b54708; --flag:#d92d20; --sel:#2a6df4; }
+  * { box-sizing:border-box }
+  body { margin:0; font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:var(--bg); display:flex; min-height:100vh }
+  nav { width:260px; flex:none; background:var(--card); border-right:1px solid var(--line); position:sticky; top:0; height:100vh; overflow:auto; padding:10px }
+  nav h1 { font-size:16px; margin:0 0 8px }
+  .who { display:block; width:100%; text-align:left; border:1px solid transparent; background:none; border-radius:8px; padding:6px 8px; cursor:pointer; font:inherit; margin-bottom:2px }
+  .who:hover { background:#f2f4f7 } .who.on { border-color:var(--accent); background:#eff4ff }
+  .who .n { font-weight:600 } .who .c { display:block; font-size:12px; color:var(--muted) }
+  .who .u { color:var(--flag) }
+  main { flex:1; min-width:0; padding:10px 16px 110px }
+  header { position:sticky; top:0; z-index:5; background:var(--bg); padding:6px 0 8px; border-bottom:1px solid var(--line); margin-bottom:10px }
+  header h2 { margin:0 0 4px; font-size:20px }
+  .help { color:var(--muted); font-size:13px; margin:0 0 6px; max-width:1200px }
+  .help summary { cursor:pointer; color:var(--ink) }
+  .controls { display:flex; gap:14px; flex-wrap:wrap; align-items:center; font-size:13px }
+  .controls label { cursor:pointer }
+  .status { color:var(--muted); font-size:13px } .status.err { color:#b42318; font-weight:600 }
+  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:8px 10px; margin:0 0 12px }
+  section.golden { border-left:4px solid #f79009 } section.test { border-left:4px solid #7a5af8 } section.training { border-left:4px solid var(--ok) }
+  .shead { display:flex; gap:10px; align-items:baseline; flex-wrap:wrap; margin-bottom:6px }
+  .shead .m { font-weight:700 } .meta { color:var(--muted); font-size:12px }
+  .badge { font-size:11px; padding:1px 7px; border-radius:6px; font-weight:600 }
+  .badge.training { background:#ecfdf3; color:var(--ok) } .badge.golden { background:#fef0c7; color:var(--warn) } .badge.test { background:#f4f3ff; color:#5925dc }
+  .shead a { font-size:12px; color:var(--accent); cursor:pointer }
+  .imgs { display:flex; gap:3px; flex-wrap:wrap }
+  .imgs figure { margin:0; text-align:center; position:relative; border:3px solid transparent; border-radius:4px; cursor:pointer; user-select:none }
+  .imgs figure.unlike { border-color:#fda29b }
+  .imgs figure.sel { border-color:var(--sel); box-shadow:0 0 0 2px var(--sel) }
+  .imgs figure.sel::after { content:"✓"; position:absolute; top:2px; right:4px; color:#fff; background:var(--sel); border-radius:50%; width:18px; height:18px; font-size:12px; line-height:18px; z-index:3 }
+  .imgs img { width:60px; height:120px; object-fit:cover; display:block; background:#eee; border-radius:2px; transition:transform .08s; position:relative }
+  .imgs img:hover { transform:scale(2.6); z-index:4; box-shadow:0 4px 18px rgba(0,0,0,.35) }
+  .imgs figure.moved img { opacity:.3; filter:grayscale(1) }
+  .imgs figure.moved img:hover { opacity:1; filter:none }
+  .imgs figcaption { font-size:10px; color:var(--muted); line-height:1.25; width:60px; overflow:hidden }
+  .imgs figcaption .nr { display:block; color:var(--flag); font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+  .imgs figcaption .to { display:block; color:var(--ok); font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+  .bar { position:fixed; left:276px; right:16px; bottom:12px; z-index:9; background:#1d2230; color:#fff; border-radius:10px; padding:10px 14px; display:none; gap:10px; align-items:center; flex-wrap:wrap; box-shadow:0 6px 24px rgba(0,0,0,.25) }
+  .bar.on { display:flex }
+  .bar select { font:inherit; padding:3px 6px; border-radius:6px }
+  .bar a { color:#9ec5ff; cursor:pointer; font-size:13px }
+  .empty { color:var(--muted); padding:20px }
+</style>
+</head>
+<body>
+<nav><h1>Our players</h1><div id="players">Loading… (a minute or two the first time)</div></nav>
+<main>
+  <header>
+    <h2 id="title">Every photo of each player</h2>
+    <details class="help"><summary>How this page works</summary>
+      Pick a player on the left: every photo the models are taught as them (<span class="badge training">training</span>), and the ones they're scored against (<span class="badge golden">golden</span> your saved names, <span class="badge test">test</span> the 10-28 clips), on every match whatever its date. Each match is a box. Photos come <b>least like this player first</b> (the number is how much a photo looks like this player's training photos, 1 = the same); a <span style="color:var(--flag)">red outline and "≈ name"</span> means it looks clearly more like that player (a hint: in our plain white shirts many players look alike, so many flags are wrong; your eye decides).<br>
+      <b>To fix:</b> click photos (shift-click selects a run, double-click selects the whole piece or track the photo belongs to), then pick where they go in the bar at the bottom: another player, <i>not ours</i>, or <i>not sure</i> (taken from this player, given to no one). Moved photos turn grey with their new name; select them and move them back to this player to undo. Every change saves at once. Golden and test photos are the answer key: fixing them corrects the score, it teaches nothing.
+    </details>
+    <div class="controls">
+      <span>Order: <label><input type="radio" name="order" value="unlike" checked> least like them first</label> <label><input type="radio" name="order" value="time"> by time</label></span>
+      <label><input type="checkbox" id="onlyUnlike"> only photos that look more like someone else</label>
+      <span id="kinds"></span>
+      <span class="status" id="status"></span>
+    </div>
+  </header>
+  <div id="main" class="empty">Pick a player.</div>
+</main>
+<div class="bar" id="bar"></div>
+<script>
+let S = null, P = null, cur = null;
+const sel = new Set();
+let lastClick = null;
+const moved = {};   // photo key -> where it went this session (off this player)
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const SRC = {names: 'your saved names', teaching: 'teaching answers', quick: 'quick crops', clips: 'clips', 'test clips': 'clips (test)'};
+const kindsOn = new Set(['training', 'golden', 'test']);
+
+function status(t, err) { const s = document.getElementById('status'); s.textContent = t; s.className = 'status' + (err ? ' err' : ''); }
+function nav() {
+  document.getElementById('players').innerHTML = S.players.map(p => {
+    const total = p.training + p.golden + p.test;
+    return `<button class="who ${p.name === cur ? 'on' : ''}" data-p="${esc(p.name)}"><span class="n">${esc(p.name)}</span><span class="c">${total.toLocaleString()} photos · ${p.matches} matches${p.unlike ? ` · <span class="u">${p.unlike} look like someone else</span>` : ''}<br>training ${p.training.toLocaleString()} · golden ${p.golden.toLocaleString()} · test ${p.test.toLocaleString()}</span></button>`;
+  }).join('');
+}
+async function pick(name) {
+  cur = name; sel.clear(); lastClick = null;
+  for (const k in moved) delete moved[k];
+  nav();
+  document.getElementById('main').innerHTML = '<div class="empty">Loading…</div>';
+  P = await (await fetch('/api/player?name=' + encodeURIComponent(name))).json();
+  render(); window.scrollTo(0, 0);
+}
+function shown() {
+  const order = document.querySelector('input[name=order]:checked').value;
+  const only = document.getElementById('onlyUnlike').checked;
+  const by = {};
+  for (const p of P.photos) {
+    if (!kindsOn.has(p.kind)) continue;
+    if (only && !p.unlike && !moved[p.k]) continue;
+    (by[p.m + '|' + p.source] = by[p.m + '|' + p.source] || []).push(p);
+  }
+  for (const v of Object.values(by)) v.sort(order === 'time' ? (a, b) => (a.clip ?? 0) - (b.clip ?? 0) || a.t - b.t : (a, b) => a.sim - b.sim);
+  return Object.entries(by).sort(([a], [b]) => a.localeCompare(b));
+}
+function render() {
+  document.getElementById('title').textContent = `${cur}: every photo`;
+  const y = window.scrollY;
+  const secs = shown();
+  const main = document.getElementById('main');
+  main.className = '';
+  if (!secs.length) { main.innerHTML = '<div class="empty">No photos to show.</div>'; bar(); return; }
+  main.innerHTML = secs.map(([key, ps]) => {
+    const [m, source] = key.split('|'), kind = ps[0].kind;
+    const unlike = ps.filter(p => p.unlike).length;
+    return `<section class="${kind}"><div class="shead"><span class="m">${m}</span><span class="badge ${kind}">${kind}</span><span class="meta">${SRC[source] || source} · ${ps.length} photos${unlike ? ` · ${unlike} look more like someone else` : ''}</span><a data-selsec="${esc(key)}">select all</a></div><div class="imgs" data-sec="${esc(key)}">` +
+      ps.map(p => {
+        const to = moved[p.k];
+        const cls = [p.unlike ? 'unlike' : '', sel.has(p.k) ? 'sel' : '', to ? 'moved' : ''].join(' ');
+        const t = p.clip != null ? `clip ${p.clip} ${mmss(p.t)}` : mmss(p.t);
+        return `<figure class="${cls}" data-k="${esc(p.k)}" title="${esc(m)} ${t} · ${p.source === 'names' || p.source === 'teaching' ? 'piece' : p.source === 'test clips' ? 'track' : 'crop'} ${esc(p.unit)}${p.owner && p.owner !== cur ? ' · moved here from ' + esc(p.owner) : ''}"><img loading="lazy" src="/img/${encodeURIComponent(p.k)}.jpg"><figcaption>${t} · ${p.sim.toFixed(2)}${p.unlike ? `<span class="nr">≈ ${esc(p.near)}</span>` : ''}${to ? `<span class="to">→ ${esc(to)}</span>` : ''}</figcaption></figure>`;
+      }).join('') + '</div></section>';
+  }).join('');
+  window.scrollTo(0, y);
+  bar();
+}
+function bar() {
+  const b = document.getElementById('bar');
+  if (!sel.size) { b.className = 'bar'; b.innerHTML = ''; return; }
+  const opts = [['', 'choose…'], [cur, `${cur} (back to this player)`], ...S.roster.filter(r => r !== cur).map(r => [r, r]), [S.not_ours, 'not ours (the opponents)'], [S.remove, 'not sure (no one)']];
+  b.className = 'bar on';
+  b.innerHTML = `<b>${sel.size} photo${sel.size > 1 ? 's' : ''} selected</b> move to <select id="dest">${opts.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('')}</select> <a id="clear">clear</a>`;
+  document.getElementById('clear').onclick = () => { sel.clear(); render(); };
+  document.getElementById('dest').onchange = async e => {
+    const to = e.target.value;
+    if (!to) return;
+    const keys = [...sel];
+    try {
+      const r = await fetch('/api/move', {method: 'POST', body: JSON.stringify({keys, to})});
+      if (!r.ok) throw new Error(await r.text());
+      const j = await r.json();
+      for (const [k, who] of Object.entries(j.players)) {
+        if (who === cur) delete moved[k]; else moved[k] = who ?? to;
+      }
+      sel.clear();
+      status(`Saved ${keys.length} photo${keys.length > 1 ? 's' : ''} at ${new Date(j.saved_at).toLocaleTimeString()}`);
+      S = await (await fetch('/api/state')).json(); nav();
+      render();
+    } catch (err) { status('NOT saved: ' + err.message, true); e.target.value = ''; }
+  };
+}
+document.addEventListener('click', e => {
+  const w = e.target.closest('.who');
+  if (w) { pick(w.dataset.p); return; }
+  const all = e.target.closest('[data-selsec]');
+  if (all) {
+    const figs = document.querySelectorAll(`.imgs[data-sec="${CSS.escape(all.dataset.selsec)}"] figure`);
+    const every = [...figs].every(f => sel.has(f.dataset.k));
+    figs.forEach(f => every ? sel.delete(f.dataset.k) : sel.add(f.dataset.k));
+    render(); return;
+  }
+  const fig = e.target.closest('.imgs figure');
+  if (!fig) return;
+  const k = fig.dataset.k, sec = fig.parentElement, now = Date.now();
+  if (lastClick && lastClick.k === k && now - lastClick.at < 400) {  // double-click: its whole piece
+    const p = P.photos.find(x => x.k === k);
+    P.photos.filter(x => x.m === p.m && x.unit === p.unit && x.source === p.source).forEach(x => sel.add(x.k));
+    lastClick = null; render(); return;
+  }
+  if (e.shiftKey && lastClick && lastClick.sec === sec.dataset.sec) {
+    const keys = [...sec.querySelectorAll('figure')].map(f => f.dataset.k);
+    const [a, b] = [keys.indexOf(lastClick.k), keys.indexOf(k)].sort((x, y) => x - y);
+    keys.slice(a, b + 1).forEach(x => sel.add(x));
+  } else if (sel.has(k)) sel.delete(k); else sel.add(k);
+  lastClick = {k, sec: sec.dataset.sec, at: now};
+  render();
+});
+document.querySelectorAll('input[name=order]').forEach(r => r.onchange = render);
+document.getElementById('onlyUnlike').onchange = render;
+fetch('/api/state').then(r => r.json()).then(j => {
+  S = j;
+  document.getElementById('kinds').innerHTML = 'Show: ' + S.kinds.map(k => `<label><input type="checkbox" data-kind="${k}" checked> ${k}</label>`).join(' ');
+  document.querySelectorAll('[data-kind]').forEach(c => c.onchange = () => { c.checked ? kindsOn.add(c.dataset.kind) : kindsOn.delete(c.dataset.kind); if (P) render(); });
+  nav();
+});
+</script>
+</body>
+</html>
