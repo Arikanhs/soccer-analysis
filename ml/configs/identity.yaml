@@ -263,7 +263,8 @@ quick:
 check:
   min_together_s: 1.0
   min_together_share: 0.2
-  strip: 10
+  strip: 12 # every crop of a piece (the identity stage keeps up to 12): moved photos map one to one
+  suggestions: reports/identity/check_suggestions.json # suggested fixes shown on the page (names: never in git)
   ref_pieces: 4
 
 clips:

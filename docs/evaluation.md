@@ -715,6 +715,22 @@ The captain, on the mixed rows: "I don't think there is any benefit to keeping t
 - **Golden, scored once:** names given right 96.5% → **96.1%**, wrong 1.6% → 1.6%, blank 2.0% → 2.3%; purity of our groups 97.0% → 97.6%, identity accuracy 60.2% → 59.2%. Two players gained (2,020 boxes), and one lost 3,012 boxes to a new row the gallery leaves blank; no name became wrong.
 - **The training matches:** `2026-11-11` 81.7% → 87.0%, `2026-11-26` 93.7% → 96.8%. **Per player** (the three checked matches, each named from the other two): named right 91% → 93%, named wrong 4% → 2%, blank 6% → 5%; names given right 96% → 97%.
 
+### Checking the saved names, photo by photo (M4, 2026-12-26 and 27)
+
+The captain, on the mixed rows: "go over my selections ... let me correct them too", then "give me the ability to choose individual photos, remove them and add them to another group". `saha review check` lists names that are likely wrong, on the checked matches, the teaching answers and the quick answers:
+
+- **The same name twice at one moment:** two pieces given the same name, on screen together with boxes apart (overlap under `group.max_common_iou`) for `check.min_together_s` or more and `check.min_together_share` or more of the shorter piece. One name is wrong, or the tracker followed one player twice ("same person": the item isn't listed again). On quick answers: two crops of one frame kept as the same player.
+- **Looks like someone else:** a piece that clearly looks like another named player (`group.apart`'s bars, against a gallery without the match).
+- **Found:** golden 20, `2026-11-11` 40, `2026-11-26` 44; teaching answers 8 (`2026-12-02`) and 4 (`2026-12-09`); quick answers 13 (`2026-09-23`); the clips' answers none.
+
+**Single photos.** Each piece shows all its crops (12 at most). Selected photos move to another player, to the opponents or to "not sure" (taken from the player, given to no one), and can be moved back. On checked and teaching matches a move is saved in that match's `labels/teach.json` under `photos` (piece, crop frames, from, to; the latest move of a crop counts), and the crops also leave the piece's player as removed crops (as the teaching page's strip). On quick matches the crop is answered "no" for every player it was kept as, and "yes" for the new one.
+
+- **What learns from them:** the look head (a piece's photos moved to a player, two or more, are that player; removed ones are NOT that player, as before) and the gallery (one more look per piece and player). The number reader only drops moved crops; it isn't taught the new names.
+- **The eval:** each box takes the move of its piece's crop nearest in time (ties to the earlier crop). Moved to a player: that player, on our team; to the opponents or "not sure": unscored.
+- **Tested on a copy of the labels** (two cards of `2026-11-11`, one teaching card, one quick card, a move and a move back): every answer saved as intended, earlier removed crops kept, and `2026-11-11`'s eval read 617 boxes moved (purity of our groups 97.3 → 97.4%, identity accuracy unchanged at 63.3%). The test result isn't in the accuracy history.
+
+**Looked at by eye.** All 129 cards were looked at (crop sheets with each photo's nearest player): a fix suggested on 97, the same player twice on 21, not sure on 11. Most "together" cards are one piece that switches to another player for a few photos (a swap the cuts missed), so the fix is a few photos, not the piece. The suggestions (a note, piece names and photo moves) are kept in `data/reports/identity/check_suggestions.json` (`check.suggestions`; never in git: names), shown on each card with the photos outlined in red, and applied one card or one tab at a time. Nothing is applied until the captain does.
+
 ## Test matches
 
 A test match gives held-out labels only: no model trains on it, so a held-out set can measure a match no model has seen. Unlike a golden match, it isn't labeled end to end. Test matches are listed under `test_matches` in `ml/configs/golden.yaml`.

@@ -147,6 +147,7 @@ class Check(ConfigModel):
     min_together_share: float = Field(gt=0, le=1)
     strip: int = Field(ge=1)  # crops shown per piece
     ref_pieces: int = Field(ge=1)  # pieces shown of how a player looks elsewhere on the match
+    suggestions: str = "reports/identity/check_suggestions.json"  # under data/: suggested fixes
 
 
 class Clips(ConfigModel):

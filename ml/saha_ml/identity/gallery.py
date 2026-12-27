@@ -68,6 +68,34 @@ def _centroid(emb: np.ndarray, rows: list[int]) -> np.ndarray:
     return m / max(float(np.linalg.norm(m)), 1e-9)
 
 
+def _add_photos(
+    m: str,
+    rows: dict[str, list[int]],
+    emb: np.ndarray,
+    names: list[str],
+    owners: list[str],
+    sources: list[str],
+    centroids: list[np.ndarray],
+) -> None:
+    """Adds the single photos the captain moved to a player (`saha review check`): one look per
+    piece and player, from 2 or more crops."""
+    from saha_ml.identity.check import photo_adds, photo_moves
+    from saha_ml.identity.teach import crop_frames
+
+    if not photo_moves(m):
+        return
+    adds = photo_adds(m, rows, crop_frames(m))
+    for name, parts in adds.items():
+        for r in parts:
+            if len(r) < 2:
+                continue
+            centroids.append(_centroid(emb, r))
+            owners.append(name)
+            sources.append(m)
+            if name not in names:
+                names.append(name)
+
+
 def load_gallery(exclude: str | None = None, skip: Collection[str] = ()) -> dict[str, Any]:
     """Our named players: names, and one centroid per named group of a checked match (without
     the crops and pieces taken out in the teaching page's strip) and, with `gallery.taught`, per
@@ -115,6 +143,7 @@ def load_gallery(exclude: str | None = None, skip: Collection[str] = ()) -> dict
             sources.append(m)
             if name not in names:
                 names.append(name)
+        _add_photos(m, rows, emb, names, owners, sources, centroids)
     from saha_ml.identity.config import load_identity_config
     from saha_ml.identity.quick import crop_answers
     from saha_ml.identity.teach import answered, taught_matches, yes_crops
@@ -136,6 +165,7 @@ def load_gallery(exclude: str | None = None, skip: Collection[str] = ()) -> dict
             sources.append(m)
             if name not in names:
                 names.append(name)
+        _add_photos(m, rows, emb, names, owners, sources, centroids)
     if load_identity_config().gallery.quick:
         from saha_ml.identity.quick import gallery_space, kept_as, quick_matches
 

@@ -64,3 +64,69 @@ def test_fixes_move_pieces_and_keep_moves_back(tmp_path, monkeypatch):
     g = _groups(tmp_path, match)
     assert g["A1"][2] == [(1, 0), (2, 0)]  # back in its own row
     assert load_check(match)["moved"] == {}
+
+
+def _crops(monkeypatch, rows: dict[str, list[int]], frames: list[int]) -> None:
+    import numpy as np
+
+    import saha_ml.identity.check as check
+
+    monkeypatch.setattr(check, "piece_crops", lambda m: (rows, np.asarray(frames)))
+
+
+def test_photo_moves_go_to_another_player_and_back(tmp_path, monkeypatch):
+    import numpy as np
+
+    from saha_ml.identity.check import REMOVE, apply_photos, photo_adds, photo_moves
+    from saha_ml.identity.teach import removed_frames
+
+    match = "2099-02-02"
+    _labels(tmp_path, monkeypatch, match)
+    rows, frames = {"1:0": [0, 1, 2, 3], "3:0": [4, 5]}, [10, 20, 30, 40, 50, 60]
+    _crops(monkeypatch, rows, frames)
+    apply_photos(match, "identities", "1:0", [0, 1], "player b", "Player A")
+    apply_photos(match, "identities", "1:0", [3], REMOVE, "Player A")
+    assert photo_moves(match) == {
+        "1:0": {
+            10: ("Player B", "Player A"),
+            20: ("Player B", "Player A"),
+            40: (REMOVE, "Player A"),
+        }
+    }
+    assert removed_frames(match) == {(1, 0, "Player A"): {10, 20, 40}}  # out of A's looks
+    assert photo_adds(match, rows, np.asarray(frames)) == {"Player B": [[0, 1]]}
+    apply_photos(match, "identities", "1:0", [1], "Player A", "Player A")  # one back
+    assert removed_frames(match) == {(1, 0, "Player A"): {10, 40}}
+    assert photo_adds(match, rows, np.asarray(frames)) == {"Player B": [[0]]}
+
+
+def test_boxes_take_the_move_of_their_nearest_crop(tmp_path, monkeypatch):
+    from saha_ml.identity.check import NOT_OURS, apply_photos, box_moves
+
+    match = "2099-02-03"
+    _labels(tmp_path, monkeypatch, match)
+    _crops(monkeypatch, {"1:0": [0, 1, 2]}, [10, 20, 30])
+    apply_photos(match, "identities", "1:0", [1], "Player C", "Player A")
+    apply_photos(match, "identities", "1:0", [2], NOT_OURS, "Player A")
+    out = box_moves(match, [1, 1, 1, 1, 1, 3], [0, 0, 0, 0, 0, 0], [9, 15, 19, 26, 40, 20])
+    assert list(out) == [None, None, "Player C", NOT_OURS, NOT_OURS, None]  # 15: tie, earlier
+
+
+def test_teach_piece_fix_and_quick_photo_move(tmp_path, monkeypatch):
+    import saha_ml.identity.quick as quick
+    from saha_ml.identity.check import NOT_OURS, apply_photos, apply_teach_fix
+    from saha_ml.identity.teach import answered
+
+    match = "2099-02-04"
+    _labels(tmp_path, monkeypatch, match)
+    apply_teach_fix(match, "5:0", "Player B", "Player A")
+    assert answered(match, "yes") == {"Player B": [(5, 0)]}
+    assert answered(match, "no") == {"Player A": [(5, 0)]}
+    apply_teach_fix(match, "6:0", NOT_OURS, "Player A")
+    assert answered(match, "no") == {"Player A": [(5, 0), (6, 0)]}
+
+    saved = []
+    monkeypatch.setattr(quick, "crop_answers", lambda m: {(7, "Player A"): "yes"})
+    monkeypatch.setattr(quick, "save_answer", lambda m, n, c, a, *rest: saved.append((n, c, a)))
+    apply_photos(match, "quick", "q7", [7], "Player B", "Player A")
+    assert saved == [("Player A", [7], "no"), ("Player B", [7], "yes")]

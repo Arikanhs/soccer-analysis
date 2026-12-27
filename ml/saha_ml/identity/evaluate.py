@@ -127,29 +127,43 @@ def run_eval(match_id: str, *, log: Callable[[str], None] = print) -> Path:
                 name[(t, p)] = spelled
     keys = list(zip(boxes["track_id"], boxes["piece"], strict=True))
     label = np.array([person.get((int(t), int(p))) for t, p in keys], object)
+    # single photos the captain moved (`saha review check`): each box goes with its piece's
+    # crop nearest in time; moved to the opponents or "not sure", it isn't scored
+    from saha_ml.identity.check import NOT_OURS, REMOVE, box_moves
+
+    moved = box_moves(match_id, boxes["track_id"], boxes["piece"], boxes["frame"])
+    box_team = np.array([team_of.get((int(t), int(p))) for t, p in keys], object)
+    box_name = np.array([name.get((int(t), int(p))) for t, p in keys], object)
+    for i in np.flatnonzero(moved != None):  # noqa: E711
+        d = moved[i]
+        if d in (NOT_OURS, REMOVE):
+            label[i], box_team[i], box_name[i] = None, None, None
+        else:
+            label[i], box_team[i], box_name[i] = f"name:{d}", labels.get("ours"), d
     group = np.asarray(boxes["group"], object)
     mixed = {
         (int(t), int(p)) for g in labels["groups"] if g.get("team") == MIXED for t, p in g["pieces"]
     }
     in_mixed = np.array([(int(t), int(p)) in mixed for t, p in keys])
+    in_mixed[[i for i in np.flatnonzero(moved != None) if label[i] is not None]] = False  # noqa: E711
     labelled = in_mixed | np.array([v is not None for v in label])
     result: dict[str, Any] = {
         "all": score(label, group),
         "mixed_share": float(in_mixed.sum() / labelled.sum()) if labelled.any() else None,
     }
     for team in ("A", "B", "referee"):
-        mine = np.array([team_of.get((int(t), int(p))) == team for t, p in keys])
+        mine = np.array([v == team for v in box_team])
         result[team] = score(label[mine], group[mine])
     ours = labels.get("ours")
     result["our_team"] = ours if ours in result else None
     suggested = suggest_names(match_id)
     if ours and suggested:
         mine = np.array(
-            [team_of.get((int(t), int(p))) == ours and (int(t), int(p)) in name for t, p in keys]
+            [a == ours and b is not None for a, b in zip(box_team, box_name, strict=True)]
         )
         right = [
-            suggested.get(g, {}).get("name") == name[(int(t), int(p))]
-            for (t, p), g, m in zip(keys, group, mine, strict=True)
+            suggested.get(g, {}).get("name") == n
+            for n, g, m in zip(box_name, group, mine, strict=True)
             if m
         ]
         result["named_accuracy"] = float(np.mean(right)) if right else None

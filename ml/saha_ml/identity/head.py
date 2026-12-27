@@ -149,6 +149,11 @@ def named_pieces(match_id: str) -> list[tuple[str, np.ndarray]]:
             r = rows.get((t, p), [])
             if len(r) >= 2:
                 out.append((name, np.asarray(r)))
+    from saha_ml.identity.check import photo_adds  # single photos moved in `saha review check`
+
+    keyed_rows = {f"{t}:{p}": r for (t, p), r in rows.items()}
+    for name, parts in photo_adds(match_id, keyed_rows, crops["frame"].to_numpy()).items():
+        out += [(name, np.asarray(r)) for r in parts if len(r) >= 2]
     return out
 
 

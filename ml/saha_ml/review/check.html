@@ -5,40 +5,64 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Check your saved names</title>
 <style>
-  :root { --ink:#1d2230; --muted:#667085; --line:#e4e7ec; --bg:#f6f7f9; --card:#fff; --accent:#2a6df4; --ok:#12805c; --warn:#b54708; --one:#ff8c00; --two:#0078ff; }
+  :root { --ink:#1d2230; --muted:#667085; --line:#e4e7ec; --bg:#f6f7f9; --card:#fff; --accent:#2a6df4; --ok:#12805c; --warn:#b54708; --one:#ff8c00; --two:#0078ff; --flag:#d92d20; --sel:#2a6df4; }
   * { box-sizing: border-box }
   body { margin:0; font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:var(--bg) }
   header { position:sticky; top:0; z-index:5; background:var(--card); border-bottom:1px solid var(--line); padding:10px 16px }
   h1 { font-size:18px; margin:0 0 4px }
-  .help { color:var(--muted); font-size:13px; margin:0 0 8px; max-width:1100px }
+  .help { color:var(--muted); font-size:13px; margin:0 0 8px; max-width:1200px }
+  .help summary { cursor:pointer; color:var(--ink) }
   .tabs { display:flex; flex-wrap:wrap; gap:6px; align-items:center }
   .tab { border:1px solid var(--line); background:#fff; border-radius:8px; padding:4px 10px; cursor:pointer; font-size:13px }
   .tab.on { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset }
   .tab .p { color:var(--muted) }
   .badge { font-size:11px; padding:1px 6px; border-radius:6px; background:#fef0c7; color:var(--warn); margin-left:4px }
+  .src { font-size:11px; padding:1px 6px; border-radius:6px; background:#eef2ff; color:#3538cd; margin-left:4px }
   .status { color:var(--muted); font-size:13px; margin-left:8px }
   .status.err { color:#b42318; font-weight:600 }
+  .bar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:0 0 12px }
+  .bar button { border:1px solid var(--line); background:#fff; border-radius:6px; padding:3px 10px; font-size:13px }
   main { padding:12px 16px 80px; max-width:1500px }
   .item { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin:0 0 14px }
-  .item.done { border-left:4px solid var(--ok); opacity:.8 }
+  .item.done { border-left:4px solid var(--ok) }
+  .item.done .body, .item.done .refs { opacity:.85 }
   .item.todo { border-left:4px solid var(--warn) }
   .ihead { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:8px }
   .ihead .t { font-weight:600 }
   .meta { color:var(--muted); font-size:12px }
+  .claude { border:1px solid #fecdca; background:#fffbfa; border-radius:8px; padding:6px 10px; margin:0 0 8px; font-size:13px; display:flex; gap:10px; align-items:flex-start; flex-wrap:wrap }
+  .claude.unsure { border-color:var(--line); background:#f9fafb }
+  .claude .who { font-weight:600; color:var(--flag) } .claude.unsure .who { color:var(--muted) }
+  .claude .txt { flex:1; min-width:300px }
+  .claude .plan { color:var(--muted); font-size:12px; margin-top:2px }
+  .claude button { border:1px solid var(--flag); color:#fff; background:var(--flag); border-radius:6px; padding:3px 10px; font-size:13px; white-space:nowrap }
+  .claude button.applied { background:#fff; color:var(--ok); border-color:var(--ok) }
   .body { display:flex; gap:14px; flex-wrap:wrap; align-items:flex-start }
   .frame img { height:300px; border-radius:6px; display:block; cursor:zoom-in }
   .frame img.big { height:auto; max-width:min(1400px, 95vw); cursor:zoom-out }
-  .pieces { display:flex; flex-direction:column; gap:8px; flex:1; min-width:520px }
+  .pieces { display:flex; flex-direction:column; gap:8px; flex:1; min-width:560px }
   .piece { border:1px solid var(--line); border-radius:8px; padding:6px 8px; background:#fcfcfd }
   .piece.n1 { border-left:5px solid var(--one) } .piece.n2 { border-left:5px solid var(--two) }
   .piece.changed { background:#ecfdf3 }
   .prow { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px }
   .num { font-weight:700 } .n1 .num { color:var(--one) } .n2 .num { color:var(--two) }
-  .imgs { display:flex; gap:2px; flex-wrap:wrap }
-  .imgs figure { margin:0; text-align:center }
-  .imgs img { width:58px; height:116px; object-fit:cover; display:block; background:#eee; border-radius:2px; transition:transform .08s; position:relative }
+  .imgs { display:flex; gap:3px; flex-wrap:wrap }
+  .imgs figure { margin:0; text-align:center; position:relative; border:3px solid transparent; border-radius:4px; padding:0 }
+  .imgs.pick figure { cursor:pointer }
+  .imgs figure.flag { border-color:var(--flag) }
+  .imgs figure.sel { border-color:var(--sel); box-shadow:0 0 0 2px var(--sel) }
+  .imgs figure.sel::after { content:"✓"; position:absolute; top:2px; right:4px; color:#fff; background:var(--sel); border-radius:50%; width:18px; height:18px; font-size:12px; line-height:18px; z-index:3 }
+  .imgs img { width:60px; height:120px; object-fit:cover; display:block; background:#eee; border-radius:2px; transition:transform .08s; position:relative }
   .imgs img:hover { transform:scale(2.6); z-index:4; box-shadow:0 4px 18px rgba(0,0,0,.35) }
-  .imgs figcaption { font-size:10px; color:var(--muted) }
+  .imgs figure.moved img { opacity:.35; filter:grayscale(1) }
+  .imgs figure.moved img:hover { opacity:1; filter:none }
+  .imgs figcaption { font-size:10px; color:var(--muted); line-height:1.25; max-width:60px; overflow:hidden }
+  .imgs figcaption .to { display:block; color:var(--ok); font-weight:600; white-space:nowrap }
+  .imgs figcaption .sug { display:block; color:var(--flag); font-weight:600; word-break:break-word }
+  .imgs figcaption .to { word-break:break-word; white-space:normal !important }
+  .selbar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:4px; font-size:13px; background:#eff4ff; border-radius:6px; padding:4px 8px }
+  .selbar a { color:var(--accent); cursor:pointer; font-size:12px }
+  .pick-links { font-size:12px; color:var(--muted) } .pick-links a { color:var(--accent); cursor:pointer }
   select { font:inherit; padding:2px 4px; border-radius:6px; border:1px solid var(--line) }
   button { font:inherit; cursor:pointer }
   .same { border:1px solid var(--line); background:#f9fafb; border-radius:6px; padding:2px 10px; font-size:13px }
@@ -52,90 +76,206 @@
 <body>
 <header>
   <h1>Check your saved names</h1>
-  <p class="help">Each card is a name you saved that is likely wrong. <b>Same name, same moment:</b> two pieces you gave the same name were on screen at the same time as two people (boxes <span style="color:var(--one)">1</span> and <span style="color:var(--two)">2</span> in the picture; click it to enlarge), so at least one name is wrong: change that piece's name. If the two boxes are really the same player followed twice, press <b>Same person</b>. <b>Looks like someone else:</b> a piece that clearly looks like another player; change it or leave it. Below each card, how those players look elsewhere on the same match. Every change saves at once. Hover over a picture to zoom in.</p>
+  <details class="help"><summary>How this page works</summary>
+    Each card is a name that is likely wrong. <b>Same name, same moment:</b> two pieces given the same name were on screen at the same time as two people (boxes <span style="color:var(--one)">1</span> and <span style="color:var(--two)">2</span> in the picture; click it to enlarge). If both boxes are really one player followed twice, press <b>Same person</b>. <b>Looks like someone else:</b> a piece that clearly looks like another player.<br>
+    <b>Whole piece:</b> change its name in the menu beside it. <b>Single photos:</b> click photos to select them (shift-click selects a run), then pick where they go: another player, <i>not ours</i>, or <i>not sure</i> (taken from this player, given to no one). Moved photos turn grey with their new name under them; select one and move it back to undo.<br>
+    <b style="color:var(--flag)">Claude's suggestion</b> (red box on each card): what Claude saw by eye. The photos it would move have a <span style="color:var(--flag)">red outline</span> with "→ name?" under them. <b>Apply</b> does all of it for that card; you can still change anything after. Every change saves at once. Hover over a photo to zoom in.
+  </details>
   <div class="tabs" id="tabs"></div>
 </header>
 <main id="main">Loading… (the first time takes about a minute)</main>
 <script>
 let S = null, cur = 0;
-const chosen = {};  // match -> piece -> what's selected now
+const chosen = {};   // tab -> piece -> what its menu shows now
+const picked = {};   // tab -> piece -> Set of selected crop rows
+const base = {};     // tab -> piece -> its moved photos when the page opened (earlier fixes)
+const gone = to => to === S.not_ours || to === S.remove;
+const sameTo = (a, b) => a === b || (gone(a) && gone(b));  // both: taken from the player
+const last = {};     // tab -> piece -> last clicked row (for shift-click)
+const SRC = {identities: 'your names', teach: 'teaching answers', quick: 'quick crops'};
 
-function isDone(m, it) {
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+function nameOf(m, k) {   // the piece's name now (a photo of a quick crop: where it is now)
+  if (m.source === 'quick') return (m.photos[k] || {})[k.slice(1)] ?? m.names[k];
+  return chosen[cur][k] ?? m.names[k];
+}
+function isDone(t, it) {
+  const m = S.matches[t];
   if ((m.answers[it.id] || {}).same_person) return true;
-  return it.pieces.some(k => (chosen[m.id][k] ?? it.name) !== it.name);
+  return it.pieces.some(k => {
+    if (m.page_moved.includes(k) || JSON.stringify(m.photos[k] || {}) !== base[t][k]) return true;
+    if (m.source === 'quick') return false;
+    return (chosen[t][k] ?? m.names[k] ?? null) !== it.name;
+  });
 }
 function tabs() {
   document.getElementById('tabs').innerHTML = S.matches.map((m, i) => {
-    const d = m.items.filter(it => isDone(m, it)).length;
-    return `<button class="tab ${i === cur ? 'on' : ''}" onclick="show(${i})">${m.id}${m.golden ? '<span class="badge">GOLDEN</span>' : ''} <span class="p">${d}/${m.items.length}</span></button>`;
+    const d = m.items.filter(it => isDone(i, it)).length;
+    return `<button class="tab ${i === cur ? 'on' : ''}" onclick="show(${i})">${m.id}${m.golden ? '<span class="badge">GOLDEN</span>' : ''}${m.source !== 'identities' ? `<span class="src">${SRC[m.source]}</span>` : ''} <span class="p">${d}/${m.items.length}</span></button>`;
   }).join('') + '<span class="status" id="status"></span>';
 }
 function status(t, err) { const s = document.getElementById('status'); if (s) { s.textContent = t; s.className = 'status' + (err ? ' err' : ''); } }
 async function post(path, body) {
   try {
-    const r = await fetch(path, {method: 'POST', body: JSON.stringify(body)});
+    const r = await fetch(path, {method: 'POST', body: JSON.stringify({tab: cur, ...body})});
     if (!r.ok) throw new Error(await r.text());
-    const j = await r.json(); status('Saved ' + new Date(j.saved_at).toLocaleTimeString());
+    const j = await r.json();
+    const m = S.matches[cur];
+    if (j.photos) m.photos = j.photos;
+    if (j.page_moved) m.page_moved = j.page_moved;
+    status('Saved ' + new Date(j.saved_at).toLocaleTimeString());
     return j;
   } catch (e) { status('NOT saved: ' + e.message, true); return null; }
 }
 function show(i) { cur = i; render(); window.scrollTo(0, 0); }
-function strip(m, rows, cls) {
-  return `<div class="imgs ${cls || ''}">` + rows.map(r => `<figure><img loading="lazy" src="/crop/${m.id}/${r}.jpg">${m.times[r] != null ? `<figcaption>${Math.floor(m.times[r] / 60)}:${String(Math.floor(m.times[r] % 60)).padStart(2, '0')}</figcaption>` : ''}</figure>`).join('') + '</div>';
+function flagged(m, it) {   // crop row -> where Claude would move it
+  const out = {}, sug = m.suggestions[it.id];
+  for (const mv of (sug && sug.moves) || []) for (const r of mv.rows) out[r] = mv.to;
+  return out;
+}
+function strip(m, rows, opts) {
+  opts = opts || {};
+  const moved = opts.piece ? (m.photos[opts.piece] || {}) : {};
+  const sel = opts.pick ? (picked[cur][opts.piece] || new Set()) : new Set();
+  return `<div class="imgs ${opts.cls || ''} ${opts.pick ? 'pick' : ''}" ${opts.pick ? `data-k="${opts.piece}"` : ''}>` + rows.map(r => {
+    const cls = [moved[r] != null ? 'moved' : '', opts.flag && opts.flag[r] != null ? 'flag' : '', sel.has(r) ? 'sel' : ''].join(' ');
+    const t = m.times[r] != null ? mmss(m.times[r]) : '';
+    const to = moved[r] != null ? `<span class="to">→ ${esc(moved[r])}</span>` : '';
+    const sug = opts.flag && opts.flag[r] != null && !sameTo(moved[r], opts.flag[r]) ? `<span class="sug">→ ${esc(opts.flag[r])}?</span>` : '';
+    return `<figure class="${cls}" data-r="${r}"><img loading="lazy" src="/crop/${cur}/${r}.jpg"><figcaption>${t}${to}${sug}</figcaption></figure>`;
+  }).join('') + '</div>';
 }
 function render() {
   tabs();
   const m = S.matches[cur], main = document.getElementById('main');
+  const y = window.scrollY;
   main.innerHTML = '';
-  if (!m.items.length) { main.innerHTML = '<div class="empty">Nothing to check on this match.</div>'; return; }
+  if (!m.items.length) { main.innerHTML = '<div class="empty">Nothing to check here.</div>'; return; }
+  const ready = m.items.filter(it => { const s = m.suggestions[it.id]; return s && !s.unsure && !applied(m, it); });
+  const bar = document.createElement('div'); bar.className = 'bar';
+  const sug = m.items.map(it => m.suggestions[it.id]).filter(Boolean);
+  bar.innerHTML = `<span class="meta">${m.items.length} cards from ${SRC[m.source]} · Claude suggests a fix on ${sug.filter(x => !x.unsure && !x.keep).length}, the same player twice on ${sug.filter(x => x.keep).length}, isn't sure on ${sug.filter(x => x.unsure).length}</span>`;
+  if (ready.length) {
+    const b = document.createElement('button');
+    b.textContent = `Apply Claude's suggestions on the ${ready.length} cards not done yet`;
+    b.onclick = async () => {
+      if (!confirm(`Apply Claude's suggestion on ${ready.length} cards of ${m.id}? You can still change any of them after.`)) return;
+      for (const it of ready) if (!(await applySuggestion(m, it))) break;
+      render();
+    };
+    bar.appendChild(b);
+  }
+  main.appendChild(bar);
   m.items.forEach((it, n) => main.appendChild(card(m, it, n)));
+  window.scrollTo(0, y);
+}
+function applied(m, it) {   // every part of Claude's suggestion is in place
+  const s = m.suggestions[it.id];
+  if (!s) return false;
+  if (s.keep && !(m.answers[it.id] || {}).same_person) return false;
+  for (const [k, who] of Object.entries(s.piece || {})) if ((chosen[cur][k] ?? m.names[k]) !== who) return false;
+  for (const mv of s.moves || []) for (const r of mv.rows) if (!sameTo((m.photos[mv.piece] || {})[r], mv.to)) return false;
+  return true;
+}
+async function applySuggestion(m, it) {
+  const s = m.suggestions[it.id];
+  if (s.keep && !(m.answers[it.id] || {}).same_person) {
+    if (!(await post('/api/same', {item: it.id, same: true}))) return false;
+    m.answers[it.id] = {same_person: true};
+  }
+  for (const [k, who] of Object.entries(s.piece || {})) {
+    if ((chosen[cur][k] ?? m.names[k]) === who) continue;
+    const j = await post('/api/fix', {piece: k, choice: who});
+    if (!j) return false;
+    chosen[cur][k] = who; m.names = j.names || m.names;
+  }
+  for (const mv of s.moves || []) {
+    const rows = mv.rows.filter(r => !sameTo((m.photos[mv.piece] || {})[r], mv.to));
+    if (!rows.length) continue;
+    const j = await post('/api/photos', {piece: mv.piece, rows, to: mv.to});
+    if (!j) return false;
+    m.names = j.names || m.names;
+  }
+  return true;
+}
+function plan(m, it, s) {
+  const parts = [], num = k => it.pieces.length > 1 ? `piece ${it.pieces.indexOf(k) + 1}` : 'the piece';
+  if (s.keep) parts.push('same person (one player, two boxes)');
+  for (const [k, who] of Object.entries(s.piece || {})) parts.push(`${num(k)} → ${who}`);
+  for (const mv of s.moves || []) {
+    const strip = m.strips[mv.piece] || [];
+    const idx = mv.rows.map(r => strip.indexOf(r) + 1).filter(i => i > 0);
+    parts.push(m.source === 'quick' ? `crop ${it.pieces.indexOf(mv.piece) + 1} → ${mv.to}` : `${num(mv.piece)}: photo${idx.length > 1 ? 's' : ''} ${idx.join(', ')} → ${mv.to}`);
+  }
+  return parts.join(' · ');
 }
 function card(m, it, n) {
   const div = document.createElement('div');
-  div.className = 'item ' + (isDone(m, it) ? 'done' : 'todo');
+  div.className = 'item ' + (isDone(cur, it) ? 'done' : 'todo');
   const head = document.createElement('div'); head.className = 'ihead';
   if (it.kind === 'together') {
-    head.innerHTML = `<span class="t">#${n + 1} · ${it.name} twice at the same moment</span><span class="meta">on screen together ${it.together_s} s (${Math.round(it.share * 100)}% of the shorter piece)</span>`;
-    const b = document.createElement('button'); b.className = 'same' + ((m.answers[it.id] || {}).same_person ? ' on' : '');
-    b.textContent = (m.answers[it.id] || {}).same_person ? 'Same person ✓' : 'Same person (one player, two boxes)';
+    head.innerHTML = `<span class="t">#${n + 1} · ${esc(it.name)} twice at the same moment</span>` + (it.together_s != null ? `<span class="meta">on screen together ${it.together_s} s (${Math.round(it.share * 100)}% of the shorter piece)</span>` : '<span class="meta">two crops of one frame</span>');
+    const on = (m.answers[it.id] || {}).same_person;
+    const b = document.createElement('button'); b.className = 'same' + (on ? ' on' : '');
+    b.textContent = on ? 'Same person ✓' : 'Same person (one player, two boxes)';
     b.onclick = async () => {
-      const same = !(m.answers[it.id] || {}).same_person;
-      if (await post('/api/same', {match: m.id, item: it.id, same})) { m.answers[it.id] = {same_person: same}; div.replaceWith(card(m, it, n)); tabs(); }
+      if (await post('/api/same', {item: it.id, same: !on})) { m.answers[it.id] = {same_person: !on}; render(); }
     };
     head.appendChild(b);
   } else {
     const sims = Object.entries(it.similarity || {}).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(', ');
-    head.innerHTML = `<span class="t">#${n + 1} · named ${it.name}, looks like ${it.looks_like}</span><span class="meta">looks: ${sims}</span>`;
+    head.innerHTML = `<span class="t">#${n + 1} · named ${esc(it.name)}, looks like ${esc(it.looks_like)}</span><span class="meta">looks: ${sims}</span>`;
   }
   div.appendChild(head);
+  const s = m.suggestions[it.id];
+  if (s) {
+    const c = document.createElement('div'); c.className = 'claude' + (s.unsure ? ' unsure' : '');
+    c.innerHTML = `<span class="who">Claude${s.unsure ? ' (not sure)' : ''}:</span><div class="txt">${esc(s.note)}${s.unsure ? '' : `<div class="plan">Suggested: ${esc(plan(m, it, s))}</div>`}</div>`;
+    if (!s.unsure) {
+      const b = document.createElement('button');
+      const done = applied(m, it);
+      b.textContent = done ? 'Applied ✓' : 'Apply';
+      if (done) b.className = 'applied';
+      b.disabled = done;
+      b.onclick = async () => { b.disabled = true; await applySuggestion(m, it); render(); };
+      c.appendChild(b);
+    }
+    div.appendChild(c);
+  }
   const body = document.createElement('div'); body.className = 'body';
-  if (it.kind === 'together') {
+  if (it.kind === 'together' && it.boxes) {
     const f = document.createElement('div'); f.className = 'frame';
     const img = document.createElement('img'); img.loading = 'lazy';
-    img.src = `/frame/${m.id}/${it.frame}/${it.tracks[0]}/${it.tracks[1]}.jpg`;
+    img.src = `/frame/${cur}/${n}.jpg`;
     img.onclick = () => img.classList.toggle('big');
-    const s = it.frame / m.fps;
-    f.appendChild(img); f.insertAdjacentHTML('beforeend', `<div class="meta">at ${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}</div>`);
+    f.appendChild(img); f.insertAdjacentHTML('beforeend', `<div class="meta">at ${mmss(it.frame / m.fps)}</div>`);
     body.appendChild(f);
   }
+  const flag = flagged(m, it);
   const ps = document.createElement('div'); ps.className = 'pieces';
   it.pieces.forEach((k, j) => {
     const p = document.createElement('div');
-    const now = chosen[m.id][k] ?? it.name;
+    const now = nameOf(m, k);
     p.className = 'piece' + (it.kind === 'together' ? ` n${j + 1}` : '') + (now !== it.name ? ' changed' : '');
     const row = document.createElement('div'); row.className = 'prow';
-    row.insertAdjacentHTML('beforeend', `${it.kind === 'together' ? `<span class="num">${j + 1}</span>` : ''}<span class="meta">${m.seconds[k] ?? '?'} s on screen</span>`);
+    const label = m.source === 'quick' ? `crop of ${m.times[k.slice(1)] != null ? mmss(m.times[k.slice(1)]) : '?'}` : `${m.seconds[k] ?? '?'} s on screen · ${(m.strips[k] || []).length} photos`;
+    row.insertAdjacentHTML('beforeend', `${it.kind === 'together' ? `<span class="num">${j + 1}</span>` : ''}<span class="meta">${label}</span>`);
     const sel = document.createElement('select');
-    const opts = [...S.roster, S.not_ours, S.two];
-    sel.innerHTML = opts.map(o => `<option value="${o}">${o}${o === it.name ? ' (as saved)' : ''}</option>`).join('');
-    sel.value = now;
+    const opts = m.source === 'quick' ? [...S.roster, S.not_ours, S.remove] : [...S.roster, S.not_ours, S.two];
+    sel.innerHTML = opts.map(o => `<option value="${esc(o)}">${esc(o)}${o === it.name ? ' (as saved)' : ''}</option>`).join('');
+    sel.value = opts.includes(now) ? now : (m.source === 'quick' ? S.remove : S.two);
+    sel.title = m.source === 'quick' ? 'Who this crop is' : 'The whole piece';
     sel.onchange = async () => {
-      const j2 = await post('/api/fix', {match: m.id, piece: k, choice: sel.value});
-      if (j2) { chosen[m.id][k] = sel.value; render(); } else sel.value = now;
+      const j2 = await post('/api/fix', {piece: k, choice: sel.value});
+      if (j2) { if (m.source !== 'quick') chosen[cur][k] = sel.value; m.names = j2.names || m.names; render(); } else sel.value = now;
     };
     row.appendChild(sel);
+    if (m.source !== 'quick') row.insertAdjacentHTML('beforeend', `<span class="pick-links">select <a data-all="${k}">all</a> · <a data-none="${k}">none</a></span>`);
     p.appendChild(row);
-    p.insertAdjacentHTML('beforeend', strip(m, m.strips[k] || []));
+    p.insertAdjacentHTML('beforeend', strip(m, m.strips[k] || [], {piece: k, pick: m.source !== 'quick', flag}));
+    const chosenRows = picked[cur][k];
+    if (m.source !== 'quick' && chosenRows && chosenRows.size) p.appendChild(selbar(m, k, now));
     ps.appendChild(p);
   });
   body.appendChild(ps);
@@ -143,21 +283,57 @@ function card(m, it, n) {
   const refs = document.createElement('div'); refs.className = 'refs';
   for (const who of [it.name, it.looks_like].filter(Boolean)) {
     const rows = m.refs[who] || [];
-    refs.insertAdjacentHTML('beforeend', `<div class="ref"><div class="lab">How ${who} looks elsewhere on this match (your names)</div>${rows.length ? strip(m, rows, 'ref') : '<span class="meta">no other pieces</span>'}</div>`);
+    refs.insertAdjacentHTML('beforeend', `<div class="ref"><div class="lab">How ${esc(who)} looks elsewhere on this match</div>${rows.length ? strip(m, rows, {cls: 'ref'}) : '<span class="meta">no other pieces</span>'}</div>`);
   }
   div.appendChild(refs);
   return div;
 }
+function selbar(m, k, own) {
+  const rows = [...picked[cur][k]];
+  const b = document.createElement('div'); b.className = 'selbar';
+  b.insertAdjacentHTML('beforeend', `<b>${rows.length} photo${rows.length > 1 ? 's' : ''} selected</b> move to`);
+  const sel = document.createElement('select');
+  const back = own && own !== S.two ? [[own, `${own} (back to this piece's name)`]] : [];
+  const opts = [['', 'choose…'], ...back, ...S.roster.filter(r => r !== own).map(r => [r, r]), [S.not_ours, 'not ours (the opponents)'], [S.remove, 'not sure (no one)']];
+  sel.innerHTML = opts.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('');
+  sel.onchange = async () => {
+    if (!sel.value) return;
+    const j = await post('/api/photos', {piece: k, rows, to: sel.value});
+    if (j) { picked[cur][k] = new Set(); m.names = j.names || m.names; render(); }
+  };
+  b.appendChild(sel);
+  const clear = document.createElement('a'); clear.textContent = 'clear';
+  clear.onclick = () => { picked[cur][k] = new Set(); render(); };
+  b.appendChild(clear);
+  return b;
+}
+document.addEventListener('click', e => {
+  const all = e.target.closest('[data-all]'), none = e.target.closest('[data-none]');
+  if (all || none) {
+    const k = (all || none).dataset.all || (all || none).dataset.none;
+    picked[cur][k] = new Set(all ? S.matches[cur].strips[k] : []);
+    render(); return;
+  }
+  const fig = e.target.closest('.imgs.pick figure');
+  if (!fig) return;
+  const k = fig.parentElement.dataset.k, r = Number(fig.dataset.r);
+  const set = picked[cur][k] || (picked[cur][k] = new Set());
+  const strip = S.matches[cur].strips[k];
+  if (e.shiftKey && last[cur][k] != null) {
+    const [a, b] = [strip.indexOf(last[cur][k]), strip.indexOf(r)].sort((x, y) => x - y);
+    for (const x of strip.slice(a, b + 1)) set.add(x);
+  } else if (set.has(r)) set.delete(r); else set.add(r);
+  last[cur][k] = r;
+  render();
+});
 fetch('/api/state').then(r => r.json()).then(j => {
   S = j;
-  for (const m of S.matches) {
-    chosen[m.id] = {};
-    for (const it of m.items) for (const k of it.pieces) {
-      const nm = m.names[k];
-      if (nm == null) chosen[m.id][k] = m.moved[k] ? S.not_ours : it.name;
-      else if (nm !== it.name) chosen[m.id][k] = nm;
-    }
-  }
+  S.matches.forEach((m, t) => {
+    chosen[t] = {}; picked[t] = {}; last[t] = {}; base[t] = {};
+    for (const it of m.items) for (const k of it.pieces) base[t][k] = JSON.stringify(m.photos[k] || {});
+    if (m.source === 'identities') for (const it of m.items) for (const k of it.pieces)
+      if (m.names[k] == null) chosen[t][k] = m.moved[k] ? S.not_ours : S.two;
+  });
   render();
 });
 </script>
