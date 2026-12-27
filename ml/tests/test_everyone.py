@@ -73,3 +73,31 @@ def test_clip_photos_named_otherwise_than_their_track(tmp_path, monkeypatch):
     assert clips.clip_labels("m")["crops"] == {"10": "Player B", "11": "not ours"}
     clips.name_clip_crops("m", [10], "Player A")  # its track's name: no exception left
     assert clips.clip_labels("m")["crops"] == {"11": "not ours"}
+
+
+def test_pieces_picked_from_different_days_first():
+    from saha_ml.identity.head import _pick_pieces
+
+    rows = np.arange(2)
+    pieces = [(0, rows)] * 50 + [(1, rows), (2, rows)]  # day a has 50 pieces, b and c one each
+    days = ["a", "b", "c"]
+    rng = np.random.default_rng(0)
+    for _ in range(20):
+        got = _pick_pieces(pieces, 3, rng, days)
+        assert sorted(days[pieces[j][0]] for j in got) == ["a", "b", "c"]
+        assert len(set(got)) == 3
+    got = _pick_pieces([(0, rows)] * 5, 3, rng, ["a"])  # one day only: filled from it
+    assert len(set(got)) == 3
+
+
+def test_clip_answers_split_into_tracks(tmp_path, monkeypatch):
+    import pyarrow as pa
+
+    import saha_ml.identity.quick as quick
+
+    _roster(tmp_path, monkeypatch)
+    answers = [{"player": "Player A", "crops": [0, 1, 2, 3, 4], "answer": "yes"}]
+    monkeypatch.setattr(quick, "load_answers", lambda m: answers)
+    monkeypatch.setattr(quick, "load_quick", lambda m: pa.table({"track": [7, 7, 8, 8, 9]}))
+    assert [list(c) for _, c in quick.quick_named("m")] == [[0, 1, 2, 3, 4]]
+    assert [list(c) for _, c in quick.quick_named("m", split_tracks=True)] == [[0, 1], [2, 3]]

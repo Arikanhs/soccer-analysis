@@ -70,6 +70,10 @@ class HeadNames(ConfigModel):
     share: float = Field(gt=0, le=1)
     names_per_batch: int = Field(ge=2)
     pieces_per_name: int = Field(ge=1)
+    # "piece": a player's pieces picked evenly from all of them; "day": a different day (match) for
+    # each piece first, so heavily labelled days don't crowd out the rest
+    balance: Literal["piece", "day"] = "piece"
+    split_clip_tracks: bool = False  # a clips day's answer split into its tracks (one piece each)
 
 
 class Head(ConfigModel):

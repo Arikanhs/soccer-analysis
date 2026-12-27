@@ -343,10 +343,11 @@ def crop_answers(match_id: str) -> dict[tuple[int, str], str]:
     return out
 
 
-def quick_named(match_id: str) -> list[tuple[str, np.ndarray]]:
+def quick_named(match_id: str, split_tracks: bool = False) -> list[tuple[str, np.ndarray]]:
     """The answers as the look head's named pieces: per player, the crops said to be them
-    (one piece per yes answer: one person at many moments), and each crop said not to be them
-    alone under NOT + the name. A crop said to be two players is left out."""
+    (one piece per yes answer: one person at many moments; with `split_tracks`, a clips match's
+    answer is split into its tracks, one piece each), and each crop said not to be them alone
+    under NOT + the name. A crop said to be two players is left out."""
     from saha_ml.identity.head import NOT
     from saha_ml.identity.roster import canonical, load_roster
 
@@ -368,7 +369,9 @@ def quick_named(match_id: str) -> list[tuple[str, np.ndarray]]:
             if last.get((int(c), name)) == "yes" and len(yes_for.get(int(c), ())) == 1
         ]  # fmt: skip
         if len(kept) >= 2:
-            out.append((name, np.asarray(kept)))
+            for part in _by_track(match_id, kept) if split_tracks else [kept]:
+                if len(part) >= 2:
+                    out.append((name, np.asarray(part)))
             in_rows.update((c, name) for c in kept)
         elif kept:
             single.setdefault(name, set()).update(kept)
@@ -382,6 +385,18 @@ def quick_named(match_id: str) -> list[tuple[str, np.ndarray]]:
             seen.add((c, n))
             out.append((NOT + n, np.asarray([c])))
     return out
+
+
+def _by_track(match_id: str, crops: list[int]) -> list[list[int]]:
+    """Crops split by their clip track (one list if the quick crops aren't clips)."""
+    table = load_quick(match_id)
+    if table is None or "track" not in table.column_names:
+        return [crops]
+    track = table["track"].to_numpy()
+    by: dict[int, list[int]] = {}
+    for c in crops:
+        by.setdefault(int(track[c]), []).append(c)
+    return list(by.values())
 
 
 def far_from_kept(frame: np.ndarray, kept: Sequence[int], gap: float) -> np.ndarray:

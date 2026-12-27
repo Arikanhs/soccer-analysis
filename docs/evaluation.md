@@ -751,6 +751,23 @@ The captain: "group all training and test data of each individual player and sho
 - **Quick crops moved alone** to a player (one crop per answer) used to teach nothing: the look head took a yes answer only with two crops or more. They are now pooled per player and match into one piece.
 - Tested on a copy of the labels (a photo of each kind moved to another player and back): every file as intended.
 
+### The look head retrained on the fixed names (M4, 2026-12-27)
+
+After the captain's fixes on the check page and the players page, the look head was retrained and compared on the development data only, as v9 was chosen: `2026-11-11` and `2026-11-26` (each named by the head's copy without it) and `2026-09-02`'s clips (held back from the heads and the gallery), 3 seeds each, at today's naming bars (0.85 / 0.05). All are scored against today's labels, single photos moved included (on `2026-09-02`, a clip photo moved in the quick answers counts as moved).
+
+- **A:** v9's recipe on the fixed names.
+- **B:** A, with a player's pieces picked a different day first (`head.names.balance: day`; two heavily labelled days took more than half of a player's picks) and each clips day split into its tracks (`head.names.split_clip_tracks`; a clips day was one piece per player).
+
+| Mean of 3 seeds | Named right: 11-11 / 11-26 / 09-02 clips | Mean right (seeds) | Mean wrong: 11-11 / 11-26 / 09-02 | Strangers named (09-02) | Free check AUC / rank-1 |
+|---|---|---|---|--:|---|
+| v9's development heads (names before the fixes) | 85.7 / 95.9 / 85.2% | 88.9% (90.8, 88.9, 87.1) | 1.0% (1.9 / 1.0 / 0.1) | 9.1% | 0.923 / 0.842 |
+| A | 86.4 / 96.5 / 84.1% | 89.0% (91.4, 87.9, 87.8) | 1.0% (1.9 / 1.0 / 0.1) | 14.0% | 0.927 / 0.845 |
+| B | 87.1 / 96.9 / 85.6% | 89.9% (88.1, 91.2, 90.4) | 2.1% (3.7 / 1.1 / 1.5) | 12.8% | 0.919 / 0.837 |
+
+- **The fixed names change nothing measurable:** A is within 0.1 point of v9's recipe, and the seeds spread over 4 points. The fixes touched 1–3% of the photos taught; the names they give are read anyway by the gallery and the eval, without retraining.
+- **B names a point more but doubles the wrong names** (1.0 → 2.1%, 4.5% on `2026-11-11` for two of the three seeds), and its free check is lower. Within the rule used for v9 (the highest mean right with mean wrong at most 3%) it would win, but by less than the spread between seeds, and not on every seed.
+- **Kept: v9.** Neither recipe is adopted; golden and the test match aren't scored. Both settings stay in the code, off.
+
 ## Test matches
 
 A test match gives held-out labels only: no model trains on it, so a held-out set can measure a match no model has seen. Unlike a golden match, it isn't labeled end to end. Test matches are listed under `test_matches` in `ml/configs/golden.yaml`.

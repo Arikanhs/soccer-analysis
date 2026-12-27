@@ -187,8 +187,33 @@ def _free_batch(
     return np.asarray(idx), lab_a[:, None] == lab_a[None, :], differ
 
 
+def _pick_pieces(
+    pieces: list[tuple[int, np.ndarray]],
+    k: int,
+    rng: np.random.Generator,
+    days: Sequence[str] | None,
+) -> list[int]:
+    """Up to `k` of a player's pieces: at random, or (with `days`: the day of each data index)
+    each from a different day first, then from any."""
+    if days is None:
+        return [int(j) for j in rng.permutation(len(pieces))[:k]]
+    by_day: dict[str, list[int]] = {}
+    for j, (m, _) in enumerate(pieces):
+        by_day.setdefault(days[m], []).append(j)
+    order = list(by_day)
+    out = [by_day[order[int(d)]][int(rng.integers(len(by_day[order[int(d)]])))]
+           for d in rng.permutation(len(order))[:k]]  # fmt: skip
+    if len(out) < k:
+        rest = [j for j in rng.permutation(len(pieces)) if int(j) not in out]
+        out += [int(j) for j in rest[: k - len(out)]]
+    return out
+
+
 def _named_batch(
-    by_name: dict[str, list[tuple[int, np.ndarray]]], cfg: Head, rng: np.random.Generator
+    by_name: dict[str, list[tuple[int, np.ndarray]]],
+    cfg: Head,
+    rng: np.random.Generator,
+    days: Sequence[str] | None = None,
 ) -> tuple[list[tuple[int, np.ndarray]], np.ndarray, np.ndarray]:
     """A batch of named players' pieces from any training match: (match, crop rows) parts,
     same person (same name), two people (different names, or a piece said not to be that
@@ -199,8 +224,9 @@ def _named_batch(
     for n in rng.permutation(len(names))[: cfg.names.names_per_batch]:
         name = names[int(n)]
         for neg, pieces in ((False, by_name[name]), (True, by_name.get(NOT + name, []))):
-            for j in rng.permutation(len(pieces))[: cfg.names.pieces_per_name]:
-                m, rows = pieces[int(j)]
+            by_day = days if cfg.names.balance == "day" and not neg else None
+            for j in _pick_pieces(pieces, cfg.names.pieces_per_name, rng, by_day):
+                m, rows = pieces[j]
                 pick = rng.choice(rows, min(cfg.crops_per_piece, len(rows)), replace=False)
                 parts.append((m, pick))
                 # a piece that isn't `name` is only itself: two people with `name`, no one else
@@ -220,9 +246,11 @@ def train(
     device: str,
     log: Callable[[str], None] = print,
     named: Sequence[list[tuple[str, np.ndarray]]] | None = None,
+    days: Sequence[str] | None = None,
 ) -> Any:
     """A head trained on the matches' free labels, and on the captain's names (`named`, one
-    list per match of `data`) if `cfg.names` is set."""
+    list per match of `data`) if `cfg.names` is set; `days`: each entry's day (match id), for
+    `names.balance: day`."""
     import torch
 
     torch.manual_seed(cfg.seed)
@@ -240,7 +268,7 @@ def train(
     head.train()
     for step in range(cfg.steps):
         if by_name and cfg.names and rng.random() < cfg.names.share:
-            parts, same_a, differ = _named_batch(by_name, cfg, rng)
+            parts, same_a, differ = _named_batch(by_name, cfg, rng, days)
             x = torch.cat([feats[m][rows] for m, rows in parts])
         else:
             m = free[int(rng.integers(len(free)))]
@@ -321,7 +349,7 @@ def run_train_head(
         from saha_ml.identity.quick import quick_features, quick_matches, quick_named
 
         for q in quick_matches():
-            if q_named := quick_named(q):
+            if q_named := quick_named(q, split_tracks=cfg.head.names.split_clip_tracks):
                 key = f"{q}~quick"
                 data[key] = {"feats": quick_features(q, cfg.head.of, cfg, log)}
                 named[key] = q_named
@@ -359,8 +387,9 @@ def run_train_head(
         log(f"head without {test}:")
         rest = [m for m in matches if m != test] + quick
         head = train(
-            [data[m] for m in rest], cfg.head, device, log, [named.get(m, []) for m in rest]
-        )
+            [data[m] for m in rest], cfg.head, device, log, [named.get(m, []) for m in rest],
+            [m.split("~")[0] for m in rest],
+        )  # fmt: skip
         without[test] = {k: v.cpu() for k, v in head.state_dict().items()}
         d = data[test]
         z = apply(head, d["feats"], device)
@@ -373,7 +402,8 @@ def run_train_head(
             f"{h['auc']:.3f}, rank-1 {h['rank1']:.3f}"
         )
     log("head on all of them:")
-    head = train(list(data.values()), cfg.head, device, log, [named.get(m, []) for m in data])
+    head = train(list(data.values()), cfg.head, device, log, [named.get(m, []) for m in data],
+                 [m.split("~")[0] for m in data])  # fmt: skip
     stamp = datetime.now(UTC)
     folder = models_dir() / run / f"{stamp:%Y-%m-%d}_{tag}"
     folder.mkdir(parents=True, exist_ok=False)
