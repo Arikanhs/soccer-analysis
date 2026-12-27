@@ -35,7 +35,9 @@ Training runs (in Colab) are picked up from models/ the next time it runs on the
 - data/reports/identity/bakeoff_*/results.json and grouping_*/results.json (area `identity`,
   `development`): appearance embedders on the free check, and the free grouping check;
 - data/reports/identity/eval_*/results.json: `saha identity eval`, the identity stage against
-  the captain's identities: area `golden` (`test`) on a golden match, else `identity`.
+  the captain's identities: area `golden` (`test`) on a golden match, else `identity`;
+- data/reports/events/eval_*/results.json: `saha events eval`, the events stage against the
+  captain's touches: area `golden` (`test`) on a golden match, else `events` (`development`).
 
 A few early results came from one-off checks, entered once by hand with their source (`check`).
 """
@@ -839,6 +841,48 @@ def from_clips_eval(path: Path) -> list[Entry]:
     ]
 
 
+def from_events_eval(path: Path) -> list[Entry]:
+    """`saha events eval`: touches, passes and shots against the captain's touches."""
+    r = json.loads(path.read_text())
+    res = r["results"]
+    t, p, s = res["touches"], res["passes"], res["shots"]
+    tol = r.get("tolerance_s") or {}
+    return [
+        entry(
+            area="golden" if r["golden"] else "events",
+            kind="test" if r["golden"] else "development",
+            benchmark=f"{r['match_id']}: the captain's touches",
+            subject="events stage (rules on the ball path, configs/events.yaml)",
+            date=r["created_at"],
+            source=_source(path),
+            git_commit=r.get("git_commit"),
+            metrics={
+                "touch_precision": t.get("precision"),
+                "touch_recall": t.get("recall"),
+                "touch_f1": t.get("f1"),
+                "touch_team_right": t.get("team_right"),
+                "touch_player_right": t.get("player_right"),
+                "pass_precision": p.get("precision"),
+                "pass_recall": p.get("recall"),
+                "pass_outcome_right": p.get("outcome_right"),
+                "shot_precision": s.get("precision"),
+                "shot_recall": s.get("recall"),
+                "possession_error": res.get("possession", {}).get("error"),
+            },
+            labeled={
+                "minutes": round(res.get("seconds", 0) / 60),
+                "touches": t.get("labelled") or 0,
+                "passes": p.get("labelled") or 0,
+                "shots": s.get("labelled") or 0,
+            },
+            notes=[
+                f"matched within {tol.get('touch')} s (touches), {tol.get('event')} s (passes, "
+                "shots); the labels started from the stage's own touches, which favours it a little"
+            ],
+        )
+    ]
+
+
 def collect(log: Callable[[str], None] = print) -> list[Entry]:
     """Every result in the reports and training records on disk now."""
     from saha_ml.ingest.sampler import golden_matches
@@ -869,6 +913,7 @@ def collect(log: Callable[[str], None] = print) -> list[Entry]:
             (p, from_clips_eval)
             for p in sorted((reports / "identity").glob("clips_eval_*/results.json"))
         ),
+        *((p, from_events_eval) for p in sorted((reports / "events").glob("eval_*/results.json"))),
         *(
             (p, lambda q: from_track(q, golden))
             for p in sorted((data_dir() / "matches").glob("*/track/track.json"))
@@ -956,6 +1001,20 @@ FIT_COLUMNS = [  # the camera fit (`saha pitch eval-fit`)
     _pct("match_flagged_share", "Match frames flagged %", "low"),
 ]
 
+EVENTS_COLUMNS = [  # `saha events eval` on the captain's touches
+    _pct("touch_precision", "Touch precision %"),
+    _pct("touch_recall", "Touch recall %"),
+    _pct("touch_f1", "Touch F1 %"),
+    _pct("touch_team_right", "Touch team right %"),
+    _pct("touch_player_right", "Touch player right %"),
+    _pct("pass_precision", "Pass precision %"),
+    _pct("pass_recall", "Pass recall %"),
+    _pct("pass_outcome_right", "Pass outcome right %"),
+    _pct("shot_precision", "Shot precision %"),
+    _pct("shot_recall", "Shot recall %"),
+    _pct("possession_error", "Possession error (points)", "low"),
+]
+
 IDENTITY_COLUMNS = [  # `saha identity eval` on the captain's identities
     _pct("identity_accuracy", "Identity accuracy %"),
     _pct("purity", "Group purity %"),
@@ -982,8 +1041,10 @@ COLUMNS: dict[tuple[str, str], list[Col]] = {
         Col("threshold", "Threshold", "num2", None),
         *FIT_COLUMNS,
         *IDENTITY_COLUMNS,
+        *EVENTS_COLUMNS,
     ],
     ("camera", "development"): FIT_COLUMNS,
+    ("events", "development"): EVENTS_COLUMNS,
     ("detector", "test"): [
         _pct("ball_ap", "Ball AP %"),
         _pct("ball_recall", "Ball recall %"),
@@ -1184,6 +1245,17 @@ SECTIONS = [
         "and are split in two (rejoined: the two parts end up in one group), and half the pairs "
         "seen together are hidden from the grouping (two people joined: they end up in one "
         "group anyway).",
+    ),
+    (
+        "events",
+        "development",
+        "Touches, passes and shots on training matches",
+        "`saha events eval` against the captain's touches in a few fixed minutes of a match "
+        "(`saha review events`), where the events settings are chosen (configs/events.yaml): a "
+        "guide, not a test. A touch is found if the stage has one within the tolerance; passes and "
+        "shots by the kick's time; team and player on the touches found; a pass's outcome from "
+        "the captain's next touch or out. Possession error: our share of the labelled minutes, "
+        "the stage's against the captain's, in points.",
     ),
     (
         "labeling",

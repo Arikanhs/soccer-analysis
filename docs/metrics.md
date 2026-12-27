@@ -917,6 +917,12 @@ Labeled: 36039 boxes, 24 groups.
 | 2026-12-25 | PARSeq taught our shirts with the captain's names, without the match (`parseq-ours/2026-12-25_v2`) | 1414 | 5.2 | 299 | 152 | **13** | 2 | **60.4** | confident at 0.95 |
 | 2026-12-25 | PARSeq taught our shirts with the captain's names, without the match (`parseq-ours/2026-12-25_v3`) | 1428 | 5.2 | 313 | 171 | **13** | 2 | **60.4** | confident at 0.95 |
 
+## Touches, passes and shots on training matches
+
+`saha events eval` against the captain's touches in a few fixed minutes of a match (`saha review events`), where the events settings are chosen (configs/events.yaml): a guide, not a test. A touch is found if the stage has one within the tolerance; passes and shots by the kick's time; team and player on the touches found; a pass's outcome from the captain's next touch or out. Possession error: our share of the labelled minutes, the stage's against the captain's, in points.
+
+Nothing measured yet.
+
 ## Labeling helpers
 
 How often the dots placed before the captain's review were right, checked against the captain's labels.

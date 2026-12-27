@@ -1,0 +1,186 @@
+"""The events stage's rules on made-up plays: touches, passes, shots, rebounds, possession."""
+
+from __future__ import annotations
+
+import itertools
+
+import numpy as np
+
+from saha_ml.events.chains import (
+    COMPLETE,
+    GOAL,
+    INTERCEPTED,
+    SAVED,
+    Geometry,
+    Sides,
+    build_events,
+    possession,
+)
+from saha_ml.events.config import load_events_config
+from saha_ml.events.detect import Ball, People, detect_touches
+
+FPS = 30.0
+GEO = Geometry(length=56.0, width=25.0, goal_width=4.4)
+SIDES = Sides(halftime_frame=10**9, a_low=(True, False))  # team A attacks toward x = 56
+CFG = load_events_config()
+
+
+def near_boards(x: float, y: float, margin: float) -> bool:
+    return min(x, GEO.length - x, y, GEO.width - y) < margin
+
+
+def ball_path(points: list[tuple[int, float, float]], n: int) -> Ball:
+    """The ball moving in straight lines between (frame, x, y) points, still after the last."""
+    x, y = np.full(n, np.nan), np.full(n, np.nan)
+    for (f0, x0, y0), (f1, x1, y1) in itertools.pairwise(points):
+        s = np.linspace(0, 1, f1 - f0 + 1)
+        x[f0 : f1 + 1], y[f0 : f1 + 1] = x0 + s * (x1 - x0), y0 + s * (y1 - y0)
+    f_last, x_last, y_last = points[-1]
+    x[f_last:], y[f_last:] = x_last, y_last
+    known = np.isfinite(x)
+    return Ball(x=x, y=y, valid=known.copy(), known=known)
+
+
+def standing(players: list[tuple[str, str, str, float, float]], n: int) -> People:
+    """People standing still all along: (person, team, role, x, y)."""
+    frame, x, y, person, team, role = [], [], [], [], [], []
+    for f in range(n):
+        for p, t, r, px, py in players:
+            frame.append(f)
+            x.append(px)
+            y.append(py)
+            person.append(p)
+            team.append(t)
+            role.append(r)
+    return People(
+        frame=np.asarray(frame), x=np.asarray(x, float), y=np.asarray(y, float),
+        person=np.asarray(person, object), team=np.asarray(team, object),
+        role=np.asarray(role, object), row=np.arange(len(frame)),
+    )  # fmt: skip
+
+
+def run(ball: Ball, people: People):
+    touches, rebounds = detect_touches(ball, people, CFG, FPS, near_boards)
+    events = build_events(touches, rebounds, ball, SIDES, GEO, CFG, FPS, near_boards)
+    return touches, rebounds, events
+
+
+def test_pass_to_a_teammate_is_complete() -> None:
+    # held by p1, kicked at frame 30 at about 10 m/s, stopped by p2 about 10 m away
+    ball = ball_path([(0, 20.3, 12), (30, 20.3, 12), (60, 30.0, 12)], 120)
+    people = standing([("p1", "A", "player", 20, 12), ("p2", "A", "player", 30.3, 12),
+                       ("p3", "B", "player", 25, 20)], 120)  # fmt: skip
+    touches, _, events = run(ball, people)
+    assert [t.person for t in touches][-2:] == ["p1", "p2"]
+    passes = [e for e in events if e.type == "pass"]
+    assert len(passes) == 1 and passes[0].outcome == COMPLETE and passes[0].recipient == "p2"
+    assert abs(passes[0].frame - 30) <= CFG.ball.peak_half_window
+
+
+def test_pass_to_an_opponent_is_intercepted() -> None:
+    ball = ball_path([(0, 20.3, 12), (30, 20.3, 12), (60, 30.0, 12)], 120)
+    people = standing([("p1", "A", "player", 20, 12), ("q1", "B", "player", 30.3, 12)], 120)
+    _, _, events = run(ball, people)
+    passes = [e for e in events if e.type == "pass"]
+    assert len(passes) == 1 and passes[0].outcome == INTERCEPTED and passes[0].recipient is None
+
+
+def test_one_players_touches_are_no_pass() -> None:
+    # p1 pushes the ball 1 m ahead twice: a dribble
+    ball = ball_path(
+        [(0, 20.3, 12), (30, 20.3, 12), (40, 21.3, 12), (70, 21.3, 12), (80, 22.3, 12)], 140
+    )
+    people = standing([("p1", "A", "player", 21.0, 12)], 140)
+    touches, _, events = run(ball, people)
+    assert touches and {t.person for t in touches} == {"p1"}
+    assert not [e for e in events if e.type == "pass"]
+
+
+def test_shot_into_the_mouth_is_a_goal_to_confirm() -> None:
+    # A attacks toward x = 56: a 15 m/s kick from 11 m out, straight at the goal
+    ball = ball_path([(0, 45.3, 12.5), (30, 45.3, 12.5), (52, 56.0, 12.5)], 120)
+    people = standing([("p1", "A", "player", 45, 12.5), ("q1", "B", "player", 40, 5)], 120)
+    _, _, events = run(ball, people)
+    shots = [e for e in events if e.type == "shot"]
+    assert len(shots) == 1 and shots[0].outcome == GOAL and shots[0].confidence <= 0.5
+
+
+def test_shot_stopped_by_the_keeper_is_saved() -> None:
+    ball = ball_path([(0, 45.3, 12.5), (30, 45.3, 12.5), (50, 54.7, 12.5)], 120)
+    people = standing([("p1", "A", "player", 45, 12.5), ("k", "B", "goalkeeper", 55.0, 12.5)], 120)
+    _, _, events = run(ball, people)
+    shots = [e for e in events if e.type == "shot"]
+    assert len(shots) == 1 and shots[0].outcome == SAVED
+
+
+def test_kick_away_from_the_goal_is_no_shot() -> None:
+    ball = ball_path([(0, 45.3, 12.5), (30, 45.3, 12.5), (52, 34.6, 12.5)], 120)
+    people = standing([("p1", "A", "player", 45, 12.5)], 120)
+    _, _, events = run(ball, people)
+    assert not [e for e in events if e.type == "shot"]
+
+
+def test_ball_off_the_boards_is_a_rebound_not_a_touch() -> None:
+    ball = ball_path([(0, 30, 6.0), (20, 30, 0.4), (40, 30, 6.0)], 80)
+    people = standing([("p1", "A", "player", 10, 12)], 80)
+    touches, rebounds, _ = run(ball, people)
+    assert rebounds and not [t for t in touches if t.kind == "kick"]
+
+
+def test_referee_nearest_the_ball_is_no_touch() -> None:
+    ball = ball_path([(0, 20.3, 12), (30, 20.3, 12), (60, 30.0, 12)], 100)
+    people = standing(
+        [("ref", "referee", "referee", 20.1, 12), ("p1", "A", "player", 20.8, 12)], 100
+    )
+    touches, _, _ = run(ball, people)
+    assert not [t for t in touches if t.person == "p1" and t.frame < 40]
+
+
+def test_possession_runs_to_the_other_teams_touch() -> None:
+    from saha_ml.events.detect import Touch
+
+    ball = ball_path([(0, 20, 12), (599, 30, 12)], 600)
+    mk = lambda f, team: Touch(f, 20, 12, 0, team, team, "player", 0.3, 5, 6, "kick")  # noqa: E731
+    held = possession([mk(0, "A"), mk(150, "B")], ball, CFG, FPS)
+    assert abs(held["A"] - 5.0) < 1e-6
+    assert abs(held["B"] - CFG.possession.max_hold_s) < 1e-6  # nobody touched it again
+
+
+def test_review_windows_are_spread_by_time_clear_of_halftime() -> None:
+    from saha_ml.events.labels import pick_windows
+
+    windows = pick_windows(3000.0, 1500.0, CFG, "a-match-without-a-range")
+    r = CFG.review
+    assert len(windows) == r.windows
+    for w in windows:
+        assert w["end_s"] - w["start_s"] == r.window_s
+        assert w["start_s"] >= r.edge_s and w["end_s"] <= 3000 - r.edge_s
+        assert w["end_s"] <= 1500 - r.edge_s or w["start_s"] >= 1500 + r.edge_s
+    starts = [w["start_s"] for w in windows]
+    assert starts == sorted(starts) and len(set(starts)) == len(starts)
+
+
+def test_eval_matches_times_one_to_one_closest_first() -> None:
+    from saha_ml.events.evaluate import match_times, prf
+
+    pairs = match_times([10.0, 10.3, 20.0], [10.25, 30.0], 0.5)
+    assert pairs == [(1, 0)]  # 10.3 is closer to 10.25 than 10.0; each used once
+    s = prf(3, 2, len(pairs))
+    assert s["precision"] == 1 / 3 and s["recall"] == 1 / 2
+
+
+def test_eval_pass_outcome_from_the_next_labelled_item() -> None:
+    from saha_ml.events.evaluate import held, outcomes
+
+    def it(t, kind="touch", team="ours", action="other", window=0):
+        return {"t": t, "kind": kind, "team": team, "action": action, "window": window}
+
+    items = [
+        it(1, action="pass"), it(2),  # to a teammate
+        it(3, action="pass"), it(4, team="theirs"),  # to an opponent
+        it(5, team="theirs", action="pass"), it(6, kind="out", team=""),  # out
+        it(7, action="pass"), it(8, window=1),  # the next item is in another minute
+    ]  # fmt: skip
+    assert outcomes(items) == {0: "complete", 2: "intercepted", 4: "out", 6: None}
+    h = held([(1, "ours"), (4, "theirs"), (6, "out")], [(0.0, 10.0)], 8.0)
+    assert h == {"ours": 3.0, "theirs": 2.0}

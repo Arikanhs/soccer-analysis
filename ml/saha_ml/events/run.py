@@ -1,0 +1,239 @@
+"""`saha run-match <id> --stage events`: touches, passes, shots, possession and heatmaps (M5).
+
+Reads the positions stage (people and the ball in meters), the teams stage (teams, keepers, the
+side each team defends per half) and the identity stage (look groups, named as a new match's
+would be: `suggest_names`, from the other matches only). Writes:
+
+    data/matches/<id>/events/touches.parquet   one row per touch
+    data/matches/<id>/events/events.parquet    passes and shots
+    data/matches/<id>/events/rebounds.parquet  the ball off the boards
+    data/matches/<id>/events/heatmaps.npz      per named player of ours and per team: counts per cell
+    data/matches/<id>/events/events.json       counts per team and player, possession, settings
+
+Coordinates are the pitch's (x along the length from the camera's left goal); the heatmaps are
+turned so our team attacks toward +x in both halves. Player names: never in git.
+"""
+
+from __future__ import annotations
+
+import json
+from collections import Counter, defaultdict
+from collections.abc import Callable
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pyarrow as pa
+import pyarrow.parquet as pq
+
+from saha_ml.events.chains import Event, Geometry, Sides, build_events, possession
+from saha_ml.events.config import EventsConfig, load_events_config
+from saha_ml.events.detect import Ball, People, Rebound, Touch, detect_touches
+from saha_ml.paths import git_commit
+from saha_ml.quality.run import match_dir
+
+TOUCHES, EVENTS, REBOUNDS, HEATMAPS, SUMMARY = (
+    "touches.parquet", "events.parquet", "rebounds.parquet", "heatmaps.npz", "events.json",
+)  # fmt: skip
+
+
+def events_dir(match_id: str) -> Path:
+    return match_dir(match_id) / "events"
+
+
+def _cols(path: Path, names: list[str] | None = None) -> dict[str, np.ndarray]:
+    t = pq.read_table(path, columns=names)
+    return {c: t[c].to_numpy(zero_copy_only=False) for c in t.column_names}
+
+
+def load_match(match_id: str) -> dict[str, Any]:
+    """Everything the rules need for one match, as arrays."""
+    from saha_ml.identity.crops import identity_dir
+    from saha_ml.identity.gallery import suggest_names
+    from saha_ml.identity.group import BOXES
+    from saha_ml.ingest.pipeline import load_ingested
+    from saha_ml.pitch.geometry import load_pitch_geometry
+    from saha_ml.team.check import our_letter
+
+    base = match_dir(match_id)
+    fps = load_ingested(match_id).video.fps_value
+    b = _cols(base / "positions" / "ball.parquet")
+    n = int(b["frame"].max()) + 1
+    x, y = np.full(n, np.nan), np.full(n, np.nan)
+    x[b["frame"]], y[b["frame"]] = b["x_m"], b["y_m"]
+    known = np.isfinite(x)
+    valid = np.zeros(n, bool)
+    valid[b["frame"]] = (
+        np.isfinite(b["x_m"]) & ~b["in_air"].astype(bool) & ~b["camera_flagged"].astype(bool)
+    )
+    ball = Ball(x=x, y=y, valid=valid, known=known)
+
+    p = _cols(
+        base / "positions" / "people.parquet", ["frame", "track_id", "piece", "x_m", "y_m", "kept"]
+    )
+    teams = _cols(base / "teams" / "boxes.parquet", ["team", "role"])
+    groups = _cols(identity_dir(match_id) / BOXES, ["group"])["group"]
+    ours = our_letter(match_id)
+    names = {g: s["name"] for g, s in suggest_names(match_id).items() if s.get("name")}
+    keep = p["kept"].astype(bool) & np.isfinite(p["x_m"])
+    rows = np.flatnonzero(keep)
+    team = np.array([t if t else "" for t in teams["team"][rows]], object)
+    role = np.array([r if r else "player" for r in teams["role"][rows]], object)
+    person = np.array(
+        [
+            names.get(g) or (g if g else f"piece {int(tr)}:{int(pc)}")
+            for g, tr, pc in zip(groups[rows], p["track_id"][rows], p["piece"][rows], strict=True)
+        ],
+        object,
+    )
+    order = np.argsort(p["frame"][rows], kind="stable")
+    people = People(
+        frame=p["frame"][rows][order], x=p["x_m"][rows][order].astype(float),
+        y=p["y_m"][rows][order].astype(float), person=person[order], team=team[order],
+        role=role[order], row=rows[order],
+    )  # fmt: skip
+    sides_doc = json.loads((base / "teams" / "teams.json").read_text())["sides"]
+    sides = Sides(
+        int(sides_doc["halftime_frame"]), tuple(bool(v) for v in sides_doc["a_defends_low"])
+    )  # type: ignore[arg-type]
+    pitch = load_pitch_geometry()
+    geo = Geometry(pitch.length, pitch.width, pitch.dims["goal_width_m"])
+    return {
+        "fps": fps, "ball": ball, "people": people, "sides": sides, "geo": geo, "pitch": pitch,
+        "ours": ours, "named": set(names.values()),
+    }  # fmt: skip
+
+
+def our_frame(x: np.ndarray, y: np.ndarray, frame: np.ndarray, sides: Sides, ours: str,
+              geo: Geometry) -> tuple[np.ndarray, np.ndarray]:  # fmt: skip
+    """Pitch coordinates turned so `ours` attacks toward +x (turned 180 degrees where they defend
+    the high-x goal)."""
+    flip = np.array([not sides.defends_low(ours, int(f)) for f in frame])
+    return np.where(flip, geo.length - x, x), np.where(flip, geo.width - y, y)
+
+
+def heatmaps(m: dict[str, Any], cfg: EventsConfig) -> dict[str, np.ndarray]:
+    """Counts per cell (rows along the width, columns along the length) of where each named
+    player of ours, and each team, stood, every heatmap.every_n_frames-th frame."""
+    pe, geo = m["people"], m["geo"]
+    take = pe.frame % cfg.heatmap.every_n_frames == 0
+    x, y = our_frame(pe.x[take], pe.y[take], pe.frame[take], m["sides"], m["ours"], geo)
+    cell = cfg.heatmap.cell_m
+    nx, ny = int(np.ceil(geo.length / cell)), int(np.ceil(geo.width / cell))
+    cx = np.clip((x / cell).astype(int), 0, nx - 1)
+    cy = np.clip((y / cell).astype(int), 0, ny - 1)
+    out: dict[str, np.ndarray] = {}
+    keys = {"team:ours": pe.team[take] == m["ours"],
+            "team:theirs": (pe.team[take] != m["ours"]) & np.isin(pe.team[take], ["A", "B"])}  # fmt: skip
+    for name in sorted(m["named"]):
+        keys[f"player:{name}"] = pe.person[take] == name
+    for key, sel in keys.items():
+        grid = np.zeros((ny, nx), np.int32)
+        np.add.at(grid, (cy[sel], cx[sel]), 1)
+        out[key] = grid
+    return out
+
+
+def summarize(touches: list[Touch], events: list[Event], held: dict[str, float],
+              m: dict[str, Any]) -> dict[str, Any]:  # fmt: skip
+    """Counts per team (ours / theirs) and per named player of ours."""
+    ours = m["ours"]
+    side = lambda t: "ours" if t == ours else "theirs"  # noqa: E731
+    teams: dict[str, Counter[str]] = {"ours": Counter(), "theirs": Counter()}
+    players: dict[str, Counter[str]] = defaultdict(Counter)
+
+    def bump(team: str, person: str, key: str) -> None:
+        if team not in ("A", "B"):
+            return
+        teams[side(team)][key] += 1
+        if team == ours and person in m["named"]:
+            players[person][key] += 1
+
+    for t in touches:
+        bump(t.team, t.person, "touches")
+    for e in events:
+        bump(e.team, e.person, f"{e.type}es" if e.type == "pass" else f"{e.type}s")
+        bump(e.team, e.person, f"{e.type}_{e.outcome}")
+    total = held["A"] + held["B"]
+    fps = m["fps"]
+    return {
+        "teams": {k: dict(v) for k, v in teams.items()},
+        "players": {k: dict(v) for k, v in sorted(players.items())},
+        "possession_s": {side(k): round(v, 1) for k, v in held.items()},
+        "possession_pct": {
+            side(k): round(100 * v / total, 1) if total else None for k, v in held.items()
+        },
+        "ball_known_share": round(float(m["ball"].known.mean()), 4),
+        "ball_on_turf_share": round(float(m["ball"].valid.mean()), 4),
+        "minutes": round(len(m["ball"].x) / fps / 60, 1),
+    }
+
+
+def _write(path: Path, rows: list[dict[str, Any]]) -> None:
+    pq.write_table(pa.Table.from_pylist(rows) if rows else pa.table({}), path)
+
+
+def run_events(match_id: str, *, log: Callable[[str], None] = print) -> Path:
+    cfg = load_events_config()
+    m = load_match(match_id)
+    fps, pitch = m["fps"], m["pitch"]
+
+    def near_boards(x: float, y: float, margin: float) -> bool:
+        return bool(pitch.past_boards(x, y) > -margin)
+
+    touches, rebounds = detect_touches(m["ball"], m["people"], cfg, fps, near_boards)
+    events = build_events(touches, rebounds, m["ball"], m["sides"], m["geo"], cfg, fps, near_boards)
+    held = possession(touches, m["ball"], cfg, fps)
+    out = events_dir(match_id)
+    out.mkdir(parents=True, exist_ok=True)
+    _write(out / TOUCHES, [
+        {"frame": t.frame, "t": t.frame / fps, "x_m": t.x, "y_m": t.y, "row": t.row, "person": t.person,
+         "team": t.team, "role": t.role, "dist_m": t.dist, "second_m": t.second if np.isfinite(t.second) else None,
+         "change_mps": t.change, "kind": t.kind, "confidence": t.confidence}
+        for t in touches
+    ])  # fmt: skip
+    _write(out / EVENTS, [
+        {"type": e.type, "frame": e.frame, "t": e.frame / fps, "frame_end": e.frame_end, "team": e.team,
+         "person": e.person, "row": e.row, "x_m": e.x, "y_m": e.y, "end_x_m": e.end_x, "end_y_m": e.end_y,
+         "outcome": e.outcome, "recipient": e.recipient, "via_wall": e.via_wall,
+         "confidence": e.confidence, "touches": e.touches}
+        for e in events
+    ])  # fmt: skip
+    _write(
+        out / REBOUNDS,
+        [{"frame": r.frame, "x_m": r.x, "y_m": r.y, "change_mps": r.change} for r in rebounds],
+    )
+    grids = heatmaps(m, cfg)
+    np.savez_compressed(out / HEATMAPS, **grids)
+    summary = {
+        "match_id": match_id,
+        "ours": m["ours"],
+        **summarize(touches, events, held, m),
+        "touches": len(touches),
+        "touch_kinds": dict(Counter(t.kind for t in touches)),
+        "events": dict(Counter(f"{e.type} {e.outcome}" for e in events)),
+        "rebounds": len(rebounds),
+        "heatmap": {
+            "cell_m": cfg.heatmap.cell_m,
+            "every_n_frames": cfg.heatmap.every_n_frames,
+            "keys": sorted(grids),
+        },
+        "settings": cfg.model_dump(by_alias=True),
+        "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "git_commit": git_commit(),
+    }
+    (out / SUMMARY).write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8")
+    pct = summary["possession_pct"]
+    log(
+        f"{match_id}: {len(touches)} touches, {sum(e.type == 'pass' for e in events)} passes, "
+        f"{sum(e.type == 'shot' for e in events)} shots, {len(rebounds)} rebounds; possession "
+        f"ours {pct.get('ours')}%, theirs {pct.get('theirs')}% -> {out}"
+    )
+    return out
+
+
+def load_rebounds(match_id: str) -> list[Rebound]:
+    d = _cols(events_dir(match_id) / REBOUNDS)
+    return [Rebound(int(f), float(x), float(y), float(c)) for f, x, y, c in
+            zip(d.get("frame", []), d.get("x_m", []), d.get("y_m", []), d.get("change_mps", []), strict=True)]  # fmt: skip

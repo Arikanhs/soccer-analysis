@@ -1,0 +1,84 @@
+"""Settings of the events stage (configs/events.yaml)."""
+
+from __future__ import annotations
+
+from pydantic import Field
+
+from saha_ml.config import ConfigModel, load_config
+
+
+class BallSettings(ConfigModel):
+    velocity_half_window: int = Field(ge=1)
+    change_half_window: int = Field(ge=1)
+    min_change_mps: float = Field(gt=0)
+    peak_half_window: int = Field(ge=1)
+
+
+class TouchSettings(ConfigModel):
+    reach_m: float = Field(gt=0)
+    ambiguous_m: float = Field(ge=0)
+    merge_s: float = Field(ge=0)
+    control_reach_m: float = Field(gt=0)
+    control_s: float = Field(gt=0)
+
+
+class BoardsSettings(ConfigModel):
+    rebound_margin_m: float = Field(ge=0)
+
+
+class ChainSettings(ConfigModel):
+    max_link_s: float = Field(gt=0)
+    max_lost_s: float = Field(ge=0)
+
+
+class PassSettings(ConfigModel):
+    min_travel_m: float = Field(ge=0)
+    out_margin_m: float = Field(ge=0)
+    out_lost_s: float = Field(gt=0)
+
+
+class ShotSettings(ConfigModel):
+    min_speed_mps: float = Field(gt=0)
+    max_distance_m: float = Field(gt=0)
+    mouth_margin_m: float = Field(ge=0)
+    after_s: float = Field(gt=0)
+    block_s: float = Field(gt=0)
+    goal_line_margin_m: float = Field(ge=0)
+
+
+class PossessionSettings(ConfigModel):
+    max_hold_s: float = Field(gt=0)
+
+
+class HeatmapSettings(ConfigModel):
+    cell_m: float = Field(gt=0)
+    every_n_frames: int = Field(ge=1)
+
+
+class ReviewSettings(ConfigModel):
+    windows: int = Field(ge=1)
+    window_s: float = Field(gt=0)
+    edge_s: float = Field(ge=0)
+    ranges_min: dict[str, tuple[float, float]] = Field(default_factory=dict)
+
+
+class EvalSettings(ConfigModel):
+    touch_tolerance_s: float = Field(gt=0)
+    event_tolerance_s: float = Field(gt=0)
+
+
+class EventsConfig(ConfigModel):
+    ball: BallSettings
+    touch: TouchSettings
+    boards: BoardsSettings
+    chains: ChainSettings
+    pass_: PassSettings = Field(alias="pass")
+    shot: ShotSettings
+    possession: PossessionSettings
+    heatmap: HeatmapSettings
+    review: ReviewSettings
+    eval: EvalSettings
+
+
+def load_events_config() -> EventsConfig:
+    return load_config("events", EventsConfig)

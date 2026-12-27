@@ -1,0 +1,62 @@
+# The events stage (M5): touches, possession, passes and shots (brief §7.7), rule-based, from
+# the positions stage's ball and people (meters on the pitch), the teams stage's teams, keepers
+# and sides, and the identity stage's names. Thresholds are chosen on development data only
+# (2026-11-11 minutes 32-44, where the ball model ran, as it did over all of golden); never on
+# golden. A starting point (2026-12-27): ball speeds there have a median of 2.4 m/s, and the
+# ball's velocity changes by 4+ m/s about 26 times a minute, with a player within 1.5 m at 63%.
+
+ball:
+  velocity_half_window: 3 # frames each side for the ball's velocity (on the turf only)
+  change_half_window: 5 # frames each side: the velocity before and after a kick
+  min_change_mps: 4.0 # a kick, a stop or a deflection changes the velocity by this much
+  peak_half_window: 6 # a kick is the largest change within this many frames each side
+
+touch:
+  reach_m: 1.5 # the nearest player's feet within this of the ball (placement is ~0.2-0.6 m off)
+  ambiguous_m: 0.5 # another player within this of the nearest one's distance: less sure
+  merge_s: 0.4 # touches by one player closer than this are one
+  # A ball staying within control_reach_m of one player for control_s is a touch at its start
+  # (a soft reception the velocity change misses), unless they already touched it then.
+  control_reach_m: 1.0
+  control_s: 0.6
+
+boards:
+  rebound_margin_m: 1.2 # a velocity change with nobody in reach this close to the boards: a rebound
+
+chains:
+  max_link_s: 6.0 # two touches further apart than this aren't linked (one action to the next)
+  max_lost_s: 1.0 # nor where the ball's position is unknown longer than this between them
+
+pass:
+  min_travel_m: 3.0 # the ball travels at least this far from one player to another
+  # The ball lost near the boards after a kick, and not found for out_lost_s: out of play
+  out_margin_m: 1.5
+  out_lost_s: 2.0
+
+shot:
+  min_speed_mps: 8.0 # the ball's speed just after the kick
+  max_distance_m: 25.0 # from the goal centre
+  mouth_margin_m: 1.0 # aimed within the goal mouth, widened by this on each side
+  after_s: 0.5 # the ball's flight is read over this long after the kick
+  block_s: 1.0 # the next touch, by an outfield opponent, this soon: blocked
+  goal_line_margin_m: 0.5 # the ball reaching this close to the goal line inside the mouth: a goal (to confirm)
+
+possession:
+  max_hold_s: 8.0 # a team's possession ends this long after its last touch if nobody else touches it
+
+heatmap:
+  cell_m: 1.0
+  every_n_frames: 6 # 5 a second at 30 fps
+
+# `saha review events <match>`: the captain checks the stage's touches in a few windows (pre-filled
+# from the stage, as every labelling task is), and `saha events eval <match>` scores the stage on
+# them. Windows are spread evenly over the match by time only, never picked by the predictions.
+review:
+  windows: 4
+  window_s: 60
+  edge_s: 60 # never within this of the start, the end or halftime
+  ranges_min: # where windows may go, per match (default: the whole match)
+    "2026-11-11": [32, 44] # the ball model ran here, as it did over all of golden
+eval:
+  touch_tolerance_s: 0.5 # a predicted touch matches a labelled one this close in time
+  event_tolerance_s: 0.7 # passes and shots, by the kick's time

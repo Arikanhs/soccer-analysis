@@ -38,6 +38,8 @@ identity_app = typer.Typer(no_args_is_help=True, help="Who is who (Phase M4).")
 app.add_typer(identity_app, name="identity")
 numbers_app = typer.Typer(no_args_is_help=True, help="Shirt numbers (Phase M4).")
 app.add_typer(numbers_app, name="numbers")
+events_app = typer.Typer(no_args_is_help=True, help="Touches, passes and shots (Phase M5).")
+app.add_typer(events_app, name="events")
 videos_app = typer.Typer(no_args_is_help=True, help="Our channel's match videos.")
 app.add_typer(videos_app, name="videos")
 
@@ -168,6 +170,7 @@ def config_check() -> None:
                 )
     from saha_ml.ball.config import BallConfig
     from saha_ml.detect.bakeoff import DetectConfig
+    from saha_ml.events.config import EventsConfig
     from saha_ml.identity.config import IdentityConfig
     from saha_ml.ingest.sampler import GoldenConfig, SamplerConfig
     from saha_ml.ingest.settings import IngestConfig
@@ -196,6 +199,7 @@ def config_check() -> None:
         ("teams", TeamsConfig),
         ("identity", IdentityConfig),
         ("numbers", NumbersConfig),
+        ("events", EventsConfig),
         ("progress", ProgressConfig),
     ):
         path = config_dir() / f"{name}.yaml"
@@ -400,9 +404,9 @@ def cvat_pull(
 
 STAGES = (
     "quality", "detect", "ball-model", "track", "pitch-keypoints", "camera-fit", "positions", "teams",
-    "appearance", "numbers", "identity",
+    "appearance", "numbers", "identity", "events",
 )  # fmt: skip
-"""Pipeline stages in order. Events join in M5-M6."""
+"""Pipeline stages in order. Events: M5 (touches, possession, passes, shots, heatmaps)."""
 
 
 @identity_app.command("quick")
@@ -585,6 +589,10 @@ def run_match(
                 from saha_ml.identity.group import run_identity
 
                 run_identity(match, log=typer.echo)
+            elif name == "events":
+                from saha_ml.events.run import run_events
+
+                run_events(match, log=typer.echo)
     except (IngestError, RuntimeError) as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from exc
@@ -672,16 +680,18 @@ def render_coverage(
 @app.command()
 def review(
     what: Annotated[
-        str, typer.Argument(help="What to review: identities, teach, clips, check or players")
+        str,
+        typer.Argument(help="What to review: identities, teach, clips, check, players or events"),
     ],
     match: Annotated[
-        str | None, typer.Argument(help="Match id (identities; check: only this match)")
+        str | None, typer.Argument(help="Match id (identities, events; check: only this match)")
     ] = None,
     port: Annotated[
         int | None,
         typer.Option(
             "--port",
-            help="Port on localhost (8765; teach 8766; clips 8767; check 8768; players 8770)",
+            help="Port on localhost (8765; teach 8766; clips 8767; check 8768; players 8770; "
+            "events 8771)",
         ),
     ] = None,
     no_open: Annotated[bool, typer.Option("--no-open", help="Don't open the browser")] = False,
@@ -704,7 +714,18 @@ def review(
     wrong (the same name on two people at the same moment, or a piece that clearly looks like
     another player), each fixed in one click (labels/identities.json, labels/check.json).
     players: every photo of each of our players on every match (training, golden, test), least
-    like them first; single photos moved where their label lives."""
+    like them first; single photos moved where their label lives. events <match>: the events
+    stage's touches in a few fixed minutes of the match, checked against the video (every change
+    saved to labels/events.json, the answer key of `saha events eval`)."""
+    if what == "events" and match:
+        from saha_ml.review.events import serve as events
+
+        try:
+            events(match, port=port or 8771, open_browser=not no_open, log=typer.echo)
+        except RuntimeError as exc:
+            typer.echo(f"error: {exc}", err=True)
+            raise typer.Exit(1) from exc
+        return
     if what == "players":
         from saha_ml.review.players import serve as players
 
@@ -1238,6 +1259,20 @@ def numbers_train_cmd(
     try:
         run_train(run, tag=tag, matches=match, log=typer.echo)
     except (RuntimeError, FileExistsError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
+@events_app.command("eval")
+def events_eval(match: Annotated[str, typer.Argument(help="Match id")]) -> None:
+    """The events stage against the captain's touches (`saha review events`, the minutes marked
+    done): touches, passes and shots found (precision, recall), team, player and pass outcome
+    right, possession; report in data/reports/events/, results in the accuracy history."""
+    from saha_ml.events.evaluate import run_eval
+
+    try:
+        run_eval(match, log=typer.echo)
+    except (RuntimeError, FileNotFoundError) as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from exc
 

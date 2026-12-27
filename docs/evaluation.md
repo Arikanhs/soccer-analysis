@@ -798,6 +798,32 @@ A learning curve on the development data, scored as above (`2026-11-11` and `202
 - **Wrong names stay at 1–1.5%** at every count. Strangers given one of our names on `2026-09-02`'s clips rise with the days taught, from 3 days on (2% → 14%); the untaught head names 14% too. One clips match, so this is a thing to watch, not a measure.
 - `2026-11-11`'s score moves in steps of about 2 points (few groups). Nothing is adopted; golden and the test match aren't scored.
 
+### Touches, passes and shots (the events stage, M5, 2026-12-27)
+
+`saha run-match <id> --stage events` (`configs/events.yaml`, `saha_ml/events/`) runs rules on the positions stage's ball and people, with the teams stage's teams and sides and the identity stage's names (as a new match gets them, from the other matches only):
+
+- **Touch:** a sharp change in the ball's velocity (4+ m/s) with a player within 1.5 m (a kick), or the ball staying within 1 m of one player for 0.6 s (a control). The referee nearest the ball means no touch. A sharp change near the boards with nobody in reach is a rebound.
+- **Pass:** two touches in a row by different people, the ball travelling 3+ m and lost for at most 1 s. Complete to a teammate, intercepted by an opponent, out when the ball is lost near the boards.
+- **Shot:** a kick at 8+ m/s toward the goal the team attacks, from within 25 m, aimed inside the mouth (±1 m). Saved (the keeper's touch next), blocked (an opponent's within 1 s), a goal to confirm (the ball reaching the goal line inside the mouth), else off target.
+- **Possession:** each team's time from its touch to the next touch, at most 8 s, stopped where the ball is lost.
+- **Heatmaps:** people's places every 6th frame in 1 m cells, turned so our team attacks the same way in both halves.
+
+**How it's measured:** `saha review events <match>` opens four fixed minutes of a match, spread by time only (never picked by the predictions), pre-filled with the stage's touches. The captain deletes the wrong ones, adds the missed ones and sets team, player and action (pass, shot, other), plus "out" where the ball leaves play (`labels/events.json`). `saha events eval <match>` matches touches within 0.5 s and passes and shots within 0.7 s by the kick, one to one: precision, recall, team and player right on the touches found, pass outcome right (from the captain's next item), and our possession share's error. Development: `2026-11-11` minutes 32–44, where the ball model ran. Golden: four minutes fixed on 2026-12-27 before any tuning, at 6:13, 16:40, 30:07 and 40:33 of the video.
+
+**Before any labels** (counts, not accuracy):
+
+| Match | Minutes | Touches | Passes (complete / intercepted / out) | Shots | Our possession | Ball known / on the turf |
+|---|--:|--:|---|--:|--:|---|
+| 2026-10-21 (golden) | 47.8 | 912 | 208 / 114 / 1 | 12 | 54.3% | 67% / 63% |
+| 2026-11-11 | 51.1 | 920 | 228 / 94 / 2 | 7 | 51.0% | 71% / 67% |
+| 2026-11-26 | 43.4 | 840 | 196 / 67 / 1 | 9 | 43.8% | 68% / 65% |
+| 2026-12-02 | 45.5 | 736 | 173 / 70 / 0 | 9 | 54.8% | 57% / 55% |
+| 2026-12-09 | 48.1 | 632 | 138 / 50 / 0 | 3 | 52.9% | 52% / 47% |
+
+- By eye on contact sheets of `2026-11-11`'s development minutes, about 13 of 16 touches were plausible. The misses were a dead ball (the referee holding it, someone fetching it near the boards: the referee rule came from these) and players near the camera with their feet hidden.
+- **Shots look badly undercounted:** 11 goals were scored on `2026-11-11` and the stage finds 7 shots. Shots are often in the air or at the far goal, where the ball is lost; the captain's shot labels will measure it, and the shot rule is the first to tune on them.
+- The ball is unknown in 29–48% of a match's frames. The ball model's dots exist only for golden and `2026-11-11` minutes 32–44; elsewhere the ball is the detector's alone, which finds fewer touches (`2026-12-09`: 632).
+
 ## Test matches
 
 A test match gives held-out labels only: no model trains on it, so a held-out set can measure a match no model has seen. Unlike a golden match, it isn't labeled end to end. Test matches are listed under `test_matches` in `ml/configs/golden.yaml`.
