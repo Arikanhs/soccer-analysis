@@ -731,6 +731,16 @@ The captain, on the mixed rows: "go over my selections ... let me correct them t
 
 **Looked at by eye.** All 129 cards were looked at (crop sheets with each photo's nearest player): a fix suggested on 97, the same player twice on 21, not sure on 11. Most "together" cards are one piece that switches to another player for a few photos (a swap the cuts missed), so the fix is a few photos, not the piece. The suggestions (a note, piece names and photo moves) are kept in `data/reports/identity/check_suggestions.json` (`check.suggestions`; never in git: names), shown on each card with the photos outlined in red, and applied one card or one tab at a time. Nothing is applied until the captain does.
 
+**The captain's fixes (2026-12-27).** 79 of the 97 suggested fixes were applied as suggested and 18 decided otherwise; none of the 21 tracker slips was marked "same person" (it changes no names). 11 whole pieces were moved, and 135 photo moves made on the checked and teaching matches. Re-scored with the same models on the fixed labels:
+
+| Match | Names given right | Purity of our groups | Identity accuracy, our team |
+|---|---|---|---|
+| `2026-10-21` (golden) | 96.1 → 93.3% | 97.6 → 96.9% | 59.2 → 59.2% (11 → 12 people) |
+| `2026-11-11` | 87.0 → 86.6% | 97.3 → 96.9% | 63.3 → 63.0% |
+| `2026-11-26` | 96.8 → 94.7% | 99.1 → 97.9% | 64.9 → 65.3% |
+
+Per player (the three checked matches, each named from the other two): named right 93% → 92%, wrong 2% → 3%, blank 5% → 5%, names given right 97% → 97%. The answer key changed, not the models: the old labels hid pieces holding two players, which the groups also mix. The look head isn't retrained on the fixed names yet.
+
 ## Test matches
 
 A test match gives held-out labels only: no model trains on it, so a held-out set can measure a match no model has seen. Unlike a golden match, it isn't labeled end to end. Test matches are listed under `test_matches` in `ml/configs/golden.yaml`.
