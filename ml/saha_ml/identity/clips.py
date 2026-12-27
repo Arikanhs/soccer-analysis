@@ -341,11 +341,43 @@ NOT_OURS, TWO = "not ours", "two people"
 def clip_labels(match_id: str) -> dict[str, Any] | None:
     """The captain's names of a clips match's tracks (`saha review clips`), or None:
     {"match_id", "saved_at", "by", "crops_created_at", "done": bool,
-     "tracks": {"<track>": name | "not ours" | "two people"}, "prefill": {"<track>": name}}."""
+     "tracks": {"<track>": name | "not ours" | "two people"}, "prefill": {"<track>": name},
+     "crops": {"<crop row>": name | "not ours" | "not sure"}}; `crops` (optional): single photos
+    named otherwise than their track in `saha review players` (on a test match, where no quick
+    answers are kept)."""
     from saha_ml.quality.run import match_dir
 
     path = match_dir(match_id) / LABELS
     return json.loads(path.read_text()) if path.exists() else None
+
+
+def name_clip_crops(match_id: str, rows: list[int], to: str) -> str:
+    """Names single photos (quick-crop rows) of a clips match otherwise than their track: a
+    player, "not ours" or "not sure"; their track's own name drops the exception. Saved in the
+    match's labels/clips.json (`crops`); returns when."""
+    from saha_ml.quality.run import match_dir
+
+    labels = clip_labels(match_id)
+    t = track_table(match_id)
+    if labels is None or t is None:
+        raise ValueError(f"{match_id}: no named clips")
+    track_of = {int(r): tid for tid, rs in zip(t["ids"], t["rows"], strict=True) for r in rs}
+    crops = dict(labels.get("crops", {}))
+    for r in rows:
+        if int(r) not in track_of:
+            raise ValueError(f"{match_id}: no crop {r}")
+        if labels["tracks"].get(str(track_of[int(r)])) == to:
+            crops.pop(str(int(r)), None)
+        else:
+            crops[str(int(r))] = to
+    labels["crops"] = crops
+    now = datetime.now(UTC).isoformat(timespec="seconds")
+    labels["crops_saved_at"] = now
+    path = match_dir(match_id) / LABELS
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(labels, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    tmp.replace(path)
+    return now
 
 
 def track_table(match_id: str) -> dict[str, Any] | None:
@@ -498,25 +530,29 @@ def clip_scores(match_id: str, gallery: dict[str, Any]) -> dict[str, Any]:
     per: dict[str, dict[str, int]] = {}
     wrong_as: dict[str, dict[str, int]] = {}
     tracks_ours = 0
+    photo = labels.get("crops", {})  # single photos named otherwise than their track
     for i, tid in enumerate(t["ids"]):
-        who = truth.get(str(tid))
-        n = len(t["rows"][i])
-        if who is None or who == TWO or tid not in given:
+        track_who = truth.get(str(tid))
+        if track_who is None or track_who == TWO or tid not in given:
             continue
         name = given[tid]
-        if who == NOT_OURS:
-            strangers["all"] += n
-            strangers["named"] += n if name else 0
-            continue
-        if who not in players:
-            continue
-        tracks_ours += 1
-        kind = "blank" if not name else "right" if name == who else "wrong"
-        count[kind] += n
-        per.setdefault(who, {"right": 0, "wrong": 0, "blank": 0})[kind] += n
-        if kind == "wrong":
-            wrong_as.setdefault(who, {}).setdefault(str(name), 0)
-            wrong_as[who][str(name)] += n
+        ours_here = False
+        for r in t["rows"][i]:
+            who = photo.get(str(int(r)), track_who)
+            if who == NOT_OURS:
+                strangers["all"] += 1
+                strangers["named"] += 1 if name else 0
+                continue
+            if who not in players:  # "not sure", or not in the roster: unscored
+                continue
+            ours_here = True
+            kind = "blank" if not name else "right" if name == who else "wrong"
+            count[kind] += 1
+            per.setdefault(who, {"right": 0, "wrong": 0, "blank": 0})[kind] += 1
+            if kind == "wrong":
+                wrong_as.setdefault(who, {}).setdefault(str(name), 0)
+                wrong_as[who][str(name)] += 1
+        tracks_ours += ours_here
     total = sum(count.values())
     named = count["right"] + count["wrong"]
     return {

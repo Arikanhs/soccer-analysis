@@ -741,6 +741,16 @@ The captain, on the mixed rows: "go over my selections ... let me correct them t
 
 Per player (the three checked matches, each named from the other two): named right 93% → 92%, wrong 2% → 3%, blank 5% → 5%, names given right 97% → 97%. The answer key changed, not the models: the old labels hid pieces holding two players, which the groups also mix. The look head isn't retrained on the fixed names yet.
 
+### Every photo of each player (M4, 2026-12-27)
+
+The captain: "group all training and test data of each individual player and show it to me, so I can see if anything is wrong". `saha review players` shows, per player, every photo labelled as them on every match, whatever its date: the training photos as the look head and the gallery take them (a checked match's named rows without removed or moved-away crops and pieces answered "no"; teaching answers given "yes" for one player only; quick crops kept as one player only, clips' names included; photos moved to the player on the check page), golden's saved names and the test match's clips (the answer key).
+
+- **38,844 photos** of 13 players on 17 matches: training 29,703, golden 8,066, test 1,075.
+- **Order and flags:** in each match's box, photos come least like the player first: their look (the gallery's space, its head trained on all matches) against the mean look of the player's training photos. A photo whose look is nearer another player's mean look by `check.unlike_margin` (0.05, the gallery's margin) or more is flagged with that player: 2,654 photos (6.8%; 3,768 or 9.7% with no margin). A hint only, not checked: in our plain white shirts many players look alike.
+- **Fixes** are saved where each label lives: a checked or teaching match's `labels/teach.json` (`photos`, as on the check page), a quick or clips match's `labels/quick.json` (answers tagged `photo move`, which the clips page now keeps after its own when it saves), and a test match's `labels/clips.json` (`crops`: single photos named otherwise than their track; `saha identity eval-clips` now scores the test match photo by photo, identical without such photos).
+- **Quick crops moved alone** to a player (one crop per answer) used to teach nothing: the look head took a yes answer only with two crops or more. They are now pooled per player and match into one piece.
+- Tested on a copy of the labels (a photo of each kind moved to another player and back): every file as intended.
+
 ## Test matches
 
 A test match gives held-out labels only: no model trains on it, so a held-out set can measure a match no model has seen. Unlike a golden match, it isn't labeled end to end. Test matches are listed under `test_matches` in `ml/configs/golden.yaml`.

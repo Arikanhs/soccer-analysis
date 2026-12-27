@@ -56,6 +56,7 @@ TWO = "two people"
 REMOVE = "not sure"  # a photo taken from its player and given to no one
 MIXED = "mixed"
 PHOTOS = "photos"
+PHOTO_MOVE = "photo move"  # the source of a quick answer given by moving a photo
 
 
 def check_path(match_id: str) -> Path:
@@ -516,9 +517,9 @@ def apply_photos(
         for c in rows:
             kept = {n for (cc, n), a in ans.items() if cc == int(c) and a == "yes"}
             for n in sorted(kept - {to}):
-                save_quick(match_id, n, [int(c)], "no")
+                save_quick(match_id, n, [int(c)], "no", source=PHOTO_MOVE)
             if to not in (NOT_OURS, REMOVE) and to not in kept:
-                save_quick(match_id, to, [int(c)], "yes")
+                save_quick(match_id, to, [int(c)], "yes", source=PHOTO_MOVE)
         return {"saved_at": now}
     from saha_ml.identity.teach import removed_frames, save_answer, teach_path
 

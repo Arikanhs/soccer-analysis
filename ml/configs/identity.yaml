@@ -266,6 +266,7 @@ check:
   strip: 12 # every crop of a piece (the identity stage keeps up to 12): moved photos map one to one
   suggestions: reports/identity/check_suggestions.json # suggested fixes shown on the page (names: never in git)
   ref_pieces: 4
+  unlike_margin: 0.05 # saha review players: a photo is flagged when another player's mean look beats its own by this (the gallery's margin)
 
 clips:
   at: [0.1, 0.25, 0.4, 0.65, 0.85]

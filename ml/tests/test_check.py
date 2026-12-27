@@ -127,6 +127,8 @@ def test_teach_piece_fix_and_quick_photo_move(tmp_path, monkeypatch):
 
     saved = []
     monkeypatch.setattr(quick, "crop_answers", lambda m: {(7, "Player A"): "yes"})
-    monkeypatch.setattr(quick, "save_answer", lambda m, n, c, a, *rest: saved.append((n, c, a)))
+    monkeypatch.setattr(
+        quick, "save_answer", lambda m, n, c, a, *rest, source=None: saved.append((n, c, a, source))
+    )
     apply_photos(match, "quick", "q7", [7], "Player B", "Player A")
-    assert saved == [("Player A", [7], "no"), ("Player B", [7], "yes")]
+    assert saved == [("Player A", [7], "no", "photo move"), ("Player B", [7], "yes", "photo move")]

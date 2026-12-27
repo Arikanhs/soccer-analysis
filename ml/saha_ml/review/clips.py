@@ -30,6 +30,7 @@ from typing import Any
 
 import numpy as np
 
+from saha_ml.identity.check import PHOTO_MOVE
 from saha_ml.identity.clips import LABELS, NOT_OURS, TWO, clip_labels
 from saha_ml.quality.run import match_dir
 
@@ -183,6 +184,7 @@ def save(match_id: str, body: dict[str, Any], log: Callable[[str], None] = print
         tracks[str(int(k))] = name
     prefill = {str(int(k)): v for k, v in (body.get("prefill") or {}).items() if v}
     now = datetime.now(UTC).isoformat(timespec="seconds")
+    before = clip_labels(match_id) or {}
     doc = {
         "match_id": match_id,
         "saved_at": now,
@@ -192,6 +194,8 @@ def save(match_id: str, body: dict[str, Any], log: Callable[[str], None] = print
         "tracks": tracks,
         "prefill": prefill,
     }
+    if before.get("crops"):  # single photos named in `saha review players`: kept
+        doc["crops"] = before["crops"]
     path = match_dir(match_id) / LABELS
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
@@ -215,7 +219,10 @@ def save(match_id: str, body: dict[str, Any], log: Callable[[str], None] = print
                 no.setdefault(was, []).extend(crops)
         qpath = answers_path(match_id)
         old = json.loads(qpath.read_text()) if qpath.exists() else {}
-        kept = [a for a in old.get("answers", []) if a.get("source") != "clips page"]
+        kept = [
+            a for a in old.get("answers", []) if a.get("source") not in ("clips page", PHOTO_MOVE)
+        ]
+        moved = [a for a in old.get("answers", []) if a.get("source") == PHOTO_MOVE]
         answers = kept + [
             {"player": n, "crops": sorted(c), "answer": "yes", "not_crops": [], "at": now,
              "source": "clips page"}
@@ -224,7 +231,7 @@ def save(match_id: str, body: dict[str, Any], log: Callable[[str], None] = print
             {"player": n, "crops": sorted(c), "answer": "no", "not_crops": [], "at": now,
              "source": "clips page"}
             for n, c in sorted(no.items())
-        ]  # fmt: skip
+        ] + moved  # single photos moved later still win (the last answer about a crop counts)  # fmt: skip
         qdoc = {"match_id": match_id, "by": "captain", "crops_created_at": created_at(match_id),
                 "answers": answers}  # fmt: skip
         tmp = qpath.with_suffix(".tmp")

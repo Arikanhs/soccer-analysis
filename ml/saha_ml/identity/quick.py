@@ -289,7 +289,10 @@ def save_answer(
     crops: Sequence[int],
     answer: str,
     not_crops: Collection[int] = (),
+    source: str | None = None,
 ) -> Path:
+    """Appends an answer about quick crops (`source`: where it was given, when not the quick
+    page: a photo moved in `saha review check` or `saha review players` is "photo move")."""
     from saha_ml.ingest.sampler import golden_matches, test_matches
 
     if answer not in ANSWERS:
@@ -311,10 +314,13 @@ def save_answer(
     )  # fmt: skip
     if doc.get("crops_created_at") != created_at(match_id):
         raise ValueError(f"{path} is about other quick crops of {match_id}")
-    doc["answers"].append({
+    entry: dict[str, Any] = {
         "player": player, "crops": crops, "answer": answer, "not_crops": gone,
         "at": datetime.now(UTC).isoformat(timespec="seconds"),
-    })  # fmt: skip
+    }  # fmt: skip
+    if source:
+        entry["source"] = source
+    doc["answers"].append(entry)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(doc, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -351,6 +357,8 @@ def quick_named(match_id: str) -> list[tuple[str, np.ndarray]]:
         if a == "yes":
             yes_for.setdefault(c, set()).add(n)
     out: list[tuple[str, np.ndarray]] = []
+    single: dict[str, set[int]] = {}  # crops kept alone (photos moved to them): pooled per player
+    in_rows: set[tuple[int, str]] = set()
     for a in load_answers(match_id):
         name = canonical(a["player"], roster)
         if a["answer"] != "yes":
@@ -361,6 +369,13 @@ def quick_named(match_id: str) -> list[tuple[str, np.ndarray]]:
         ]  # fmt: skip
         if len(kept) >= 2:
             out.append((name, np.asarray(kept)))
+            in_rows.update((c, name) for c in kept)
+        elif kept:
+            single.setdefault(name, set()).update(kept)
+    for name, cs in sorted(single.items()):
+        cs = {c for c in cs if (c, name) not in in_rows}  # moved back: already in its row
+        if len(cs) >= 2:
+            out.append((name, np.asarray(sorted(cs))))
     seen: set[tuple[int, str]] = set()
     for (c, n), a in last.items():
         if a == "no" and (c, n) not in seen:

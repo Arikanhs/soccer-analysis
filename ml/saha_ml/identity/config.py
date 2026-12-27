@@ -148,6 +148,7 @@ class Check(ConfigModel):
     strip: int = Field(ge=1)  # crops shown per piece
     ref_pieces: int = Field(ge=1)  # pieces shown of how a player looks elsewhere on the match
     suggestions: str = "reports/identity/check_suggestions.json"  # under data/: suggested fixes
+    unlike_margin: float = Field(0.05, ge=0)  # players page: flagged when another look beats this
 
 
 class Clips(ConfigModel):
