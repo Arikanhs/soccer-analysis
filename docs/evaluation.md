@@ -750,6 +750,16 @@ The captain: "group all training and test data of each individual player and sho
 - **Fixes** are saved where each label lives: a checked or teaching match's `labels/teach.json` (`photos`, as on the check page), a quick or clips match's `labels/quick.json` (answers tagged `photo move`, which the clips page now keeps after its own when it saves), and a test match's `labels/clips.json` (`crops`: single photos named otherwise than their track; `saha identity eval-clips` now scores the test match photo by photo, identical without such photos).
 - **Quick crops moved alone** to a player (one crop per answer) used to teach nothing: the look head took a yes answer only with two crops or more. They are now pooled per player and match into one piece.
 - Tested on a copy of the labels (a photo of each kind moved to another player and back): every file as intended.
+- **Re-scored after the captain's fixes there** (2026-12-27; the same models, the answer key changed: golden 106 photos, `2026-11-11` 148, `2026-11-26` 83, the test match 2 photos renamed):
+
+| | Names given right (our players' time) | Purity of our groups |
+|---|---|---|
+| Golden `2026-10-21` | 93.3% → 93.7% | 96.9% → 97.3% |
+| `2026-11-11` | 86.6% → 87.1% | 96.9% → 97.4% |
+| `2026-11-26` | 94.7% → 96.5% | 97.9% → 98.0% |
+| Test match `2026-10-28` (clips) | 99.6% → 99.6% (wrong 0.4%, blank 0%, strangers named 0%) | n/a |
+
+  Per player over the three checked matches: named right 92% → 93%, wrong 3%, blank 5%, right when named 97%. On golden, the largest wrong case is one player's row (about 4 minutes) named after another by look (similarity 0.91); the rest are a teammate's seconds inside a row named after its main player. The blanks are mostly rows the stage filed under the opponents (never named) and a row mostly of one player.
 
 ### The look head retrained on the fixed names (M4, 2026-12-27)
 
