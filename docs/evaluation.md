@@ -768,6 +768,26 @@ After the captain's fixes on the check page and the players page, the look head 
 - **B names a point more but doubles the wrong names** (1.0 → 2.1%, 4.5% on `2026-11-11` for two of the three seeds), and its free check is lower. Within the rule used for v9 (the highest mean right with mean wrong at most 3%) it would win, but by less than the spread between seeds, and not on every seed.
 - **Kept: v9.** Neither recipe is adopted; golden and the test match aren't scored. Both settings stay in the code, off.
 
+### How many labelled days the look head needs (M4, 2026-12-27)
+
+A learning curve on the development data, scored as above (`2026-11-11` and `2026-11-26` by the head's copy without them, `2026-09-02`'s clips held back; bars 0.85 / 0.05; today's labels). v9's recipe was taught the captain's names from only 0, 3, 5 or 9 of the 14 labelled training days, picked at random per seed (3 seeds); the other days taught it nothing (no names, no clip tracks; `2026-08-26`'s unnamed clip tracks always kept). The 14-day point is A above.
+
+**What was cut is only what the head is taught.** The gallery (the saved looks a new group is compared with) and the number votes still used every labelled day, so this measures how much naming the look model needs to learn from, not how many saved looks a new team would need. A new team's first matches would have fewer saved looks too, so for a new team this is optimistic.
+
+| Days taught | Named right: 11-11 / 11-26 / 09-02 clips | Mean right (seeds) | Mean wrong | Strangers named (09-02) |
+|---|---|---|--:|--:|
+| 0 | 82.6 / 79.4 / 34.0% | 65.3% (68.7, 65.5, 61.8) | 0.9% | 13.6% |
+| 3 | 81.2 / 89.8 / 75.3% | 82.1% (90.8, 81.1, 74.4) | 1.2% | 2.2% |
+| 5 | 84.5 / 90.4 / 71.1% | 82.0% (87.3, 87.9, 70.8) | 1.5% | 7.2% |
+| 9 | 85.1 / 94.4 / 85.4% | 88.3% (90.5, 91.7, 82.8) | 1.3% | 10.3% |
+| 14 | 86.4 / 96.5 / 84.1% | 89.0% (91.4, 87.9, 87.8) | 1.0% | 14.0% |
+
+- **The first few days do the most:** 0 → 3 days lifts the mean from 65% to 82%. On `2026-11-11` and `2026-11-26` the untaught head still names about 80% (numbers and saved looks do it); on `2026-09-02`'s clips, where only looks count, it names 34%.
+- **By 9 days the curve is flat:** 9 and 14 days are within the spread between seeds (88.3% and 89.0%). More days mostly buy reliability: at 3–5 days the seeds spread over 16–17 points (which days were picked matters), at 14 over 4.
+- **Days near the match matter more than the count:** on `2026-09-02`'s clips, every head taught `2026-09-09` (a week later) named 80–93% (12 heads, 14 days included), every head without it 38–71% (3 heads, with 3, 5 and 9 days). Players wear different clothes at different times, so a match is named best when one close in time was taught.
+- **Wrong names stay at 1–1.5%** at every count. Strangers given one of our names on `2026-09-02`'s clips rise with the days taught, from 3 days on (2% → 14%); the untaught head names 14% too. One clips match, so this is a thing to watch, not a measure.
+- `2026-11-11`'s score moves in steps of about 2 points (few groups). Nothing is adopted; golden and the test match aren't scored.
+
 ## Test matches
 
 A test match gives held-out labels only: no model trains on it, so a held-out set can measure a match no model has seen. Unlike a golden match, it isn't labeled end to end. Test matches are listed under `test_matches` in `ml/configs/golden.yaml`.

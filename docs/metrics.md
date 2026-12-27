@@ -527,7 +527,7 @@ Labeled: 262429 pairs, 1454 pieces.
 | 2026-12-24 | colour+siglip | 84.3 | 25.3 | 46.9 | 60.0 |  |
 | 2026-12-24 | colour2+siglip | 83.5 | 24.4 | 45.3 | 58.3 |  |
 | 2026-12-24 | head on colour + siglip-base, trained without the match (`identity-head/2026-12-24_v1`) | 88.6 | 32.3 | 58.2 | 77.6 | the same 2 times |
-| 2026-12-24 | colour + siglip-base joined (the head's input) | 84.3 | 25.3 | 46.9 | 60.0 | the same 31 times |
+| 2026-12-24 | colour + siglip-base joined (the head's input) | 84.3 | 25.3 | 46.9 | 60.0 | the same 43 times |
 | 2026-12-24 | head on colour + siglip-base and the captain's names on 2 matches, trained without the match (`identity-head/2026-12-24_v2`) | 90.4 | 35.6 | 64.4 | 80.4 |  |
 | 2026-12-25 | head on colour + siglip-base and the captain's names on 4 matches, trained without the match (`identity-head/2026-12-25_v3`) | 91.0 | 36.3 | 65.4 | 82.1 |  |
 | 2026-12-25 | head on colour + siglip-base and the captain's names on 4 matches, trained without the match (`identity-head/2026-12-25_v4`) | 91.2 | 38.0 | 66.5 | 82.9 |  |
@@ -551,12 +551,24 @@ Labeled: 262429 pairs, 1454 pieces.
 | 2026-12-26 | head on colour + siglip-base and the captain's names on 15 matches, trained without the match (`identity-head/2026-12-26_dev9n2`) | 92.1 | 36.5 | 68.2 | 85.3 |  |
 | 2026-12-26 | head on colour + siglip-base and the captain's names on 15 matches, trained without the match (`identity-head/2026-12-26_dev9t2`) | 93.4 | 43.0 | 73.9 | 85.3 |  |
 | 2026-12-26 | head on colour + siglip-base and the captain's names on 16 matches, trained without the match (`identity-head/2026-12-26_v9`) | 93.3 | 42.1 | 72.7 | 85.4 |  |
-| 2026-12-27 | head on colour + siglip-base and the captain's names on 15 matches, trained without the match (`identity-head/2026-12-27_dev10a0`) | **93.6** | 43.8 | 75.0 | 86.0 |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 15 matches, trained without the match (`identity-head/2026-12-27_dev10a0`) | 93.6 | 43.8 | 75.0 | 86.0 |  |
 | 2026-12-27 | head on colour + siglip-base and the captain's names on 15 matches, trained without the match (`identity-head/2026-12-27_dev10b0`) | 93.2 | 44.4 | 74.7 | 86.0 |  |
 | 2026-12-27 | head on colour + siglip-base and the captain's names on 15 matches, trained without the match (`identity-head/2026-12-27_dev10a1`) | 93.3 | 43.7 | 74.8 | 85.9 |  |
 | 2026-12-27 | head on colour + siglip-base and the captain's names on 15 matches, trained without the match (`identity-head/2026-12-27_dev10b1`) | 92.8 | 39.6 | 71.1 | 85.4 |  |
 | 2026-12-27 | head on colour + siglip-base and the captain's names on 15 matches, trained without the match (`identity-head/2026-12-27_dev10a2`) | 93.4 | **45.7** | **75.7** | 85.6 |  |
-| 2026-12-27 | head on colour + siglip-base and the captain's names on 15 matches, trained without the match (`identity-head/2026-12-27_dev10b2`) | 93.4 | 40.3 | 72.8 | **86.2** |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 15 matches, trained without the match (`identity-head/2026-12-27_dev10b2`) | 93.4 | 40.3 | 72.8 | 86.2 |  |
+| 2026-12-27 | head on colour + siglip-base, trained without the match (`identity-head/2026-12-27_lc0d0`) | 90.7 | 39.0 | 66.3 | 80.4 |  |
+| 2026-12-27 | head on colour + siglip-base, trained without the match (`identity-head/2026-12-27_lc0d1`) | 90.0 | 34.7 | 62.0 | 79.4 |  |
+| 2026-12-27 | head on colour + siglip-base, trained without the match (`identity-head/2026-12-27_lc0d2`) | 90.2 | 36.8 | 63.4 | 80.1 |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 3 matches, trained without the match (`identity-head/2026-12-27_lc3d0`) | 92.8 | 39.8 | 73.0 | 85.6 |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 3 matches, trained without the match (`identity-head/2026-12-27_lc3d1`) | 92.6 | 40.9 | 71.0 | 83.8 |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 3 matches, trained without the match (`identity-head/2026-12-27_lc3d2`) | 90.8 | 38.1 | 64.9 | 83.7 |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 5 matches, trained without the match (`identity-head/2026-12-27_lc5d0`) | 92.3 | 38.0 | 68.6 | 85.8 |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 5 matches, trained without the match (`identity-head/2026-12-27_lc5d1`) | 92.9 | 39.6 | 71.8 | 85.3 |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 5 matches, trained without the match (`identity-head/2026-12-27_lc5d2`) | 92.3 | 39.9 | 69.3 | 84.3 |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 9 matches, trained without the match (`identity-head/2026-12-27_lc9d0`) | 93.5 | 40.3 | 73.1 | 85.8 |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 9 matches, trained without the match (`identity-head/2026-12-27_lc9d1`) | **93.6** | 43.6 | 75.5 | **86.4** |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 9 matches, trained without the match (`identity-head/2026-12-27_lc9d2`) | 91.9 | 36.4 | 66.4 | 84.2 |  |
 
 ### free check: 2026-11-26
 
@@ -571,7 +583,7 @@ Labeled: 253201 pairs, 1184 pieces.
 | 2026-12-24 | colour+siglip | 83.1 | 24.3 | 44.8 | 56.8 |  |
 | 2026-12-24 | colour2+siglip | 83.4 | 24.9 | 45.4 | 58.0 |  |
 | 2026-12-24 | head on colour + siglip-base, trained without the match (`identity-head/2026-12-24_v1`) | 92.2 | 38.5 | 69.2 | 81.9 | the same 2 times |
-| 2026-12-24 | colour + siglip-base joined (the head's input) | 83.1 | 24.3 | 44.7 | 56.8 | the same 31 times |
+| 2026-12-24 | colour + siglip-base joined (the head's input) | 83.1 | 24.3 | 44.7 | 56.8 | the same 43 times |
 | 2026-12-24 | head on colour + siglip-base and the captain's names on 2 matches, trained without the match (`identity-head/2026-12-24_v2`) | 90.5 | 31.4 | 60.4 | 80.8 |  |
 | 2026-12-25 | head on colour + siglip-base and the captain's names on 4 matches, trained without the match (`identity-head/2026-12-25_v3`) | 90.5 | 30.8 | 60.1 | 81.4 |  |
 | 2026-12-25 | head on colour + siglip-base and the captain's names on 4 matches, trained without the match (`identity-head/2026-12-25_v4`) | 90.4 | 30.2 | 59.7 | 80.5 |  |
@@ -589,7 +601,7 @@ Labeled: 253201 pairs, 1184 pieces.
 | 2026-12-25 | head on colour + siglip-base and the captain's names on 8 matches, trained without the match (`identity-head/2026-12-25_v8s2`) | 91.6 | 30.9 | 62.9 | 81.8 |  |
 | 2026-12-25 | head on colour + siglip-base and the captain's names on 7 matches, trained without the match (`identity-head/2026-12-25_v8x1216`) | 91.6 | 32.4 | 64.3 | 80.6 |  |
 | 2026-12-26 | head on colour + siglip-base and the captain's names on 15 matches, trained without the match (`identity-head/2026-12-26_dev9n0`) | 92.7 | 34.9 | 67.9 | 81.7 |  |
-| 2026-12-26 | head on colour + siglip-base and the captain's names on 15 matches, trained without the match (`identity-head/2026-12-26_dev9t0`) | 93.6 | **41.0** | **73.5** | 81.3 |  |
+| 2026-12-26 | head on colour + siglip-base and the captain's names on 15 matches, trained without the match (`identity-head/2026-12-26_dev9t0`) | 93.6 | 41.0 | **73.5** | 81.3 |  |
 | 2026-12-26 | head on colour + siglip-base and the captain's names on 15 matches, trained without the match (`identity-head/2026-12-26_dev9n1`) | 92.5 | 37.1 | 68.0 | 81.2 |  |
 | 2026-12-26 | head on colour + siglip-base and the captain's names on 15 matches, trained without the match (`identity-head/2026-12-26_dev9t1`) | 93.1 | 40.3 | 70.9 | 80.7 |  |
 | 2026-12-26 | head on colour + siglip-base and the captain's names on 15 matches, trained without the match (`identity-head/2026-12-26_dev9n2`) | 92.5 | 35.7 | 67.9 | 80.9 |  |
@@ -601,6 +613,18 @@ Labeled: 253201 pairs, 1184 pieces.
 | 2026-12-27 | head on colour + siglip-base and the captain's names on 15 matches, trained without the match (`identity-head/2026-12-27_dev10b1`) | 92.2 | 33.6 | 64.8 | 81.7 |  |
 | 2026-12-27 | head on colour + siglip-base and the captain's names on 15 matches, trained without the match (`identity-head/2026-12-27_dev10a2`) | 93.3 | 37.7 | 71.0 | **82.1** |  |
 | 2026-12-27 | head on colour + siglip-base and the captain's names on 15 matches, trained without the match (`identity-head/2026-12-27_dev10b2`) | 91.0 | 39.4 | 65.5 | 81.2 |  |
+| 2026-12-27 | head on colour + siglip-base, trained without the match (`identity-head/2026-12-27_lc0d0`) | 92.1 | 38.0 | 68.5 | 81.2 |  |
+| 2026-12-27 | head on colour + siglip-base, trained without the match (`identity-head/2026-12-27_lc0d1`) | 91.2 | 32.2 | 63.0 | 80.5 |  |
+| 2026-12-27 | head on colour + siglip-base, trained without the match (`identity-head/2026-12-27_lc0d2`) | 91.9 | 38.5 | 68.9 | 80.5 |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 3 matches, trained without the match (`identity-head/2026-12-27_lc3d0`) | 92.6 | 33.1 | 66.4 | 80.1 |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 3 matches, trained without the match (`identity-head/2026-12-27_lc3d1`) | 89.7 | 20.9 | 53.5 | 81.5 |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 3 matches, trained without the match (`identity-head/2026-12-27_lc3d2`) | 90.7 | 30.6 | 60.6 | 80.7 |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 5 matches, trained without the match (`identity-head/2026-12-27_lc5d0`) | 93.1 | 36.7 | 69.9 | 79.9 |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 5 matches, trained without the match (`identity-head/2026-12-27_lc5d1`) | 90.1 | 24.5 | 56.4 | 79.7 |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 5 matches, trained without the match (`identity-head/2026-12-27_lc5d2`) | 92.5 | 34.1 | 68.2 | 80.7 |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 9 matches, trained without the match (`identity-head/2026-12-27_lc9d0`) | 92.7 | 35.1 | 67.6 | 80.8 |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 9 matches, trained without the match (`identity-head/2026-12-27_lc9d1`) | 88.9 | 25.8 | 52.0 | 80.8 |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 9 matches, trained without the match (`identity-head/2026-12-27_lc9d2`) | 93.0 | **41.2** | 70.8 | 81.9 |  |
 
 ### free check: 2026-12-02
 
@@ -615,10 +639,10 @@ Labeled: 251981 pairs, 1165 pieces.
 | 2026-12-24 | colour+siglip | 85.1 | 27.5 | 49.7 | 62.3 |  |
 | 2026-12-24 | colour2+siglip | 85.5 | 28.3 | 50.5 | 61.9 |  |
 | 2026-12-24 | head on colour + siglip-base, trained without the match (`identity-head/2026-12-24_v1`) | 91.8 | 39.0 | 67.2 | 80.9 | the same 2 times |
-| 2026-12-24 | colour + siglip-base joined (the head's input) | 85.1 | 27.5 | 49.7 | 62.3 | the same 31 times |
+| 2026-12-24 | colour + siglip-base joined (the head's input) | 85.1 | 27.5 | 49.7 | 62.3 | the same 43 times |
 | 2026-12-24 | head on colour + siglip-base and the captain's names on 2 matches, trained without the match (`identity-head/2026-12-24_v2`) | 91.8 | **39.7** | 66.5 | 80.0 |  |
 | 2026-12-25 | head on colour + siglip-base and the captain's names on 4 matches, trained without the match (`identity-head/2026-12-25_v3`) | 92.0 | 39.4 | 67.8 | 82.1 |  |
-| 2026-12-25 | head on colour + siglip-base and the captain's names on 4 matches, trained without the match (`identity-head/2026-12-25_v4`) | **92.2** | 37.3 | 67.2 | 80.8 |  |
+| 2026-12-25 | head on colour + siglip-base and the captain's names on 4 matches, trained without the match (`identity-head/2026-12-25_v4`) | 92.2 | 37.3 | 67.2 | 80.8 |  |
 | 2026-12-25 | head on colour + siglip-base and the captain's names on 4 matches, trained without the match (`identity-head/2026-12-25_v5`) | 91.2 | 35.7 | 64.7 | 80.5 |  |
 | 2026-12-25 | head on colour + siglip-base and the captain's names on 4 matches, trained without the match (`identity-head/2026-12-25_v6`) | 91.3 | 37.2 | 66.7 | 82.4 |  |
 | 2026-12-25 | head on colour + siglip-base and the captain's names on 4 matches, trained without the match (`identity-head/2026-12-25_v5s1`) | 92.0 | 39.1 | 68.0 | 82.5 |  |
@@ -639,12 +663,24 @@ Labeled: 251981 pairs, 1165 pieces.
 | 2026-12-26 | head on colour + siglip-base and the captain's names on 15 matches, trained without the match (`identity-head/2026-12-26_dev9n2`) | 91.7 | 35.2 | 65.0 | 81.8 |  |
 | 2026-12-26 | head on colour + siglip-base and the captain's names on 15 matches, trained without the match (`identity-head/2026-12-26_dev9t2`) | 90.9 | 32.8 | 61.5 | 81.7 |  |
 | 2026-12-26 | head on colour + siglip-base and the captain's names on 16 matches, trained without the match (`identity-head/2026-12-26_v9`) | 91.5 | 35.9 | 65.3 | 81.5 |  |
-| 2026-12-27 | head on colour + siglip-base and the captain's names on 15 matches, trained without the match (`identity-head/2026-12-27_dev10a0`) | 91.3 | 34.2 | 62.9 | **83.1** |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 15 matches, trained without the match (`identity-head/2026-12-27_dev10a0`) | 91.3 | 34.2 | 62.9 | 83.1 |  |
 | 2026-12-27 | head on colour + siglip-base and the captain's names on 15 matches, trained without the match (`identity-head/2026-12-27_dev10b0`) | 89.8 | 29.4 | 56.9 | 80.0 |  |
 | 2026-12-27 | head on colour + siglip-base and the captain's names on 15 matches, trained without the match (`identity-head/2026-12-27_dev10a1`) | 91.4 | 32.7 | 62.7 | 82.2 |  |
 | 2026-12-27 | head on colour + siglip-base and the captain's names on 15 matches, trained without the match (`identity-head/2026-12-27_dev10b1`) | 90.4 | 34.7 | 62.0 | 80.0 |  |
 | 2026-12-27 | head on colour + siglip-base and the captain's names on 15 matches, trained without the match (`identity-head/2026-12-27_dev10a2`) | 90.8 | 33.8 | 61.2 | 81.4 |  |
 | 2026-12-27 | head on colour + siglip-base and the captain's names on 15 matches, trained without the match (`identity-head/2026-12-27_dev10b2`) | 91.1 | 35.6 | 63.4 | 80.9 |  |
+| 2026-12-27 | head on colour + siglip-base, trained without the match (`identity-head/2026-12-27_lc0d0`) | 90.8 | 35.3 | 63.8 | 81.4 |  |
+| 2026-12-27 | head on colour + siglip-base, trained without the match (`identity-head/2026-12-27_lc0d1`) | 91.5 | 39.0 | 66.9 | 81.1 |  |
+| 2026-12-27 | head on colour + siglip-base, trained without the match (`identity-head/2026-12-27_lc0d2`) | 89.9 | 35.4 | 61.6 | 81.6 |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 3 matches, trained without the match (`identity-head/2026-12-27_lc3d0`) | 91.0 | 31.8 | 61.6 | 81.0 |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 3 matches, trained without the match (`identity-head/2026-12-27_lc3d1`) | **92.2** | 37.3 | 66.7 | **83.4** |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 3 matches, trained without the match (`identity-head/2026-12-27_lc3d2`) | 90.8 | 36.3 | 64.1 | 80.9 |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 5 matches, trained without the match (`identity-head/2026-12-27_lc5d0`) | 90.7 | 33.9 | 61.5 | 80.4 |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 5 matches, trained without the match (`identity-head/2026-12-27_lc5d1`) | 91.3 | 31.9 | 61.9 | 81.4 |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 5 matches, trained without the match (`identity-head/2026-12-27_lc5d2`) | 91.2 | 33.7 | 63.3 | 81.5 |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 9 matches, trained without the match (`identity-head/2026-12-27_lc9d0`) | 91.3 | 35.1 | 62.7 | 80.9 |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 9 matches, trained without the match (`identity-head/2026-12-27_lc9d1`) | 89.8 | 28.3 | 55.7 | 79.2 |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 9 matches, trained without the match (`identity-head/2026-12-27_lc9d2`) | 90.6 | 31.7 | 60.7 | 79.0 |  |
 
 ### free check: 2026-12-09
 
@@ -659,10 +695,10 @@ Labeled: 248671 pairs, 1125 pieces.
 | 2026-12-24 | colour+siglip | 84.8 | 29.0 | 50.5 | 65.4 |  |
 | 2026-12-24 | colour2+siglip | 85.3 | 30.1 | 51.0 | 65.9 |  |
 | 2026-12-24 | head on colour + siglip-base, trained without the match (`identity-head/2026-12-24_v1`) | 93.3 | 43.5 | **74.0** | 87.6 | the same 2 times |
-| 2026-12-24 | colour + siglip-base joined (the head's input) | 84.8 | 29.0 | 50.5 | 65.4 | the same 31 times |
+| 2026-12-24 | colour + siglip-base joined (the head's input) | 84.8 | 29.0 | 50.5 | 65.4 | the same 43 times |
 | 2026-12-24 | head on colour + siglip-base and the captain's names on 2 matches, trained without the match (`identity-head/2026-12-24_v2`) | 92.7 | 39.6 | 70.6 | 86.3 |  |
 | 2026-12-25 | head on colour + siglip-base and the captain's names on 4 matches, trained without the match (`identity-head/2026-12-25_v3`) | 92.3 | 37.8 | 67.5 | 87.5 |  |
-| 2026-12-25 | head on colour + siglip-base and the captain's names on 4 matches, trained without the match (`identity-head/2026-12-25_v4`) | 93.3 | **45.3** | 73.6 | 86.5 |  |
+| 2026-12-25 | head on colour + siglip-base and the captain's names on 4 matches, trained without the match (`identity-head/2026-12-25_v4`) | 93.3 | 45.3 | 73.6 | 86.5 |  |
 | 2026-12-25 | head on colour + siglip-base and the captain's names on 4 matches, trained without the match (`identity-head/2026-12-25_v5`) | 93.0 | 40.6 | 71.0 | 87.1 |  |
 | 2026-12-25 | head on colour + siglip-base and the captain's names on 4 matches, trained without the match (`identity-head/2026-12-25_v6`) | 93.2 | 38.3 | 70.2 | 86.7 |  |
 | 2026-12-25 | head on colour + siglip-base and the captain's names on 4 matches, trained without the match (`identity-head/2026-12-25_v5s1`) | 93.5 | 42.4 | 72.1 | 86.7 |  |
@@ -689,6 +725,18 @@ Labeled: 248671 pairs, 1125 pieces.
 | 2026-12-27 | head on colour + siglip-base and the captain's names on 15 matches, trained without the match (`identity-head/2026-12-27_dev10b1`) | 92.5 | 36.3 | 67.0 | 85.7 |  |
 | 2026-12-27 | head on colour + siglip-base and the captain's names on 15 matches, trained without the match (`identity-head/2026-12-27_dev10a2`) | 93.3 | 43.0 | 72.0 | 87.7 |  |
 | 2026-12-27 | head on colour + siglip-base and the captain's names on 15 matches, trained without the match (`identity-head/2026-12-27_dev10b2`) | 93.1 | 42.1 | 71.7 | 87.5 |  |
+| 2026-12-27 | head on colour + siglip-base, trained without the match (`identity-head/2026-12-27_lc0d0`) | 92.9 | 45.0 | 72.6 | 86.7 |  |
+| 2026-12-27 | head on colour + siglip-base, trained without the match (`identity-head/2026-12-27_lc0d1`) | 92.5 | 43.3 | 71.3 | 86.8 |  |
+| 2026-12-27 | head on colour + siglip-base, trained without the match (`identity-head/2026-12-27_lc0d2`) | 92.5 | **47.0** | 73.2 | 86.2 |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 3 matches, trained without the match (`identity-head/2026-12-27_lc3d0`) | 91.4 | 33.1 | 62.4 | 86.0 |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 3 matches, trained without the match (`identity-head/2026-12-27_lc3d1`) | 92.4 | 36.6 | 67.3 | 86.7 |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 3 matches, trained without the match (`identity-head/2026-12-27_lc3d2`) | 92.6 | 42.8 | 70.9 | 85.6 |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 5 matches, trained without the match (`identity-head/2026-12-27_lc5d0`) | 92.6 | 41.9 | 70.0 | 85.7 |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 5 matches, trained without the match (`identity-head/2026-12-27_lc5d1`) | 91.8 | 35.0 | 64.1 | 86.8 |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 5 matches, trained without the match (`identity-head/2026-12-27_lc5d2`) | 93.2 | 39.0 | 69.4 | 86.3 |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 9 matches, trained without the match (`identity-head/2026-12-27_lc9d0`) | 92.7 | 35.6 | 67.5 | 86.5 |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 9 matches, trained without the match (`identity-head/2026-12-27_lc9d1`) | 93.1 | 43.4 | 72.2 | 86.7 |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 9 matches, trained without the match (`identity-head/2026-12-27_lc9d2`) | 93.3 | 40.9 | 71.7 | 87.9 |  |
 
 ### free check: 4 training matches together
 
@@ -703,7 +751,7 @@ Labeled: 1016282 pairs, 4928 pieces.
 | 2026-12-24 | colour+siglip | 83.8 | 25.9 | 47.0 | 61.0 |  |
 | 2026-12-24 | colour2+siglip | 83.6 | 26.2 | 47.1 | 60.8 |  |
 | 2026-12-24 | head on colour + siglip-base, trained without the match (`identity-head/2026-12-24_v1`) | 91.3 | 36.9 | 65.7 | 81.7 | the same 2 times |
-| 2026-12-24 | colour + siglip-base joined (the head's input) | 83.8 | 25.9 | 47.0 | 61.0 | the same 31 times |
+| 2026-12-24 | colour + siglip-base joined (the head's input) | 83.8 | 25.9 | 47.0 | 61.0 | the same 43 times |
 | 2026-12-24 | head on colour + siglip-base and the captain's names on 2 matches, trained without the match (`identity-head/2026-12-24_v2`) | 90.5 | 34.7 | 63.0 | 81.8 |  |
 | 2026-12-25 | head on colour + siglip-base and the captain's names on 4 matches, trained without the match (`identity-head/2026-12-25_v3`) | 90.8 | 33.3 | 62.3 | 83.2 |  |
 | 2026-12-25 | head on colour + siglip-base and the captain's names on 4 matches, trained without the match (`identity-head/2026-12-25_v4`) | 91.1 | 35.2 | 63.9 | 82.6 |  |
@@ -733,6 +781,18 @@ Labeled: 1016282 pairs, 4928 pieces.
 | 2026-12-27 | head on colour + siglip-base and the captain's names on 15 matches, trained without the match (`identity-head/2026-12-27_dev10b1`) | 91.8 | 35.4 | 65.5 | 83.3 |  |
 | 2026-12-27 | head on colour + siglip-base and the captain's names on 15 matches, trained without the match (`identity-head/2026-12-27_dev10a2`) | 92.6 | **40.0** | 69.5 | 84.2 |  |
 | 2026-12-27 | head on colour + siglip-base and the captain's names on 15 matches, trained without the match (`identity-head/2026-12-27_dev10b2`) | 92.1 | 39.1 | 68.0 | 84.0 |  |
+| 2026-12-27 | head on colour + siglip-base, trained without the match (`identity-head/2026-12-27_lc0d0`) | 91.1 | 38.7 | 66.4 | 82.2 |  |
+| 2026-12-27 | head on colour + siglip-base, trained without the match (`identity-head/2026-12-27_lc0d1`) | 90.9 | 35.9 | 64.6 | 81.7 |  |
+| 2026-12-27 | head on colour + siglip-base, trained without the match (`identity-head/2026-12-27_lc0d2`) | 90.9 | 38.2 | 65.8 | 82.0 |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 3 matches, trained without the match (`identity-head/2026-12-27_lc3d0`) | 91.2 | 31.8 | 62.0 | 83.3 |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 3 matches, trained without the match (`identity-head/2026-12-27_lc3d1`) | 91.3 | 29.8 | 62.7 | 83.8 |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 3 matches, trained without the match (`identity-head/2026-12-27_lc3d2`) | 91.0 | 35.1 | 64.0 | 82.8 |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 5 matches, trained without the match (`identity-head/2026-12-27_lc5d0`) | 92.0 | 37.4 | 66.9 | 83.1 |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 5 matches, trained without the match (`identity-head/2026-12-27_lc5d1`) | 91.5 | 31.7 | 63.3 | 83.4 |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 5 matches, trained without the match (`identity-head/2026-12-27_lc5d2`) | 92.1 | 36.1 | 66.8 | 83.2 |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 9 matches, trained without the match (`identity-head/2026-12-27_lc9d0`) | 92.4 | 36.4 | 67.4 | 83.6 |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 9 matches, trained without the match (`identity-head/2026-12-27_lc9d1`) | 90.9 | 29.3 | 58.9 | 83.4 |  |
+| 2026-12-27 | head on colour + siglip-base and the captain's names on 9 matches, trained without the match (`identity-head/2026-12-27_lc9d2`) | 92.2 | 37.3 | 67.3 | 83.3 |  |
 
 ### free grouping check: 2026-11-11
 
