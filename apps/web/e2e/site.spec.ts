@@ -71,9 +71,24 @@ test("click through matches and players in English", async ({ page }) => {
   await noSidewaysScroll(page);
   await shots(page, "match");
 
-  const firstPlayer = page.getByRole("main").getByRole("listitem").first().getByRole("link");
-  const name = (await firstPlayer.textContent())!.trim();
+  // a lineup row opens the player's panel for this match, under their name
+  const firstPlayer = page
+    .getByRole("main")
+    .getByRole("listitem")
+    .first()
+    .getByRole("link")
+    .first();
+  const name = (await firstPlayer.locator("span").nth(1).textContent())!.trim();
   await firstPlayer.click();
+  await expect(page).toHaveURL(/\/matches\/fixture-demo-001\?player=/);
+  await expect(firstPlayer).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByText("In this match")).toBeVisible();
+  await expect(page.getByText("We attack").first()).toBeVisible();
+  await page.getByRole("button", { name: "Turf" }).first().click();
+  await expect(page.locator("html")).toHaveAttribute("data-heat", "turf");
+  await noSidewaysScroll(page);
+  await shots(page, "match-player");
+  await page.getByRole("link", { name: /All their matches/ }).click();
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Match by match" })).toBeVisible();
   await noSidewaysScroll(page);

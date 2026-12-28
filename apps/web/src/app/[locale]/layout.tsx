@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist } from "next/font/google";
 import { hasLocale, NextIntlClientProvider } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
+import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
@@ -9,6 +10,7 @@ import { DemoBanner } from "@/components/display";
 import { SiteHeader } from "@/components/site-header";
 import { getDb } from "@/db/client";
 import { routing } from "@/i18n/routing";
+import { HEAT_COOKIE, heatLook } from "@/lib/heat-look";
 import { getTeam } from "@/lib/queries";
 import { getSession } from "@/lib/session";
 import { siteTeamName } from "@/lib/site";
@@ -40,9 +42,10 @@ export default async function LocaleLayout({ children, params }: Props) {
   const session = await getSession();
   const team = session ? await getTeam(getDb(), siteTeamName()) : null;
   const teamName = team?.name || siteTeamName() || "Saha";
+  const look = heatLook((await cookies()).get(HEAT_COOKIE)?.value);
 
   return (
-    <html lang={locale} className={geist.variable}>
+    <html lang={locale} className={geist.variable} data-heat={look === "plain" ? undefined : look}>
       <body className="min-h-dvh antialiased">
         <NextIntlClientProvider>
           <SiteHeader teamName={teamName} session={session} />

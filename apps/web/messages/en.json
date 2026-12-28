@@ -84,14 +84,23 @@
     "heatmapsHelp": "The share of time spent in each part of the pitch while in view, turned so we attack to the right in both halves. Darker is more time; hover over a cell for its share. Players share one scale, so their maps compare.",
     "teamMap": "Our team",
     "ballMap": "The ball",
-    "attacking": "We attack →",
+    "attacking": "We attack",
     "seenFor": "Seen for {value} min",
     "cellShare": "{value}% of the time",
     "less": "less time",
     "more": "more ({value}% in a cell)",
     "noPositions": "No positions were published for this match.",
     "distanceNote": "Distance on camera: what the camera saw each player run, plus straight lines across gaps of up to 30 s; time off camera is missing, so the full distance is more. The estimate is given only for players in view 60% of their time or more. The pitch size was paced, not measured, so every meter here is an estimate.",
-    "running": "Running"
+    "running": "Running",
+    "openPlayer": "Show this player's numbers and maps in this match",
+    "closePlayer": "Close",
+    "inThisMatch": "In this match",
+    "allTheirMatches": "All their matches",
+    "minutesSeen": "Minutes seen",
+    "heatmap": "Heatmap",
+    "touchMap": "Touch map",
+    "touchCount": "{count, plural, one {# touch} other {# touches}}; click one to watch it",
+    "touchTitle": "Half {period}, {time}: watch on YouTube"
   },
   "players": {
     "title": "Players",
@@ -192,5 +201,10 @@
   "notFound": {
     "title": "Page not found",
     "home": "Back to the home page"
+  },
+  "maps": {
+    "look": "Map style",
+    "plain": "Plain",
+    "turf": "Turf"
   }
 }

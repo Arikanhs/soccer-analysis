@@ -84,14 +84,23 @@
     "heatmapsHelp": "Görüntüdeyken sahanın her bölümünde geçen zamanın payı; iki devrede de sağa hücum edecek şekilde çevrildi. Koyu renk daha çok zaman demek; bir hücrenin üzerine gelince payı görünür. Oyuncular aynı ölçeği paylaşır, haritaları karşılaştırılabilir.",
     "teamMap": "Takımımız",
     "ballMap": "Top",
-    "attacking": "Hücum yönümüz →",
+    "attacking": "Hücum yönümüz",
     "seenFor": "{value} dk görüldü",
     "cellShare": "Zamanın %{value}'i",
     "less": "daha az zaman",
     "more": "daha çok (bir hücrede %{value})",
     "noPositions": "Bu maç için konum verisi yayımlanmadı.",
     "distanceNote": "Kameradaki mesafe: kameranın her oyuncuyu koşarken gördüğü kadar, artı 30 sn'ye kadar boşluklarda düz çizgiler; kamera dışındaki süre eksik, yani toplam mesafe daha fazla. Tahmin yalnızca zamanının %60'ı veya fazlasında görüntüde olan oyuncular için verilir. Saha ölçüleri metreyle değil adımla ölçüldü; buradaki her metre tahminidir.",
-    "running": "Koşu"
+    "running": "Koşu",
+    "openPlayer": "Bu oyuncunun bu maçtaki sayılarını ve haritalarını göster",
+    "closePlayer": "Kapat",
+    "inThisMatch": "Bu maçta",
+    "allTheirMatches": "Tüm maçları",
+    "minutesSeen": "Görülen dakika",
+    "heatmap": "Isı haritası",
+    "touchMap": "Topla buluştuğu yerler",
+    "touchCount": "{count, plural, one {# dokunuş} other {# dokunuş}}; izlemek için birine tıklayın",
+    "touchTitle": "{period}. yarı, {time}: YouTube'da izle"
   },
   "players": {
     "title": "Oyuncular",
@@ -192,5 +201,10 @@
   "notFound": {
     "title": "Sayfa bulunamadı",
     "home": "Ana sayfaya dön"
+  },
+  "maps": {
+    "look": "Harita görünümü",
+    "plain": "Sade",
+    "turf": "Çim"
   }
 }

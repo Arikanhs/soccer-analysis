@@ -1,4 +1,4 @@
-import type { PitchGeometry, PositionsDoc } from "@saha/contract";
+import type { MatchEvent, PitchGeometry, PositionsDoc } from "@saha/contract";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import type { Db } from "@/db/client";
@@ -93,7 +93,13 @@ describe("queries on the fixture matches", () => {
     for (const p of res.players) {
       expect(p.ref.startsWith("us:")).toBe(true);
       expect(sum(p.grid.cells)).toBeCloseTo(1, 3);
+      const theirs = (b.events.events as unknown as MatchEvent[]).filter(
+        (e) => e.type === "touch" && e.player === p.ref && e.x !== null && e.y !== null,
+      );
+      expect(p.touches).toHaveLength(theirs.length);
+      expect(p.touches.every((tp) => tp.match_id === b.match.match_id)).toBe(true);
     }
+    expect(res.players.some((p) => p.touches.length > 0)).toBe(true);
     const seconds = res.players.map((p) => p.grid.seconds);
     expect(seconds).toEqual([...seconds].sort((x, y) => y - x));
     expect(await getMatchHeatmaps(db, "no-such-match")).toBeNull();

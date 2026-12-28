@@ -157,6 +157,7 @@ export const PlayerHeat = z.object({
   player_id: z.string().nullable(),
   display_name: z.string().nullable(),
   grid: HeatGrid,
+  touches: z.array(TouchPoint).describe("Their touches in this match"),
 });
 export type PlayerHeat = z.infer<typeof PlayerHeat>;
 

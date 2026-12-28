@@ -14,6 +14,7 @@ import {
   ResultBadge,
   Section,
 } from "@/components/display";
+import { HeatStyleToggle } from "@/components/heat-style-toggle";
 import { HeatLegend, HeatPitch, TouchPitch } from "@/components/pitch";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -207,7 +208,7 @@ export default async function PlayerPage({ params, searchParams }: Props) {
         )}
       </Section>
 
-      <Section title={t("maps")}>
+      <Section title={t("maps")} aside={data.pitch ? <HeatStyleToggle /> : undefined}>
         {data.matches.length > 1 && (
           <nav aria-label={t("mapsFor")} className="flex flex-wrap gap-2">
             <Link href={`/players/${playerId}`} scroll={false} className={chip(!one)}>
@@ -233,7 +234,6 @@ export default async function PlayerPage({ params, searchParams }: Props) {
                 sub={tMatch("seenFor", { value: Math.round(heatmap.seconds / 60) })}
                 footer={
                   <HeatLegend
-                    max={heatMax}
                     low={tMatch("less")}
                     high={tMatch("more", {
                       value: format.number(heatMax * 100, { maximumFractionDigits: 1 }),
@@ -246,6 +246,7 @@ export default async function PlayerPage({ params, searchParams }: Props) {
                   grid={heatmap}
                   max={heatMax}
                   label={t("heatmap")}
+                  attack={tMatch("attacking")}
                   cellTitle={(share) =>
                     tMatch("cellShare", {
                       value: format.number(share * 100, { maximumFractionDigits: 1 }),
@@ -254,15 +255,12 @@ export default async function PlayerPage({ params, searchParams }: Props) {
                 />
               </MapCard>
             )}
-            <MapCard
-              title={t("touchMap")}
-              sub={t("touchCount", { count: touches.length })}
-              footer={<p className="text-xs text-muted-foreground">{tMatch("attacking")}</p>}
-            >
+            <MapCard title={t("touchMap")} sub={t("touchCount", { count: touches.length })}>
               <TouchPitch
                 pitch={data.pitch}
                 touches={touches}
                 label={t("touchMap")}
+                attack={tMatch("attacking")}
                 touchTitle={(tp) =>
                   t("touchTitle", {
                     date: format.dateTime(new Date(`${dates.get(tp.match_id)}T00:00:00Z`), {

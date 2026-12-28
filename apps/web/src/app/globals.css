@@ -137,3 +137,75 @@
     @apply font-sans;
   }
 }
+
+/* Pitch maps (components/pitch.tsx): two looks, switched by data-heat on <html>
+   (HeatStyleToggle). Each heat cell carries --u, its share of the darkest, 0 to 1. */
+.pitch-floor {
+  fill: oklch(0.985 0.004 152);
+}
+.pitch-stripes {
+  fill: transparent;
+}
+.pitch-line {
+  stroke: oklch(0.3 0.02 152 / 0.45);
+}
+.pitch-spot {
+  fill: oklch(0.3 0.02 152 / 0.45);
+}
+.pitch-goal {
+  fill: oklch(0.3 0.02 152 / 0.12);
+  stroke: oklch(0.3 0.02 152 / 0.6);
+}
+.pitch-edge {
+  stroke: oklch(0.55 0 0);
+}
+/* plain: one green hue, light (little time) to dark (the most) */
+.heat-cell {
+  fill: oklch(calc(0.94 - 0.56 * var(--u)) calc(0.035 + 0.085 * var(--u)) 152);
+}
+.heat-ramp {
+  background: linear-gradient(to right, oklch(0.94 0.035 152), oklch(0.38 0.12 152));
+}
+.touch-dot {
+  fill: oklch(0.46 0.12 152 / 0.85);
+  stroke: oklch(0.985 0.004 152);
+}
+/* turf: a green pitch with white lines; heat from a light pink-red (little time) through red to
+   a deep purple (the most), nearly solid so red over green doesn't mix to brown */
+[data-heat="turf"] .pitch-floor {
+  fill: oklch(0.6 0.11 145);
+}
+[data-heat="turf"] .pitch-stripes {
+  fill: oklch(1 0 0 / 0.06);
+}
+[data-heat="turf"] .pitch-line {
+  stroke: oklch(1 0 0 / 0.8);
+}
+[data-heat="turf"] .pitch-spot {
+  fill: oklch(1 0 0 / 0.8);
+}
+[data-heat="turf"] .pitch-goal {
+  fill: oklch(1 0 0 / 0.25);
+  stroke: oklch(1 0 0 / 0.9);
+}
+[data-heat="turf"] .pitch-edge {
+  stroke: oklch(0.38 0.07 145);
+}
+[data-heat="turf"] .heat-cell {
+  fill: oklch(calc(0.76 - 0.38 * var(--u)) calc(0.13 + 0.1 * var(--u)) calc(388 - 58 * var(--u)));
+  fill-opacity: calc(0.8 + 0.2 * var(--u));
+}
+[data-heat="turf"] .heat-ramp {
+  background:
+    linear-gradient(
+      to right,
+      oklch(0.76 0.13 28 / 0.8),
+      oklch(0.57 0.18 359 / 0.9),
+      oklch(0.38 0.23 330)
+    ),
+    oklch(0.6 0.11 145);
+}
+[data-heat="turf"] .touch-dot {
+  fill: oklch(0.45 0.22 340);
+  stroke: oklch(1 0 0);
+}

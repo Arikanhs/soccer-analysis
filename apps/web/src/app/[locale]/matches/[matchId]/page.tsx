@@ -16,7 +16,8 @@ import {
   ResultBadge,
   Section,
 } from "@/components/display";
-import { HeatLegend, HeatPitch } from "@/components/pitch";
+import { HeatStyleToggle } from "@/components/heat-style-toggle";
+import { HeatLegend, HeatPitch, TouchPitch } from "@/components/pitch";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -29,14 +30,25 @@ import {
 } from "@/components/ui/table";
 import { getDb } from "@/db/client";
 import { Link } from "@/i18n/navigation";
-import type { HeatGrid, LineupEntry } from "@/lib/api-schemas";
+import type { HeatGrid, LineupEntry, MatchHeatmapsResponse, PlayerHeat } from "@/lib/api-schemas";
 import { getMatch, getMatchHeatmaps, getMatchStats, getTeam } from "@/lib/queries";
 import { siteTeamName } from "@/lib/site";
 
-type Props = { params: Promise<{ locale: string; matchId: string }> };
+type Props = {
+  params: Promise<{ locale: string; matchId: string }>;
+  searchParams: Promise<{ player?: string }>;
+};
 
-export default async function MatchPage({ params }: Props) {
+/** The id of a player's row in the lineup, where their panel opens. */
+const anchor = (ref: string) => `player-${ref.replace(/[^A-Za-z0-9_-]/g, "-")}`;
+
+/** This match with one of our players' panel open (`jump`: scroll to their lineup row). */
+const playerHref = (matchId: string, ref: string, jump = true) =>
+  `/matches/${matchId}?player=${encodeURIComponent(ref)}${jump ? `#${anchor(ref)}` : ""}`;
+
+export default async function MatchPage({ params, searchParams }: Props) {
   const { matchId } = await params;
+  const { player: picked } = await searchParams;
   const db = getDb();
   const [data, stats, team, heat] = await Promise.all([
     getMatch(db, matchId),
@@ -61,7 +73,6 @@ export default async function MatchPage({ params }: Props) {
   const peak = (grids: HeatGrid[]) => Math.max(0, ...grids.flatMap((g) => g.cells));
   const legend = (max: number) => (
     <HeatLegend
-      max={max}
       low={t("less")}
       high={t("more", { value: format.number(max * 100, { maximumFractionDigits: 1 }) })}
     />
@@ -126,28 +137,51 @@ export default async function MatchPage({ params }: Props) {
       <Section title={t("lineup")}>
         <div className="grid items-start gap-4 sm:grid-cols-[2fr_1fr]">
           <ul className="divide-y rounded-xl border">
-            {ours.map((p) => (
-              <li key={p.ref} className="flex items-center gap-3 px-3 py-2">
-                <span className="w-7 text-right font-mono text-sm text-muted-foreground tabular-nums">
-                  {p.shirt_number ?? "–"}
-                </span>
-                {p.player_id ? (
+            {ours.map((p) => {
+              const open = p.ref === picked;
+              return (
+                <li key={p.ref} id={anchor(p.ref)} className="scroll-mt-4">
                   <Link
-                    href={`/players/${p.player_id}`}
-                    className="flex-1 font-medium hover:underline"
+                    href={open ? `/matches/${matchId}` : playerHref(matchId, p.ref, false)}
+                    scroll={false}
+                    aria-expanded={open}
+                    title={open ? t("closePlayer") : t("openPlayer")}
+                    className={`flex items-center gap-3 px-3 py-2 hover:bg-secondary/60 ${
+                      open ? "bg-secondary/60" : ""
+                    }`}
                   >
-                    {p.display_name ?? p.player_id}
+                    <span className="w-7 text-right font-mono text-sm text-muted-foreground tabular-nums">
+                      {p.shirt_number ?? "–"}
+                    </span>
+                    <span className="flex-1 font-medium">
+                      {p.display_name ?? p.player_id ?? p.ref}
+                    </span>
+                    {p.role === "goalkeeper" && <Badge variant="secondary">GK</Badge>}
+                    <span className="text-sm text-muted-foreground tabular-nums">
+                      {p.observed_min !== null && <Num value={p.observed_min} digits={0} />}
+                      {p.observed_min !== null && " ′"}
+                    </span>
+                    <svg
+                      aria-hidden
+                      viewBox="0 0 10 10"
+                      className={`size-3 fill-none stroke-current text-muted-foreground transition-transform ${
+                        open ? "rotate-180" : ""
+                      }`}
+                    >
+                      <path d="M2 3.5 L5 6.5 L8 3.5" strokeWidth={1.5} />
+                    </svg>
                   </Link>
-                ) : (
-                  <span className="flex-1">{p.ref}</span>
-                )}
-                {p.role === "goalkeeper" && <Badge variant="secondary">GK</Badge>}
-                <span className="text-sm text-muted-foreground tabular-nums">
-                  {p.observed_min !== null && <Num value={p.observed_min} digits={0} />}
-                  {p.observed_min !== null && " ′"}
-                </span>
-              </li>
-            ))}
+                  {open && (
+                    <PlayerPanel
+                      entry={p}
+                      stats={stats.players.find((s) => s.ref === p.ref) ?? null}
+                      heat={heat?.players.find((h) => h.ref === p.ref) ?? null}
+                      pitch={heat?.pitch ?? null}
+                    />
+                  )}
+                </li>
+              );
+            })}
           </ul>
           <div className="rounded-xl border p-3">
             <p className="mb-2 text-sm font-medium">{match.opponent.name}</p>
@@ -167,6 +201,7 @@ export default async function MatchPage({ params }: Props) {
 
       <Section title={t("playerStats")}>
         <PlayerStatsTable
+          matchId={matchId}
           rows={stats.players.filter((p) => p.team === "us")}
           names={names}
           labels={{
@@ -185,6 +220,7 @@ export default async function MatchPage({ params }: Props) {
 
       <Section title={t("running")}>
         <RunningTable
+          matchId={matchId}
           rows={stats.players.filter((p) => p.team === "us")}
           names={names}
           labels={{
@@ -199,7 +235,17 @@ export default async function MatchPage({ params }: Props) {
         <p className="text-xs text-muted-foreground">{t("distanceNote")}</p>
       </Section>
 
-      <Section title={t("heatmaps")} aside={heat?.players.length ? legend(playersMax) : undefined}>
+      <Section
+        title={t("heatmaps")}
+        aside={
+          heat?.team ? (
+            <div className="flex flex-wrap items-center justify-end gap-3">
+              {heat.players.length > 0 && legend(playersMax)}
+              <HeatStyleToggle />
+            </div>
+          ) : undefined
+        }
+      >
         {heat && heat.team ? (
           <div className="space-y-4">
             <p className="text-sm text-muted-foreground">{t("heatmapsHelp")}</p>
@@ -222,6 +268,7 @@ export default async function MatchPage({ params }: Props) {
                       grid={grid}
                       max={peak([grid])}
                       label={title}
+                      attack={t("attacking")}
                       cellTitle={pct}
                     />
                   </MapCard>
@@ -236,13 +283,9 @@ export default async function MatchPage({ params }: Props) {
                   <MapCard
                     key={p.ref}
                     title={
-                      p.player_id ? (
-                        <Link href={`/players/${p.player_id}`} className="hover:underline">
-                          {who}
-                        </Link>
-                      ) : (
-                        who
-                      )
+                      <Link href={playerHref(matchId, p.ref)} className="hover:underline">
+                        {who}
+                      </Link>
                     }
                     sub={
                       <>
@@ -261,13 +304,13 @@ export default async function MatchPage({ params }: Props) {
                       grid={p.grid}
                       max={playersMax}
                       label={who}
+                      attack={t("attacking")}
                       cellTitle={pct}
                     />
                   </MapCard>
                 );
               })}
             </div>
-            <p className="text-xs text-muted-foreground">{t("attacking")}</p>
           </div>
         ) : (
           <p className="text-muted-foreground">{t("noPositions")}</p>
@@ -391,10 +434,12 @@ function ShotCell({ c }: { c: CountStats }) {
 }
 
 function PlayerStatsTable({
+  matchId,
   rows,
   names,
   labels,
 }: {
+  matchId: string;
   rows: PlayerStats[];
   names: Map<string, LineupEntry>;
   labels: Record<
@@ -433,13 +478,9 @@ function PlayerStatsTable({
             return (
               <TableRow key={p.ref}>
                 <TableCell className="sticky left-0 bg-background font-medium">
-                  {p.player_id ? (
-                    <Link href={`/players/${p.player_id}`} className="hover:underline">
-                      {who?.display_name ?? p.player_id}
-                    </Link>
-                  ) : (
-                    p.ref
-                  )}
+                  <Link href={playerHref(matchId, p.ref)} className="hover:underline">
+                    {who?.display_name ?? p.player_id ?? p.ref}
+                  </Link>
                 </TableCell>
                 <TableCell className="text-right tabular-nums">
                   <Num value={p.observed_min} />
@@ -481,10 +522,12 @@ function upper(values: number[], q: number): number {
 }
 
 function RunningTable({
+  matchId,
   rows,
   names,
   labels,
 }: {
+  matchId: string;
   rows: PlayerStats[];
   names: Map<string, LineupEntry>;
   labels: Record<
@@ -515,13 +558,9 @@ function RunningTable({
             return (
               <TableRow key={p.ref}>
                 <TableCell className="sticky left-0 bg-background font-medium">
-                  {p.player_id ? (
-                    <Link href={`/players/${p.player_id}`} className="hover:underline">
-                      {who?.display_name ?? p.player_id}
-                    </Link>
-                  ) : (
-                    p.ref
-                  )}
+                  <Link href={playerHref(matchId, p.ref)} className="hover:underline">
+                    {who?.display_name ?? p.player_id ?? p.ref}
+                  </Link>
                 </TableCell>
                 <TableCell className="text-right tabular-nums">
                   <Km meters={d.minimum_m} />
@@ -545,6 +584,114 @@ function RunningTable({
           })}
         </TableBody>
       </Table>
+    </div>
+  );
+}
+
+/** Under a player's lineup row: their numbers, heatmap and touches in this match. */
+async function PlayerPanel({
+  entry,
+  stats,
+  heat,
+  pitch,
+}: {
+  entry: LineupEntry;
+  stats: PlayerStats | null;
+  heat: PlayerHeat | null;
+  pitch: MatchHeatmapsResponse["pitch"] | null;
+}) {
+  const t = await getTranslations("match");
+  const tStats = await getTranslations("stats");
+  const format = await getFormatter();
+  const c = stats?.counts;
+  const d = stats?.distance;
+  const tiles: [string, ReactNode][] = [
+    [t("minutesSeen"), <Num key="m" value={stats?.observed_min ?? null} digits={0} />],
+    [tStats("touches"), <Num key="to" value={c?.touches ?? null} />],
+    [
+      tStats("passesShort"),
+      <Ratio key="p" made={c?.passes_completed ?? null} total={c?.passes ?? null} />,
+    ],
+    [tStats("shots"), <Num key="s" value={c?.shots ?? null} />],
+    [
+      tStats("dribblesShort"),
+      <Ratio key="d" made={c?.dribbles_won ?? null} total={c?.dribbles ?? null} />,
+    ],
+    [
+      tStats("tacklesShort"),
+      <Ratio key="t" made={c?.tackles_won ?? null} total={c?.tackles ?? null} />,
+    ],
+    [tStats("distanceMin"), <Km key="km" meters={d?.minimum_m} />],
+    [tStats("topSpeed"), <Kmh key="v" mps={d?.top_speed_mps} />],
+    ...(entry.role === "goalkeeper"
+      ? [[tStats("saves"), <Num key="sv" value={c?.saves ?? null} />] as [string, ReactNode]]
+      : []),
+  ];
+  const max = heat ? Math.max(0, ...heat.grid.cells) : 0;
+  const clock = (s: number) =>
+    `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+  return (
+    <div className="space-y-3 border-t bg-secondary/30 px-3 py-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <p className="text-sm font-medium">{t("inThisMatch")}</p>
+        <div className="flex flex-wrap items-center gap-3">
+          {entry.player_id && (
+            <Link
+              href={`/players/${entry.player_id}`}
+              className="text-sm text-muted-foreground hover:underline"
+            >
+              {t("allTheirMatches")} →
+            </Link>
+          )}
+          {heat && <HeatStyleToggle />}
+        </div>
+      </div>
+      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {tiles.map(([label, value]) => (
+          <div key={label} className="rounded-lg bg-background p-2.5">
+            <dt className="text-xs text-muted-foreground">{label}</dt>
+            <dd className="font-heading text-lg font-semibold tabular-nums">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {pitch && heat ? (
+        <div className="grid gap-3 md:grid-cols-2">
+          <MapCard
+            title={t("heatmap")}
+            sub={t("seenFor", { value: Math.round(heat.grid.seconds / 60) })}
+            footer={
+              <HeatLegend
+                low={t("less")}
+                high={t("more", { value: format.number(max * 100, { maximumFractionDigits: 1 }) })}
+              />
+            }
+          >
+            <HeatPitch
+              pitch={pitch}
+              grid={heat.grid}
+              max={max}
+              label={t("heatmap")}
+              attack={t("attacking")}
+              cellTitle={(share) =>
+                t("cellShare", {
+                  value: format.number(share * 100, { maximumFractionDigits: 1 }),
+                })
+              }
+            />
+          </MapCard>
+          <MapCard title={t("touchMap")} sub={t("touchCount", { count: heat.touches.length })}>
+            <TouchPitch
+              pitch={pitch}
+              touches={heat.touches}
+              label={t("touchMap")}
+              attack={t("attacking")}
+              touchTitle={(tp) => t("touchTitle", { period: tp.period, time: clock(tp.t) })}
+            />
+          </MapCard>
+        </div>
+      ) : (
+        <p className="text-sm text-muted-foreground">{t("noPositions")}</p>
+      )}
     </div>
   );
 }

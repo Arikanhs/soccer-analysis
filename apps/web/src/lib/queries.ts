@@ -8,6 +8,7 @@
 import {
   EventType,
   type CountStats,
+  type MatchDoc,
   type MatchEvent,
   type PitchGeometry,
   type PositionsDoc,
@@ -329,6 +330,22 @@ export class HeatCounter {
   }
 }
 
+/** A touch event as a dot on the map, linked to its YouTube moment (null: not placed, or its
+ * period unknown). */
+function touchPoint(matchId: string, doc: MatchDoc, e: MatchEvent): TouchPoint | null {
+  const period = doc.periods.find((p) => p.period === e.period);
+  if (e.x === null || e.y === null || !period) return null;
+  return {
+    match_id: matchId,
+    x: e.x,
+    y: e.y,
+    period: e.period,
+    t: e.t,
+    youtube_id: period.youtube_id,
+    youtube_t: e.youtube_t,
+  };
+}
+
 export async function getMatchHeatmaps(
   db: Db,
   matchId: string,
@@ -364,6 +381,17 @@ export async function getMatchHeatmaps(
   const heat = (refs: string[]) => new HeatCounter(pitch, cols, rows).add(pos.doc, new Set(refs));
   out.team = heat(ours.map((p) => p.ref)).grid();
   out.ball = heat(["ball"]).grid();
+  const touchesOf = new Map<string, TouchPoint[]>();
+  const evs = await db
+    .select({ doc: events.doc })
+    .from(events)
+    .where(and(eq(events.matchId, matchId), eq(events.type, "touch")))
+    .orderBy(asc(events.seq));
+  for (const { doc } of evs) {
+    const e = doc as MatchEvent;
+    const point = e.player ? touchPoint(matchId, row.doc, e) : null;
+    if (point) touchesOf.set(e.player!, [...(touchesOf.get(e.player!) ?? []), point]);
+  }
   const each: PlayerHeat[] = [];
   for (const p of ours) {
     const grid = heat([p.ref]).grid();
@@ -373,6 +401,7 @@ export async function getMatchHeatmaps(
         player_id: p.player_id,
         display_name: p.player_id ? (names.get(p.player_id) ?? null) : null,
         grid,
+        touches: touchesOf.get(p.ref) ?? [],
       });
   }
   out.players = each.sort((a, b) => b.grid.seconds - a.grid.seconds);
@@ -429,17 +458,9 @@ export async function getPlayer(db: Db, playerId: string): Promise<PlayerRespons
     const docOf = new Map(rows.map((r) => [r.match.matchId, r.match.doc]));
     for (const { matchId, doc } of evs) {
       const e = doc as MatchEvent;
-      const period = docOf.get(matchId)?.periods.find((p) => p.period === e.period);
-      if (e.player !== refOf.get(matchId) || e.x === null || e.y === null || !period) continue;
-      touches.push({
-        match_id: matchId,
-        x: e.x,
-        y: e.y,
-        period: e.period,
-        t: e.t,
-        youtube_id: period.youtube_id,
-        youtube_t: e.youtube_t,
-      });
+      const match = docOf.get(matchId);
+      const point = match && e.player === refOf.get(matchId) ? touchPoint(matchId, match, e) : null;
+      if (point) touches.push(point);
     }
   }
   return {
