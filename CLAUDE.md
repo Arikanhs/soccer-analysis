@@ -10,11 +10,11 @@ Video analytics for our amateur 6v6 (halı saha) team. An offline ML pipeline (`
 - **Done when:** a real player's touch map shows up on their profile, and touch precision/recall is reported. The profile needs W3's publishing.
 - **Where it stands** (2026-12-27):
   - **Events:** the events stage runs on all five matches (`--stage events`, about 40 s each; docs/evaluation.md "Touches, passes and shots").
-  - **Claude's first pass:** Claude labelled `2026-11-11`'s four development minutes from still frames. Two rules came from them: no touches in stopped play, and gentle dribble touches. Touches right 88.0% → 95.7%, found 58.7% → 63.8%; passes right 73.3%, found 84.6%.
+  - **Claude's first pass:** Claude labelled `2026-11-11`'s four development minutes from still frames. Gentle dribble touches now count. Touches right 88.0% → 86.8%, found 58.7% → 66.7%; passes right 68.6%, found 92.3%. A stopped-play rule was tried and turned off (captain: hard to trust; F1 +1 point only).
   - **Stats:** the stats stage (`--stage stats`, docs/evaluation.md "Per-player and team numbers") turns the events into the contract's `StatsDoc`: counts, duels, running, per 44 observed minutes. Each match gets a local page, `data/matches/<id>/review/stats.html`, with moments linked to YouTube. Nothing in it is checked yet.
   - **Goals:** the video's title gives the score. The stage recognises 1 of 46 goals, so the arena's scoreboard is the next idea. Shots are undercounted.
   - **Still to do:**
-    - the captain checks Claude's pass (`saha review events 2026-11-11`: purple rows; deleted rows can be restored) and labels golden's four minutes (`saha review events 2026-10-21`), then `saha events eval`; golden is scored once;
+    - the captain checks Claude's pass (`saha review events 2026-11-11`: purple rows; deleted rows can be restored) and labels golden's four minutes (`saha review events 2026-10-21`, pre-filled again with tiers on 2026-12-27), then `saha events eval`; golden is scored once;
     - set the sprint bar (6.5 m/s finds 0–6 a match);
     - W3's publishing.
 

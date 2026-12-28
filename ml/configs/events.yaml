@@ -26,18 +26,12 @@ touch:
   control_reach_m: 1.0
   control_s: 0.6
 
-# Play stopped (an injury, a goal being fetched, a free kick being set): everyone but the referee
-# slow (the mean over window_s of each frame's median speed under crowd_speed_mps) for min_s or
-# more. No touches there: on 2026-11-11's development minutes all 12 false touches were in
-# stopped play, with that speed 0.48-1.14 m/s (real touches: 10% under 1.04-1.08). 1.1 m/s kept
-# 97.4% of touches right (88.0%) and 1.2 the same; 1.0 caught too little. Play restarts while the
-# crowd is still slow: the stretch ends end_trim_s early (1-3 s did the same: passes found 80.8%
-# -> 84.6%).
-stoppage:
-  crowd_speed_mps: 1.1
-  window_s: 4
-  min_s: 6
-  end_trim_s: 1.0
+# Play stopped (an injury, a goal being fetched, a free kick being set): off since 2026-12-27
+# (the captain: a rule hard to trust). On 2026-11-11's development minutes (Claude's labels) it
+# made touches right 86.8% -> 95.7% but found 66.7% -> 63.8% (F1 75.4% -> 76.5%) and passes
+# found 92.3% -> 84.6%; it removed 98 of 1125 touches over that match. To try again, add:
+#   stoppage: {crowd_speed_mps: 1.1, window_s: 4, min_s: 6, end_trim_s: 1.0}
+# (everyone but the referee under that speed, averaged over window_s, for min_s or more).
 
 boards:
   rebound_margin_m: 1.2 # a velocity change with nobody in reach this close to the boards: a rebound

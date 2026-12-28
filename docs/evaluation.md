@@ -829,28 +829,31 @@ A learning curve on the development data, scored as above (`2026-11-11` and `202
 While the captain was away, Claude labelled `2026-11-11`'s four development minutes itself, from still frames (`by: claude` in `labels/events.json`; the page shows those rows in purple, and the captain's "done" replaces Claude's). Claude looked at 188 moments: the stage's 92 touches, plus every weaker change in the ball's velocity that the stage skipped (5-frame strips, 0.4 s either side). Player names are scored only on rows the captain checked, so player accuracy stays empty until then. Golden's four minutes are untouched, left for the captain and scored once.
 
 - 80 of the stage's 92 touches were real. All 12 false ones were in stopped play: an injury, a goal being fetched, the ball brought back from the bench gap, a free kick being set. Claude found 57 more real touches, mostly gentle dribble touches and touches near the camera.
-- **Two rules added** (`configs/events.yaml`; chosen on these minutes only):
-  - **stoppage:** no touches while the crowd is slow (the median speed of everyone but the referee, averaged over 4 s, under 1.1 m/s for 6 s or more, the last 1 s kept);
-  - **tiers:** a gentler change (2+ m/s) counts with the feet within 0.8 m.
+- **Two rules tried** (`configs/events.yaml`; chosen on these minutes only):
+  - **tiers (kept):** a gentler change (2+ m/s) counts with the feet within 0.8 m.
+  - **stoppage (off since 2026-12-27, the captain: hard to trust):** no touches while the crowd is slow (the median speed of everyone but the referee, averaged over 4 s, under 1.1 m/s for 6 s or more, the last 1 s kept). It removed the dead-ball touches but also real ones. F1 moved only 75.4% → 76.5%, passes found fell 92.3% → 84.6%, and our possession share read 45.4% against 53.4% labelled (51.1% without it). Over the match it removed 98 of 1125 touches.
 - A wider tier (8 m/s with 2.5 m reach) found more touches but hurt the team call (95.8%) and pass precision (58.5%), so it was kept off.
 
 | Settings (development minutes, Claude's labels) | Touches right | Found | F1 | Team right | Passes right | Found | Outcome right |
 |---|--:|--:|--:|--:|--:|--:|--:|
 | Before | 88.0% | 58.7% | | 98.5% | 70.6% | 92.3% | 71.4% |
 | Stoppage only | 97.4% | 54.3% | | | | | |
-| **Stoppage + tiers (kept)** | **95.7%** | **63.8%** | **76.5%** | **98.6%** | **73.3%** | **84.6%** | **69.2%** |
+| Stoppage + tiers (2026-12-27, then turned off) | 95.7% | 63.8% | 76.5% | 98.6% | 73.3% | 84.6% | 69.2% |
+| **Tiers only (kept)** | **86.8%** | **66.7%** | **75.4%** | **98.7%** | **68.6%** | **92.3%** | **71.4%** |
 
-Both shots in those minutes were found. Our possession share was 53.4% labelled vs 45.4% predicted, which is noisy over four minutes. The two "events (development)" rows in the accuracy history (both 2026-12-27) are the before and after.
+Both shots in those minutes were found. The three "events (development)" rows in the accuracy history are before, stoppage + tiers, and tiers only.
 
-After the change (counts, not accuracy):
+Golden's four minutes were pre-filled again from the stage with tiers (117 items, was 100), still untouched by anyone. The old pre-fill is kept in `labels/backup/`.
+
+With tiers only (counts, not accuracy):
 
 | Match | Touches | Passes (complete / intercepted / out) | Shots | Our possession |
 |---|--:|---|--:|--:|
-| 2026-10-21 (golden, run only) | 998 | 196 / 106 / 0 | 11 | 52.6% |
-| 2026-11-11 | 1027 | 215 / 92 / 0 | 7 | 51.2% |
-| 2026-11-26 | 918 | 174 / 65 / 2 | 8 | 46.2% |
-| 2026-12-02 | 835 | 165 / 68 / 0 | 9 | 55.7% |
-| 2026-12-09 | 770 | 131 / 47 / 0 | 3 | 53.0% |
+| 2026-10-21 (golden, run only) | 1097 | 210 / 114 / 1 | 12 | 54.3% |
+| 2026-11-11 | 1125 | 230 / 98 / 1 | 7 | 51.6% |
+| 2026-11-26 | 1018 | 198 / 67 / 1 | 9 | 43.8% |
+| 2026-12-02 | 868 | 175 / 69 / 0 | 9 | 55.0% |
+| 2026-12-09 | 825 | 140 / 48 / 0 | 3 | 52.5% |
 
 **Goals are the big gap.** The video titles give the final scores: 46 goals over the five matches. The stage calls 1 shot a goal: most goals are in the air or at the far goal, where the ball is lost. Kickoffs after a goal (a still ball at the centre, both teams in their halves) found about 60% of them, too few to count. The arena's LED scoreboard is readable in wide shots and is the next idea; until then, the stats stage takes goals from the title.
 
@@ -880,11 +883,11 @@ After the change (counts, not accuracy):
 
 | Match | Named players of ours | Duels (carrier won / defender won / contested) | Distance estimates | Pace when estimated | Top speed | Sprints (all players) |
 |---|--:|---|--:|--:|--:|--:|
-| 2026-10-21 (golden, run only) | 11 | 25 / 47 / 71 | 9 of 11 | 82–122 m/min | 20.9–25.9 km/h | 1 |
-| 2026-11-11 | 10 | 20 / 32 / 49 | 6 of 10 | 86–126 m/min | 18.0–25.9 km/h | 2 |
-| 2026-11-26 | 10 | 18 / 28 / 48 | 8 of 10 | 91–125 m/min | 18.0–25.9 km/h | 1 |
-| 2026-12-02 | 10 | 17 / 22 / 51 | 6 of 10 | 99–131 m/min | 14.0–26.6 km/h | 6 |
-| 2026-12-09 | 9 | 8 / 27 / 21 | 2 of 9 | 79–85 m/min | 18.7–24.8 km/h | 0 |
+| 2026-10-21 (golden, run only) | 11 | 27 / 50 / 71 | 9 of 11 | 82–122 m/min | 20.9–25.9 km/h | 1 |
+| 2026-11-11 | 10 | 21 / 33 / 52 | 6 of 10 | 86–126 m/min | 18.0–25.9 km/h | 2 |
+| 2026-11-26 | 10 | 20 / 32 / 48 | 8 of 10 | 91–125 m/min | 18.0–25.9 km/h | 1 |
+| 2026-12-02 | 10 | 19 / 22 / 52 | 6 of 10 | 99–131 m/min | 14.0–26.6 km/h | 6 |
+| 2026-12-09 | 9 | 8 / 27 / 23 | 2 of 9 | 79–85 m/min | 18.7–24.8 km/h | 0 |
 
 - None of these numbers is checked against labels yet: they are counts from the rules, for the captain to judge on the page.
 - **Sprints are rare** at the brief's 6.5 m/s (0–6 a match for the whole team). Either amateurs on a 56 m pitch rarely hold that speed for a second, or the speeds read low. The bar is in `stats.yaml`, to set with the captain.
