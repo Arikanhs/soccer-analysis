@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Match stats</title>
+<style>
+  :root { --ink:#1d2230; --muted:#667085; --line:#e4e7ec; --bg:#f6f7f9; --card:#fff; --accent:#2a6df4; --ours:#2a6df4; --theirs:#e8590c; --warn-bg:#fef0c7; --warn:#b54708; --pitch:#f4f6f8; --mark:#b8c0cc }
+  * { box-sizing:border-box }
+  body { margin:0; font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:var(--bg) }
+  header { padding:10px 16px; border-bottom:1px solid var(--line); background:var(--card); display:flex; gap:18px; align-items:center; flex-wrap:wrap }
+  header h1 { font-size:18px; margin:0 }
+  .score { font-size:22px; font-weight:700; font-variant-numeric:tabular-nums }
+  .score .us { color:var(--ours) } .score .them { color:var(--theirs) }
+  .muted { color:var(--muted); font-size:12px }
+  .badge { font-size:11px; padding:1px 7px; border-radius:6px; font-weight:600; background:var(--warn-bg); color:var(--warn) }
+  main { padding:12px 16px; display:grid; gap:12px; grid-template-columns:minmax(0,1fr) 500px; align-items:start }
+  @media (max-width: 1200px) { main { grid-template-columns:1fr } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 12px; min-width:0 }
+  .card h2 { font-size:15px; margin:0 0 8px } .card h3 { font-size:13px; margin:10px 0 4px }
+  table { border-collapse:collapse; width:100%; font-variant-numeric:tabular-nums; font-size:13px }
+  th, td { padding:4px 5px; text-align:right; border-bottom:1px solid var(--line); white-space:nowrap }
+  th:first-child, td:first-child { text-align:left }
+  th { font-size:12px; color:var(--muted); font-weight:600; cursor:pointer; user-select:none; vertical-align:bottom }
+  th.on { color:var(--ink) } th .u { font-weight:400 }
+  tbody tr { cursor:pointer } tbody tr:hover { background:#f2f4f7 } tbody tr.on { background:#eff4ff }
+  td.na { color:var(--mark) }
+  .poss { display:flex; height:10px; border-radius:5px; overflow:hidden; width:220px; gap:2px; background:var(--card) }
+  .poss div { height:100% } .poss .a { background:var(--ours); border-radius:5px 0 0 5px } .poss .b { background:var(--theirs); border-radius:0 5px 5px 0 }
+  .legend { display:flex; gap:12px; align-items:center; font-size:12px; color:var(--muted) }
+  .sw { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:4px; vertical-align:-1px }
+  .seg { display:inline-flex } .seg button { font:inherit; font-size:12px; border:1px solid var(--line); background:#fff; padding:2px 9px; cursor:pointer }
+  .seg button:first-child { border-radius:6px 0 0 6px } .seg button:last-child { border-radius:0 6px 6px 0 }
+  .seg button.on { background:var(--ink); color:#fff; border-color:var(--ink) }
+  svg.pitch { width:100%; height:auto; display:block; border-radius:8px }
+  .tiles { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin:6px 0 4px }
+  .tile { border:1px solid var(--line); border-radius:8px; padding:6px 8px }
+  .tile .v { font-size:20px; font-weight:700; font-variant-numeric:tabular-nums } .tile .k { font-size:11px; color:var(--muted) }
+  .moments { max-height:360px; overflow:auto; font-size:13px }
+  .moments details { border-bottom:1px solid var(--line); padding:3px 0 }
+  .moments summary { cursor:pointer; font-weight:600 }
+  .moments .m { display:inline-block; margin:2px 6px 2px 0; padding:0 6px; border:1px solid var(--line); border-radius:6px; font-variant-numeric:tabular-nums; color:var(--ink); text-decoration:none; font-size:12px }
+  .moments .m:hover { border-color:var(--accent); background:#eff4ff }
+  .moments .m.good { border-color:#a6d8c2 } .moments .m.bad { border-color:#f4b4ab }
+  .note { font-size:12px; color:var(--muted); margin:6px 0 0 } .note b { color:var(--ink) }
+  #tip { position:fixed; pointer-events:none; background:var(--ink); color:#fff; font-size:12px; padding:3px 7px; border-radius:6px; display:none; z-index:9 }
+  ul.trust { margin:4px 0 0; padding-left:18px; font-size:13px } ul.trust li { margin:2px 0 }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Match stats</h1>
+  <span class="score" id="score"></span>
+  <span id="possession"></span>
+  <span class="badge" id="scale"></span>
+  <span class="muted" id="meta"></span>
+</header>
+<main>
+  <div style="display:grid; gap:12px; min-width:0">
+    <section class="card">
+      <h2>Teams</h2>
+      <div style="overflow-x:auto"><table id="teams"></table></div>
+      <p class="note" id="goalsnote"></p>
+    </section>
+    <section class="card">
+      <h2>Our players <span class="muted">(click a row; click a heading to sort)</span></h2>
+      <div style="overflow-x:auto"><table id="players"></table></div>
+      <div class="seg" style="margin-top:8px" id="mode">
+        <button data-m="counts" class="on">Match totals</button><button data-m="per44">Per 44 min</button>
+      </div>
+      <p class="note"><b>Observed</b>: minutes on the pitch while the ball's place was known (no touch can be seen while it's lost): the basis for per 44 min, shown only from <span id="minobs"></span> observed min. Distance: <b>seen</b> is what the camera saw; <b>at least</b> adds straight lines across short gaps; <b>estimate</b> scales the seen pace to the time on the pitch, shown only when a player was seen <span id="minvis"></span>% of the time or more.</p>
+    </section>
+    <section class="card">
+      <h2>How far to trust these numbers</h2>
+      <ul class="trust" id="trust"></ul>
+    </section>
+  </div>
+  <div style="display:grid; gap:12px; min-width:0">
+    <section class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap">
+        <h2 id="pname" style="margin:0">Team</h2>
+        <div class="seg" id="layer"><button data-l="heat" class="on">Where they stood</button><button data-l="touches">Touches</button><button data-l="both">Both</button></div>
+      </div>
+      <div class="tiles" id="tiles"></div>
+      <svg class="pitch" id="pitch" role="img" aria-label="Pitch heatmap"></svg>
+      <div class="legend" style="margin-top:6px; justify-content:space-between">
+        <span id="heatlegend"></span><span>We attack →, both halves</span>
+      </div>
+      <h3>Moments <span class="muted">(each opens the video at that second)</span></h3>
+      <div class="moments" id="moments"></div>
+    </section>
+  </div>
+</main>
+<div id="tip"></div>
+<script>
+const D = /*DATA*/null;
+const $ = (s) => document.querySelector(s);
+const fmt = (v, d = 0) => v === null || v === undefined ? "–" : Number(v).toFixed(d);
+const pct = (v) => v === null || v === undefined ? "–" : (100 * v).toFixed(1) + "%";
+const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+const yt = (t) => D.youtube_id ? `https://www.youtube.com/watch?v=${D.youtube_id}&t=${Math.max(0, Math.floor(t) - 2)}s` : null;
+const tip = $("#tip");
+function showTip(e, text) { tip.textContent = text; tip.style.display = "block"; tip.style.left = (e.clientX + 12) + "px"; tip.style.top = (e.clientY + 12) + "px"; }
+function hideTip() { tip.style.display = "none"; }
+
+const us = D.teams.find((t) => t.team === "us"), them = D.teams.find((t) => t.team === "opponent");
+$("#title").textContent = `Match ${D.match_id}`;
+document.title = `Stats ${D.match_id}`;
+$("#score").innerHTML = `<span class="us">${us.goals}</span> – <span class="them">${them.goals}</span>`;
+if (us.possession_pct !== null) {
+  $("#possession").innerHTML = `<span class="legend"><span><span class="sw" style="background:var(--ours)"></span>Us ${fmt(us.possession_pct, 1)}%</span>` +
+    `<span class="poss"><div class="a" style="width:${us.possession_pct}%"></div><div class="b" style="width:${them.possession_pct}%"></div></span>` +
+    `<span><span class="sw" style="background:var(--theirs)"></span>Them ${fmt(them.possession_pct, 1)}%</span> possession</span>`;
+}
+const scale = D.players[0]?.distance.scale || "estimated";
+$("#scale").textContent = scale === "measured" ? "measured pitch" : "estimated scale (paced pitch)";
+$("#meta").textContent = `${fmt(D.minutes, 1)} min of video · ball known ${pct(D.ball_known_share)} of the time · made ${D.created_at?.slice(0, 16).replace("T", " ") || ""}`;
+$("#minobs").textContent = D.settings.rate_min_observed_min;
+$("#minvis").textContent = D.settings.distance_estimate_min_visibility_pct;
+$("#goalsnote").textContent = D.goals_from === "title"
+  ? "Goals come from the video's title (the final score), not from the video: goals and shots aren't detected reliably yet."
+  : "Goals: " + D.goals_from;
+
+// teams table
+const teamCols = [["touches", "Touches"], ["passes", "Passes"], ["passes_completed", "completed"], ["shots", "Shots"], ["shots_on_target", "on target"], ["dribbles", "Duels as carrier"], ["dribbles_won", "won"], ["tackles", "Duels as defender"], ["tackles_won", "won"]];
+$("#teams").innerHTML = `<thead><tr><th></th><th>Goals</th><th>Possession</th>${teamCols.map(([, l]) => `<th>${l}</th>`).join("")}</tr></thead><tbody>` +
+  [[us, "Us", "var(--ours)"], [them, "Them", "var(--theirs)"]].map(([t, l, c]) =>
+    `<tr style="cursor:default"><td><span class="sw" style="background:${c}"></span>${l}</td><td>${t.goals}</td><td>${fmt(t.possession_pct, 1)}%</td>${teamCols.map(([k]) => `<td>${t.counts[k]}</td>`).join("")}</tr>`).join("") + "</tbody>";
+
+// players table
+const cols = [
+  ["name", "Player", (p) => p.name, (p) => p.name],
+  ["on", "Min<br><span class=u>on pitch</span>", (p) => p.running.on_min, (p) => fmt(p.running.on_min, 1)],
+  ["min", "Min<br><span class=u>observed</span>", (p) => p.observed_min, (p) => fmt(p.observed_min, 1)],
+  ["touches", "Touches", null], ["passes", "Passes", null], ["passes_completed", "Completed", null],
+  ["shots", "Shots", null], ["dribbles", "Duels<br><span class=u>carrier</span>", null], ["dribbles_won", "Won", null],
+  ["tackles", "Duels<br><span class=u>defender</span>", null], ["tackles_won", "Won", null], ["dribbled_past", "Dribbled<br><span class=u>past</span>", null], ["saves", "Saves", null],
+  ["seen", "Seen<br><span class=u>m</span>", (p) => p.distance.visible_m, (p) => fmt(p.distance.visible_m)],
+  ["minm", "At least<br><span class=u>m</span>", (p) => p.distance.minimum_m, (p) => fmt(p.distance.minimum_m)],
+  ["est", "Estimate<br><span class=u>m</span>", (p) => p.distance.estimated_m, (p) => fmt(p.distance.estimated_m)],
+  ["vis", "Seen<br><span class=u>% of time</span>", (p) => p.distance.visibility_pct, (p) => fmt(p.distance.visibility_pct)],
+  ["top", "Top speed<br><span class=u>km/h</span>", (p) => p.distance.top_speed_mps, (p) => p.distance.top_speed_mps === null ? "–" : fmt(p.distance.top_speed_mps * 3.6, 1)],
+  ["spr", "Sprints", (p) => p.distance.sprints, (p) => p.distance.sprints],
+];
+let mode = "counts", sortKey = "on", sortDir = -1, current = null;
+function val(p, c) { if (c[2]) return c[2](p); return p[mode][c[0]]; }
+function show(p, c) { if (c[3]) return c[3](p); const v = p[mode][c[0]]; return v === null ? "–" : mode === "per44" ? fmt(v, 1) : v; }
+function drawPlayers() {
+  const c = cols.find((x) => x[0] === sortKey);
+  const rows = [...D.players].sort((a, b) => {
+    const va = val(a, c), vb = val(b, c);
+    if (va === null || va === undefined) return 1; if (vb === null || vb === undefined) return -1;
+    return (va < vb ? -1 : va > vb ? 1 : 0) * sortDir;
+  });
+  $("#players").innerHTML = `<thead><tr>${cols.map((x) => `<th data-k="${x[0]}" class="${x[0] === sortKey ? "on" : ""}">${x[1]}${x[0] === sortKey ? (sortDir < 0 ? " ↓" : " ↑") : ""}</th>`).join("")}</tr></thead><tbody>` +
+    rows.map((p) => `<tr data-ref="${p.ref}" class="${current === p ? "on" : ""}">${cols.map((x) => { const s = show(p, x); return `<td class="${s === "–" ? "na" : ""}">${s}</td>`; }).join("")}</tr>`).join("") + "</tbody>";
+  $("#players").querySelectorAll("th").forEach((th) => th.onclick = () => { const k = th.dataset.k; if (k === sortKey) sortDir *= -1; else { sortKey = k; sortDir = k === "name" ? 1 : -1; } drawPlayers(); });
+  $("#players").querySelectorAll("tbody tr").forEach((tr) => tr.onclick = () => { const p = D.players.find((x) => x.ref === tr.dataset.ref); current = current === p ? null : p; drawPlayers(); drawPanel(); });
+}
+$("#mode").querySelectorAll("button").forEach((b) => b.onclick = () => { mode = b.dataset.m; $("#mode").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b)); drawPlayers(); });
+
+// pitch, heatmap (one hue, light to dark), touch map
+let layer = "heat";
+$("#layer").querySelectorAll("button").forEach((b) => b.onclick = () => { layer = b.dataset.l; $("#layer").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b)); drawPanel(); });
+const RAMP = [[239, 244, 255], [178, 204, 251], [102, 148, 240], [42, 109, 244], [22, 66, 170], [11, 37, 104]];
+function ramp(v) { // 0..1
+  const x = Math.max(0, Math.min(1, v)) * (RAMP.length - 1), i = Math.min(RAMP.length - 2, Math.floor(x)), f = x - i;
+  const c = RAMP[i].map((a, k) => Math.round(a + (RAMP[i + 1][k] - a) * f));
+  return `rgb(${c[0]},${c[1]},${c[2]})`;
+}
+function blur(g) { // 3x3 box: 1 m cells sampled every few frames are noisy
+  const h = g.length, w = g[0].length, o = g.map((r) => r.map(() => 0));
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0, n = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const yy = y + dy, xx = x + dx; if (yy >= 0 && yy < h && xx >= 0 && xx < w) { s += g[yy][xx]; n++; } }
+    o[y][x] = s / n; }
+  return o;
+}
+function drawPanel() {
+  const p = current, L = D.geo.length, W = D.geo.width, G = D.geo.goal, pad = 1.5;
+  const svg = $("#pitch");
+  svg.setAttribute("viewBox", `${-pad} ${-pad} ${L + 2 * pad} ${W + 2 * pad}`);
+  const grid = p ? p.heat : D.heat_team.ours;
+  let parts = [`<rect x="${-pad}" y="${-pad}" width="${L + 2 * pad}" height="${W + 2 * pad}" fill="var(--pitch)"/>`];
+  let legend = "";
+  if ((layer === "heat" || layer === "both") && grid) {
+    const g = blur(grid), flat = g.flat().filter((v) => v > 0).sort((a, b) => a - b);
+    const floor = flat.length ? flat[flat.length - 1] * 0.03 : 0; // the faintest cells: left blank
+    const total = grid.flat().reduce((a, b) => a + b, 0);
+    const top = flat.length ? flat[Math.floor(flat.length * 0.98)] || flat[flat.length - 1] : 1;
+    for (let y = 0; y < g.length; y++) for (let x = 0; x < g[0].length; x++) {
+      const v = g[y][x]; if (v <= floor) continue;
+      const share = total ? (100 * grid[y][x] / total) : 0;
+      // the grid's rows run along the width from y = 0 (the near boards); draw y = 0 at the bottom
+      parts.push(`<rect class="cell" x="${x}" y="${W - y - 1}" width="1.02" height="1.02" fill="${ramp(Math.pow(v / top, 0.8))}" data-tip="${share.toFixed(2)}% of the time in this 1 m cell"/>`);
+    }
+    legend = `<span class="legend"><span>less</span>${[0.1, 0.3, 0.5, 0.7, 0.9].map((v) => `<span class="sw" style="background:${ramp(v)}"></span>`).join("")}<span title="smoothed over 3 m">more time</span></span>`;
+  }
+  const line = `stroke="var(--mark)" stroke-width="0.15" fill="none"`;
+  parts.push(`<rect x="0" y="0" width="${L}" height="${W}" ${line}/>`, `<line x1="${L / 2}" y1="0" x2="${L / 2}" y2="${W}" ${line}/>`,
+    `<rect x="-0.8" y="${(W - G) / 2}" width="0.8" height="${G}" ${line}/>`, `<rect x="${L}" y="${(W - G) / 2}" width="0.8" height="${G}" ${line}/>`);
+  const touches = p ? (p.moments.touches || []) : [];
+  if ((layer === "touches" || layer === "both") && touches.length) {
+    for (const t of touches) parts.push(`<a href="${yt(t.t) || "#"}" target="_blank" rel="noopener"><circle cx="${t.x}" cy="${W - t.y}" r="0.42" fill="var(--ink)" stroke="#fff" stroke-width="0.14" data-tip="${t.kind} touch at ${clock(t.t)}: open the video"/></a>`);
+    legend = (layer === "touches" ? "" : legend + " ") + `<span class="legend"><span><span class="sw" style="background:var(--ink); border-radius:50%"></span>${touches.length} touches (click one for the video)</span></span>`;
+  } else if (layer !== "heat" && !p) legend = `<span class="legend">Pick a player for their touches</span>`;
+  svg.innerHTML = parts.join("");
+  svg.querySelectorAll("[data-tip]").forEach((el) => { el.onmousemove = (e) => showTip(e, el.dataset.tip); el.onmouseleave = hideTip; });
+  $("#heatlegend").innerHTML = legend;
+  $("#pname").textContent = p ? p.name : "Our team (pick a player)";
+  const c = p ? p.counts : us.counts;
+  const tiles = p ? [
+    [c.touches, "touches"], [`${c.passes_completed}/${c.passes}`, "passes completed"],
+    [`${c.dribbles_won}/${c.dribbles}`, "duels won as carrier"], [`${c.tackles_won}/${c.tackles}`, "duels won as defender"],
+    [`${fmt(p.running.on_min, 0)} <span style="font-size:13px;font-weight:400">(${fmt(p.observed_min, 0)})</span>`, "min on the pitch (observed)"], [p.distance.estimated_m !== null ? fmt(p.distance.estimated_m / 1000, 2) + " km" : "≥ " + fmt(p.distance.minimum_m / 1000, 2) + " km", p.distance.estimated_m !== null ? "estimated distance" : "distance, at least"],
+    [p.distance.top_speed_mps !== null ? fmt(p.distance.top_speed_mps * 3.6, 1) : "–", "top speed, km/h"], [p.distance.sprints, "sprints"],
+  ] : [[c.touches, "touches"], [`${c.passes_completed}/${c.passes}`, "passes completed"], [c.shots, "shots"], [`${c.dribbles_won}/${c.dribbles}`, "duels won as carrier"]];
+  $("#tiles").innerHTML = tiles.map(([v, k]) => `<div class="tile"><div class="v">${v}</div><div class="k">${k}</div></div>`).join("");
+  drawMoments(p);
+}
+function chip(t, label, cls = "") { const u = yt(t); return u ? `<a class="m ${cls}" href="${u}" target="_blank" rel="noopener" title="${label}">${clock(t)}${label ? " " + label : ""}</a>` : `<span class="m ${cls}">${clock(t)} ${label}</span>`; }
+function drawMoments(p) {
+  const out = [];
+  const group = (title, list, f) => { if (list && list.length) out.push(`<details${list.length <= 12 ? " open" : ""}><summary>${title} (${list.length})</summary>${list.map(f).join("")}</details>`); };
+  if (p) {
+    const m = p.moments;
+    if (p.running.top_speed_t !== null) group("Top speed", [p.running.top_speed_t], (t) => chip(t, fmt(p.distance.top_speed_mps * 3.6, 1) + " km/h"));
+    group("Sprints", p.sprints, (s) => chip(s.t, `${fmt(s.top_mps * 3.6, 0)} km/h, ${fmt(s.seconds, 1)} s`));
+    group("Shots", m.shots, (s) => chip(s.t, `${s.outcome}, ${s.distance_m} m`, s.outcome === "goal" ? "good" : ""));
+    group("Saves", m.saves, (s) => chip(s.t, ""));
+    group("Duels as carrier", m.dribbles, (d) => chip(d.t, d.outcome === "attacker_won" ? "won" : d.outcome === "defender_won" ? "lost" : "contested", d.outcome === "attacker_won" ? "good" : d.outcome === "defender_won" ? "bad" : ""));
+    group("Duels as defender", m.tackles, (d) => chip(d.t, d.outcome === "defender_won" ? "won" : d.outcome === "attacker_won" ? "beaten" : "contested", d.outcome === "defender_won" ? "good" : d.outcome === "attacker_won" ? "bad" : ""));
+    group("Passes", m.passes, (s) => chip(s.t, s.outcome === "complete" ? "→ " + (s.to || "teammate") : s.outcome, s.outcome === "complete" ? "good" : "bad"));
+    group("Touches", m.touches, (s) => chip(s.t, ""));
+  } else {
+    group("Shots, both teams", D.shots, (s) => chip(s.t, `${s.team === "us" ? "us" : "them"}: ${s.outcome}, ${s.distance_m} m`, s.team === "us" ? "good" : ""));
+  }
+  $("#moments").innerHTML = out.join("") || `<p class="muted">None.</p>`;
+}
+
+// trust
+const E = D.eval, tr = [];
+if (E) {
+  const by = E.checked_by ? Object.entries(E.checked_by).map(([k, v]) => `${k} (${v} min)`).join(", ") : "";
+  if (E.touches) tr.push(`<b>Touches</b>: ${pct(E.touches.precision)} of those found are real, ${pct(E.touches.recall)} of real ones found; team right ${pct(E.touches.team_right)} (${E.touches.labelled} labelled touches, checked by ${by}).`);
+  if (E.passes) tr.push(`<b>Passes</b>: ${pct(E.passes.precision)} real, ${pct(E.passes.recall)} found; completed or not right ${pct(E.passes.outcome_right)}.`);
+  if (E.shots) tr.push(`<b>Shots</b> in the checked minutes: ${E.shots.labelled} labelled (too few to judge).`);
+} else tr.push("<b>Touches and passes</b>: not scored on this match yet (no checked minutes).");
+tr.push("<b>Goals and shots</b>: most goals aren't recognised from the video yet; the score is the title's.");
+tr.push(`<b>Duels</b> (${Object.entries(D.duels).map(([k, v]) => `${k.replace("_", " ")} ${v}`).join(", ")}): rules only (an opponent within reach at a touch, then who touches next), not checked by anyone yet. Open a few moments to judge.`);
+tr.push("<b>Running</b>: the camera follows the ball, so players are off screen part of the time; distances are on the paced pitch (estimated scale), speeds leave out frames placed without the feet. Not checked yet.");
+tr.push("<b>Names</b> are the identity stage's, as a new match gets them (most rows right, some blank or wrong): a player's numbers include only rows given their name.");
+$("#trust").innerHTML = tr.map((t) => `<li>${t}</li>`).join("");
+
+drawPlayers();
+drawPanel();
+</script>
+</body>
+</html>

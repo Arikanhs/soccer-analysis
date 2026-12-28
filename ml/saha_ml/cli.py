@@ -181,6 +181,7 @@ def config_check() -> None:
     from saha_ml.pitch.positions import PositionsConfig
     from saha_ml.progress import ProgressConfig
     from saha_ml.quality.settings import QualityConfig
+    from saha_ml.stats.config import StatsConfig
     from saha_ml.team.config import TeamsConfig
     from saha_ml.track.config import TrackConfig
 
@@ -200,6 +201,7 @@ def config_check() -> None:
         ("identity", IdentityConfig),
         ("numbers", NumbersConfig),
         ("events", EventsConfig),
+        ("stats", StatsConfig),
         ("progress", ProgressConfig),
     ):
         path = config_dir() / f"{name}.yaml"
@@ -404,9 +406,10 @@ def cvat_pull(
 
 STAGES = (
     "quality", "detect", "ball-model", "track", "pitch-keypoints", "camera-fit", "positions", "teams",
-    "appearance", "numbers", "identity", "events",
+    "appearance", "numbers", "identity", "events", "stats",
 )  # fmt: skip
-"""Pipeline stages in order. Events: M5 (touches, possession, passes, shots, heatmaps)."""
+"""Pipeline stages in order. Events: M5 (touches, possession, passes, shots, heatmaps). Stats:
+per-player and per-team numbers (running, duels, counts) in the data contract's shape."""
 
 
 @identity_app.command("quick")
@@ -593,6 +596,10 @@ def run_match(
                 from saha_ml.events.run import run_events
 
                 run_events(match, log=typer.echo)
+            elif name == "stats":
+                from saha_ml.stats.run import run_stats
+
+                run_stats(match, log=typer.echo)
     except (IngestError, RuntimeError) as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from exc

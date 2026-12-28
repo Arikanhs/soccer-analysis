@@ -14,7 +14,7 @@ ball:
 touch:
   reach_m: 1.5 # the nearest player's feet within this of the ball (placement is ~0.2-0.6 m off)
   # A gentler velocity change (a dribble touch) counts with the feet closer: [min change m/s,
-  # reach m]. Chosen on 2026-11-11's four development minutes (2026-12-28, Claude's first pass):
+  # reach m]. Chosen on 2026-11-11's four development minutes (2026-12-27, Claude's first pass):
   # touches found 58.7% -> 66.7% at 86.8% right (88.0%); 2.5 and 3.0 m/s found fewer. Kicks
   # allowed further away (8 m/s within 2.5-3 m) found more but put the wrong team on them
   # (98.5% -> 94-96%) and made passes out of them (precision 70.6% -> 57-60%): left out.

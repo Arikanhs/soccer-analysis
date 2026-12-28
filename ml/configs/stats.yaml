@@ -1,0 +1,39 @@
+# The stats stage (M5, brought forward from M6: `saha run-match <id> --stage stats`,
+# saha_ml/stats/): per-player and per-team numbers in the data contract's shape (stats.json),
+# from the events stage (touches, passes, shots), the positions stage (where everyone ran) and
+# the identity stage's names as a new match gets them. Opponents aren't identified (captain,
+# 2026-12-23): they get team totals only. Starting values from the brief (§4.0, §4.3), to tune
+# with the captain on development matches, never golden.
+
+rate_min_observed_min: 10 # below this many minutes on the pitch, per-44 rates are null
+
+# Duels (brief §4.0): a carrier's touch with an opponent within reach_m. Touches of one carrier
+# against one defender closer than merge_s are one duel. Its outcome is read from the next touch
+# by anyone else within resolve_s: the defender's team (defender won: a tackle won); the
+# carrier's team or the carrier again, with the carrier past the defender toward goal by
+# past_m or away from them by clear_m (attacker won: a dribble won, the defender dribbled past);
+# anything else, nobody won (contested).
+duel:
+  reach_m: 1.75 # the brief's ~1.5-2 m
+  merge_s: 2.0
+  resolve_s: 3.0
+  past_m: 0.5
+  clear_m: 2.5
+
+# Running (brief §4.3): visible distance from the smoothed positions where the camera fit isn't
+# flagged; straight lines across gaps of at most bridge_max_s between one player's sightings
+# (they ran at least that far); unseen longer than bench_gap_s means off the pitch (rolling
+# subs). The full-match estimate (observed pace x time on the pitch) only at estimate_min_
+# visibility_pct or more. Speed averaged over speed_window_s, never above speed_cap_mps (faster
+# is a tracking glitch); a sprint is sprint_speed_mps or more for sprint_min_s. Top speed is held
+# over top_speed_window_s: over 0.5 s nearly every player of 2026-11-11 topped 9-10 m/s (swaps
+# and jumps in the tracks, not amateurs' sprints).
+distance:
+  bridge_max_s: 30
+  bench_gap_s: 120
+  estimate_min_visibility_pct: 60
+  speed_window_s: 0.5
+  top_speed_window_s: 1.0
+  speed_cap_mps: 10.0
+  sprint_speed_mps: 6.5 # the brief's starting point; amateurs may need less (tune with the captain)
+  sprint_min_s: 1.0

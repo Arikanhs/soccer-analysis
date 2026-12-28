@@ -824,6 +824,72 @@ A learning curve on the development data, scored as above (`2026-11-11` and `202
 - **Shots look badly undercounted:** 11 goals were scored on `2026-11-11` and the stage finds 7 shots. Shots are often in the air or at the far goal, where the ball is lost; the captain's shot labels will measure it, and the shot rule is the first to tune on them.
 - The ball is unknown in 29–48% of a match's frames. The ball model's dots exist only for golden and `2026-11-11` minutes 32–44; elsewhere the ball is the detector's alone, which finds fewer touches (`2026-12-09`: 632).
 
+#### Claude's first pass on the development minutes (2026-12-27)
+
+While the captain was away, Claude labelled `2026-11-11`'s four development minutes itself, from still frames (`by: claude` in `labels/events.json`; the page shows those rows in purple, and the captain's "done" replaces Claude's). Claude looked at 188 moments: the stage's 92 touches, plus every weaker change in the ball's velocity that the stage skipped (5-frame strips, 0.4 s either side). Player names are scored only on rows the captain checked, so player accuracy stays empty until then. Golden's four minutes are untouched, left for the captain and scored once.
+
+- 80 of the stage's 92 touches were real. All 12 false ones were in stopped play: an injury, a goal being fetched, the ball brought back from the bench gap, a free kick being set. Claude found 57 more real touches, mostly gentle dribble touches and touches near the camera.
+- **Two rules added** (`configs/events.yaml`; chosen on these minutes only):
+  - **stoppage:** no touches while the crowd is slow (the median speed of everyone but the referee, averaged over 4 s, under 1.1 m/s for 6 s or more, the last 1 s kept);
+  - **tiers:** a gentler change (2+ m/s) counts with the feet within 0.8 m.
+- A wider tier (8 m/s with 2.5 m reach) found more touches but hurt the team call (95.8%) and pass precision (58.5%), so it was kept off.
+
+| Settings (development minutes, Claude's labels) | Touches right | Found | F1 | Team right | Passes right | Found | Outcome right |
+|---|--:|--:|--:|--:|--:|--:|--:|
+| Before | 88.0% | 58.7% | | 98.5% | 70.6% | 92.3% | 71.4% |
+| Stoppage only | 97.4% | 54.3% | | | | | |
+| **Stoppage + tiers (kept)** | **95.7%** | **63.8%** | **76.5%** | **98.6%** | **73.3%** | **84.6%** | **69.2%** |
+
+Both shots in those minutes were found. Our possession share was 53.4% labelled vs 45.4% predicted, which is noisy over four minutes. The two "events (development)" rows in the accuracy history (both 2026-12-27) are the before and after.
+
+After the change (counts, not accuracy):
+
+| Match | Touches | Passes (complete / intercepted / out) | Shots | Our possession |
+|---|--:|---|--:|--:|
+| 2026-10-21 (golden, run only) | 998 | 196 / 106 / 0 | 11 | 52.6% |
+| 2026-11-11 | 1027 | 215 / 92 / 0 | 7 | 51.2% |
+| 2026-11-26 | 918 | 174 / 65 / 2 | 8 | 46.2% |
+| 2026-12-02 | 835 | 165 / 68 / 0 | 9 | 55.7% |
+| 2026-12-09 | 770 | 131 / 47 / 0 | 3 | 53.0% |
+
+**Goals are the big gap.** The video titles give the final scores: 46 goals over the five matches. The stage calls 1 shot a goal: most goals are in the air or at the far goal, where the ball is lost. Kickoffs after a goal (a still ball at the centre, both teams in their halves) found about 60% of them, too few to count. The arena's LED scoreboard is readable in wide shots and is the next idea; until then, the stats stage takes goals from the title.
+
+### Per-player and team numbers (the stats stage, M5, 2026-12-27)
+
+`saha run-match <id> --stage stats` (`configs/stats.yaml`, `saha_ml/stats/`; a few seconds a match) turns the events stage's touches, passes and shots, the positions stage's people and the identity stage's names into the data contract's `StatsDoc` (`stats/stats.json`). It also writes the moments behind each number (`details.json`), the duels (`duels.parquet`) and a local page, `review/stats.html` (it names players, so never in git). Opponents aren't identified: team totals only.
+
+- **Counts per named player of ours:** touches, passes and completed, shots and on target, saves (the keeper's touch on a saved shot), and duels.
+- **Duels** (brief §4.0, a dribble and a tackle seen from two sides): a touch with an opponent within 1.75 m. Touches of one carrier against one defender within 2 s are one duel.
+  - **The defender won:** the defender's team touches next, within 3 s. The touch that won it doesn't start a new duel.
+  - **The carrier won:** the carrier's team touches next, or the carrier touches again, past the defender by 0.5 m toward the goal or 2.5 m clear of them.
+  - **Contested:** anything else.
+  - Claude looked at 12 duels on `2026-11-11` (4 of each outcome, spread over time). Each showed a carrier with an opponent a step or two away. Who won can't be told from five still frames: the outcomes are unchecked.
+- **Running** (brief §4.3):
+  - **seen:** the distance between consecutive frames of one track piece where the camera fit isn't flagged;
+  - **at least:** seen, plus straight lines across gaps of up to 30 s within a half;
+  - **time on the pitch:** sightings with no gap over 120 s (rolling subs);
+  - **estimate:** the seen pace × time on the pitch, never below "at least", and only when the player was in view 60%+ of that time.
+- **Speeds:**
+  - Speeds are averaged over 0.5 s (sprints) and 1 s (top speed).
+  - Frames placed without the feet are left out: on `2026-11-11` they were 30% of rows faster than 8 m/s, against 12% of all rows.
+  - A frame over 10 m/s breaks the stretch. Before that, one 15–19 m/s jump averaged into a 9–10 m/s "top speed" for 3 of 10 players.
+- **Sprints:** 6.5+ m/s for 1+ s, the brief's starting point.
+- **Observed minutes** (the per-44 basis): minutes on the pitch while the ball's place was known, since no touch can be seen while it's lost. Per-44 rates are shown only from 10 observed minutes.
+- **Goals:** from the video's title (the final score), and so marked.
+- **Shots:** distance and the goal mouth's angle are kept. xG stays empty until there are enough of our own shots to fit one (brief: about 300).
+
+| Match | Named players of ours | Duels (carrier won / defender won / contested) | Distance estimates | Pace when estimated | Top speed | Sprints (all players) |
+|---|--:|---|--:|--:|--:|--:|
+| 2026-10-21 (golden, run only) | 11 | 25 / 47 / 71 | 9 of 11 | 82–122 m/min | 20.9–25.9 km/h | 1 |
+| 2026-11-11 | 10 | 20 / 32 / 49 | 6 of 10 | 86–126 m/min | 18.0–25.9 km/h | 2 |
+| 2026-11-26 | 10 | 18 / 28 / 48 | 8 of 10 | 91–125 m/min | 18.0–25.9 km/h | 1 |
+| 2026-12-02 | 10 | 17 / 22 / 51 | 6 of 10 | 99–131 m/min | 14.0–26.6 km/h | 6 |
+| 2026-12-09 | 9 | 8 / 27 / 21 | 2 of 9 | 79–85 m/min | 18.7–24.8 km/h | 0 |
+
+- None of these numbers is checked against labels yet: they are counts from the rules, for the captain to judge on the page.
+- **Sprints are rare** at the brief's 6.5 m/s (0–6 a match for the whole team). Either amateurs on a 56 m pitch rarely hold that speed for a second, or the speeds read low. The bar is in `stats.yaml`, to set with the captain.
+- **Distances are on the paced pitch** (estimated scale), and players are in view only 26–79% of their time on the pitch, so the estimate is often withheld.
+
 ## Test matches
 
 A test match gives held-out labels only: no model trains on it, so a held-out set can measure a match no model has seen. Unlike a golden match, it isn't labeled end to end. Test matches are listed under `test_matches` in `ml/configs/golden.yaml`.
