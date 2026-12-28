@@ -23,6 +23,6 @@ def test_checks_pass_on_the_committed_files(fixture_dir) -> None:
 
 
 def test_future_commands_say_when_they_arrive() -> None:
-    result = runner.invoke(app, ["publish", "2026-10-21"])
+    result = runner.invoke(app, ["train", "detector"])
     assert result.exit_code == 2
-    assert "Phase W3" in result.output
+    assert "Phase M2" in result.output

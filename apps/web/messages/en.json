@@ -10,7 +10,10 @@
     "admin": "Admin",
     "language": "Language",
     "logout": "Log out",
-    "role": { "admin": "Admin", "player": "Player" },
+    "role": {
+      "admin": "Admin",
+      "player": "Player"
+    },
     "menu": "Menu"
   },
   "demo": {
@@ -26,8 +29,16 @@
     "vs": "–"
   },
   "result": {
-    "short": { "win": "W", "draw": "D", "loss": "L" },
-    "long": { "win": "Win", "draw": "Draw", "loss": "Loss" }
+    "short": {
+      "win": "W",
+      "draw": "D",
+      "loss": "L"
+    },
+    "long": {
+      "win": "Win",
+      "draw": "Draw",
+      "loss": "Loss"
+    }
   },
   "home": {
     "record": "Season",
@@ -67,8 +78,20 @@
     "player": "Player",
     "events": "Events",
     "eventCount": "{count, plural, one {# event} other {# events}}",
-    "visualsSoon": "Event timeline, video moments and pitch maps",
-    "notFound": "This match was not found."
+    "visualsSoon": "Event timeline, video moments and pass maps",
+    "notFound": "This match was not found.",
+    "heatmaps": "Where we played",
+    "heatmapsHelp": "The share of time spent in each part of the pitch while in view, turned so we attack to the right in both halves. Darker is more time; hover over a cell for its share. Players share one scale, so their maps compare.",
+    "teamMap": "Our team",
+    "ballMap": "The ball",
+    "attacking": "We attack →",
+    "seenFor": "Seen for {value} min",
+    "cellShare": "{value}% of the time",
+    "less": "less time",
+    "more": "more ({value}% in a cell)",
+    "noPositions": "No positions were published for this match.",
+    "distanceNote": "Distance: at least what the camera saw, plus straight lines across gaps of up to 30 s. The estimate is given only for players in view 60% of their time or more. The pitch size was paced, not measured, so every meter here is an estimate.",
+    "running": "Running"
   },
   "players": {
     "title": "Players",
@@ -87,8 +110,16 @@
     "observedHelp": "Time on the pitch while the footage was good.",
     "byMatch": "Match by match",
     "noMatches": "No matches for this player yet.",
-    "visualsSoon": "Priority stats card, radar, touch map and pass map",
-    "notFound": "This player was not found."
+    "visualsSoon": "Priority stats card, radar and pass map",
+    "notFound": "This player was not found.",
+    "running": "Running",
+    "distanceTotal": "Distance (at least, all matches)",
+    "maps": "Heatmap and touches",
+    "heatmap": "Heatmap",
+    "touchMap": "Touch map",
+    "touchCount": "{count, plural, one {# touch} other {# touches}}; click one to watch it",
+    "touchTitle": "{date}, half {period}, {time}: watch on YouTube",
+    "noMaps": "No positions have been published for this player yet."
   },
   "stats": {
     "touches": "Touches",
@@ -106,7 +137,14 @@
     "passesShort": "Passes (completed/total)",
     "dribblesShort": "Dribbles (won/attempted)",
     "tacklesShort": "Tackles (won/attempted)",
-    "minutes": "Min"
+    "minutes": "Min",
+    "distanceMin": "Distance (at least)",
+    "distanceEst": "Distance (estimate)",
+    "topSpeed": "Top speed",
+    "sprints": "Sprints",
+    "inView": "In view",
+    "km": "{value} km",
+    "kmh": "{value} km/h"
   },
   "positions": {
     "goalkeeper": "Goalkeeper",
@@ -114,7 +152,10 @@
     "midfielder": "Midfielder",
     "forward": "Forward"
   },
-  "role": { "outfield": "Outfield", "goalkeeper": "Goalkeeper" },
+  "role": {
+    "outfield": "Outfield",
+    "goalkeeper": "Goalkeeper"
+  },
   "eventType": {
     "touch": "Touch",
     "pass": "Pass",

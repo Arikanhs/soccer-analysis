@@ -1,0 +1,30 @@
+# Publishing a processed match to the website (Phase W3, `saha publish <match>`, saha_ml/publish/):
+# the pipeline's outputs turned into the data contract's files (roster, match, events, stats,
+# positions), checked with `check_bundle`, written to data/matches/<id>/publish/ (never in git:
+# names) and sent to the site's import endpoint with SAHA_IMPORT_TOKEN from the root .env.
+
+site_url: http://localhost:3030 # `make dev`; --url sends elsewhere
+timeout_s: 120
+
+# positions.json: where each named player of ours and the ball were, for heatmaps and the
+# minimap. Downsampled from the video's frames. A player's track bridges gaps of up to
+# track_gap_s unseen (null there), the stats stage's bridge_max_s: longer, and a new track
+# starts. With the stats' bench_gap_s (120 s) a player just subbed off still counted, and two
+# matches had 8 of ours on the pitch at once (the contract allows the rules' 7).
+positions_fps: 2.0
+track_gap_s: 30
+
+# Coverage (match.json): the footage counts as good where the ball's place is known (the basis
+# of the stats' observed minutes: no touch can be seen while the ball is lost), the rest
+# ball_lost. Gaps up to merge_gap_s inside good footage stay good; good stretches shorter than
+# min_good_s count as lost. Automatic events in lost footage are left out (the contract allows
+# automatic events only from good footage), and counted in the log.
+coverage:
+  merge_gap_s: 3.0
+  min_good_s: 2.0
+
+# The video's title names both teams ("<home> vs <away> (4-6 Win!!!)"). Ours is the side
+# holding the first word of TEAM_NAME (root .env); the other side is the opponent, after
+# dropping a leading date and these words, which name the stage of a competition instead.
+title:
+  stage_words: [semi-final, semi final, semifinal, quarter-final, quarter final, quarterfinal, final]

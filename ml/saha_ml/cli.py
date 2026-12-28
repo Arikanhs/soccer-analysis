@@ -784,9 +784,39 @@ def review(
 
 
 @app.command()
-def publish(match: Annotated[str, typer.Argument(help="Match id")]) -> None:
-    """Validate a processed match and push it to the website (Phase W3)."""
-    _not_yet("publish", "W3")
+def publish(
+    matches: Annotated[list[str], typer.Argument(help="Match ids")],
+    url: Annotated[str | None, typer.Option(help="The site (default: publish.yaml)")] = None,
+    dry_run: Annotated[bool, typer.Option(help="Build and check the files, send nothing")] = False,
+) -> None:
+    """Turn processed matches into the data contract's files and send them to the website
+    (configs/publish.yaml): roster, match, events, stats and positions, checked first. The
+    events and stats stages must have run. Files in data/matches/<id>/publish/ (never in git)."""
+    from saha_ml.publish.build import build, push
+
+    failed = False
+    for k, match in enumerate(matches):
+        try:
+            built = build(match, log=typer.echo)
+        except (RuntimeError, FileNotFoundError) as exc:
+            typer.echo(f"error: {match}: {exc}", err=True)
+            failed = True
+            continue
+        if built.errors:
+            typer.echo(f"error: {match}: {len(built.errors)} problems, not sent", err=True)
+            failed = True
+            continue
+        if dry_run:
+            continue
+        try:
+            result = push(match, url=url, roster=k == 0)
+        except RuntimeError as exc:
+            typer.echo(f"error: {match}: {exc}", err=True)
+            raise typer.Exit(1) from exc
+        m = result.get("match") or {}
+        typer.echo(f"{match}: {m.get('status')} (version {m.get('version')}) on the site")
+    if failed:
+        raise typer.Exit(1)
 
 
 @app.command()

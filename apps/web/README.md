@@ -12,7 +12,9 @@ It uses port 3030 because 3000 is often taken by another app. Pick another with 
 
 The site is private. Log in with one of the role buttons (stub login, ADR 0006). The site is in English; Turkish is under `/tr` (the TR button in the header).
 
-While only the synthetic fixture matches are in the database, every page carries a demo banner. Once the first real match is imported, the synthetic ones disappear from the site and the API (ADR 0006).
+While only the synthetic fixture matches are in the database, every page carries a demo banner. Once the first real match is imported, the synthetic ones disappear from the site and the API (ADR 0006), and so do the demo roster's players. `saha publish <match>` (from `ml/`) imports real matches.
+
+Heatmaps are drawn on the server from each match's positions (`HeatCounter` in `src/lib/queries.ts`: cells of about 2 m, the share of time in each); touch maps from the touch events, each linked to its YouTube moment (`src/components/pitch.tsx`).
 
 ## Settings (root `.env`)
 
@@ -32,7 +34,7 @@ The OpenAPI 3.1 document is at `/api/v1/openapi.json`. It is generated from the 
 
 | Endpoint | Access |
 |---|---|
-| `GET /api/v1/team`, `/matches`, `/matches/{id}`, `/matches/{id}/events`, `/matches/{id}/stats`, `/players`, `/players/{id}` | Logged in |
+| `GET /api/v1/team`, `/matches`, `/matches/{id}`, `/matches/{id}/events`, `/matches/{id}/stats`, `/matches/{id}/heatmaps`, `/players`, `/players/{id}` | Logged in |
 | `GET /api/v1/imports` | Admin |
 | `POST /api/v1/import` | `Authorization: Bearer $SAHA_IMPORT_TOKEN` |
 | `GET /api/v1/openapi.json` | Anyone |

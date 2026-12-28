@@ -43,7 +43,13 @@ export async function Num({
 
 /** "made/attempted", e.g. completed passes over passes. */
 export async function Ratio({ made, total }: { made: number | null; total: number | null }) {
-  if (made === null || total === null) return <NotMeasured />;
+  if (made === null) return <NotMeasured />;
+  if (total === null)
+    return (
+      <span className="tabular-nums">
+        {made}/<span className="text-muted-foreground">—</span>
+      </span>
+    );
   return (
     <span className="tabular-nums">
       {made}/{total}
@@ -56,6 +62,51 @@ export async function Percent({ value }: { value: number | null }) {
   const t = await getTranslations("common");
   const format = await getFormatter();
   return <>{t("percent", { value: format.number(value, { maximumFractionDigits: 1 }) })}</>;
+}
+
+/** Meters shown in km, or a dash when not measured. */
+export async function Km({ meters }: { meters: number | null | undefined }) {
+  if (meters === null || meters === undefined) return <NotMeasured />;
+  const t = await getTranslations("stats");
+  const format = await getFormatter();
+  const value = format.number(meters / 1000, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  return <span className="whitespace-nowrap">{t("km", { value })}</span>;
+}
+
+/** Meters per second shown in km/h, or a dash when not measured. */
+export async function Kmh({ mps }: { mps: number | null | undefined }) {
+  if (mps === null || mps === undefined) return <NotMeasured />;
+  const t = await getTranslations("stats");
+  const format = await getFormatter();
+  const value = format.number(mps * 3.6, { maximumFractionDigits: 1 });
+  return <span className="whitespace-nowrap">{t("kmh", { value })}</span>;
+}
+
+/** A titled box around a map or chart. */
+export function MapCard({
+  title,
+  sub,
+  footer,
+  children,
+}: {
+  title: ReactNode;
+  sub?: ReactNode;
+  footer?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <figure className="space-y-2 rounded-xl border bg-card p-3">
+      <figcaption className="flex items-baseline justify-between gap-2 text-sm">
+        <span className="font-medium">{title}</span>
+        {sub && <span className="text-xs text-muted-foreground">{sub}</span>}
+      </figcaption>
+      {children}
+      {footer}
+    </figure>
+  );
 }
 
 export function NotMeasured() {

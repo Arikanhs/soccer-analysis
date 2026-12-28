@@ -45,6 +45,7 @@ export function openApiDocument() {
     MatchResponse: S.MatchResponse,
     EventListResponse: S.EventListResponse,
     StatsResponse: S.StatsResponse,
+    MatchHeatmapsResponse: S.MatchHeatmapsResponse,
     PlayerListResponse: S.PlayerListResponse,
     PlayerResponse: S.PlayerResponse,
     ImportListResponse: S.ImportListResponse,
@@ -118,6 +119,13 @@ export function openApiDocument() {
           responses: { "200": ok("StatsResponse"), ...errors, ...notFound },
         },
       },
+      "/matches/{matchId}/heatmaps": {
+        get: {
+          summary: "Where our players and the ball were: a grid of time shares per player",
+          parameters: [matchId],
+          responses: { "200": ok("MatchHeatmapsResponse"), ...errors, ...notFound },
+        },
+      },
       "/players": {
         get: {
           summary: "The roster, with matches played and goals",
@@ -126,7 +134,7 @@ export function openApiDocument() {
       },
       "/players/{playerId}": {
         get: {
-          summary: "One player: totals and match-by-match stats",
+          summary: "One player: totals, match-by-match stats, heatmap and touches",
           parameters: [pathParam("playerId", "Roster id, e.g. pl06")],
           responses: { "200": ok("PlayerResponse"), ...errors, ...notFound },
         },

@@ -105,6 +105,9 @@ def run_stats(match_id: str, *, log: Callable[[str], None] = print) -> Path:
     events = pq.read_table(ev_dir / EVENTS).to_pylist()
     summary = json.loads((ev_dir / SUMMARY).read_text())
     named = sorted(n for n in m["named"] if np.any((people.person == n) & (people.team == ours)))
+    from saha_ml.identity.roster import load_roster
+
+    rostered = {str(p["name"]) for p in load_roster()}  # their roster ids: slug(name)
 
     counts: dict[str, Counter[str]] = defaultdict(Counter)
     team_counts = {"us": Counter(), "opponent": Counter()}
@@ -210,7 +213,8 @@ def run_stats(match_id: str, *, log: Callable[[str], None] = print) -> Path:
             else dict.fromkeys(raw)
         )
         players.append(PlayerStats(
-            ref=f"us:{slug(name)}", team="us", player_id=None, observed_min=observed,
+            ref=f"us:{slug(name)}", team="us",
+            player_id=slug(name) if name in rostered else None, observed_min=observed,
             counts=CountStats(**raw), per44=RateStats(**per44),
             distance=DistanceStats(
                 scale=scale,

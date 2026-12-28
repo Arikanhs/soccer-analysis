@@ -1,0 +1,1 @@
+ALTER TABLE "players" ADD COLUMN "synthetic" boolean DEFAULT false NOT NULL;

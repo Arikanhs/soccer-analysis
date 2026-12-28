@@ -6,6 +6,9 @@ import type { ReactNode } from "react";
 import {
   ComingSoon,
   DemoBadge,
+  Km,
+  Kmh,
+  MapCard,
   MatchDate,
   Num,
   Percent,
@@ -13,6 +16,7 @@ import {
   ResultBadge,
   Section,
 } from "@/components/display";
+import { HeatLegend, HeatPitch } from "@/components/pitch";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -25,8 +29,8 @@ import {
 } from "@/components/ui/table";
 import { getDb } from "@/db/client";
 import { Link } from "@/i18n/navigation";
-import type { LineupEntry } from "@/lib/api-schemas";
-import { getMatch, getMatchStats, getTeam } from "@/lib/queries";
+import type { HeatGrid, LineupEntry } from "@/lib/api-schemas";
+import { getMatch, getMatchHeatmaps, getMatchStats, getTeam } from "@/lib/queries";
 import { siteTeamName } from "@/lib/site";
 
 type Props = { params: Promise<{ locale: string; matchId: string }> };
@@ -34,10 +38,11 @@ type Props = { params: Promise<{ locale: string; matchId: string }> };
 export default async function MatchPage({ params }: Props) {
   const { matchId } = await params;
   const db = getDb();
-  const [data, stats, team] = await Promise.all([
+  const [data, stats, team, heat] = await Promise.all([
     getMatch(db, matchId),
     getMatchStats(db, matchId),
     getTeam(db, siteTeamName()),
+    getMatchHeatmaps(db, matchId),
   ]);
   if (!data || !stats) notFound();
   const t = await getTranslations("match");
@@ -50,6 +55,25 @@ export default async function MatchPage({ params }: Props) {
   const ours = lineup.filter((p) => p.team === "us");
   const theirs = lineup.filter((p) => p.team === "opponent");
   const names = new Map(lineup.map((p) => [p.ref, p]));
+  const pct = (share: number) =>
+    t("cellShare", { value: format.number(share * 100, { maximumFractionDigits: 1 }) });
+  const minutes = (grid: HeatGrid) => t("seenFor", { value: Math.round(grid.seconds / 60) });
+  const peak = (grids: HeatGrid[]) => Math.max(0, ...grids.flatMap((g) => g.cells));
+  const legend = (max: number) => (
+    <HeatLegend
+      max={max}
+      low={t("less")}
+      high={t("more", { value: format.number(max * 100, { maximumFractionDigits: 1 }) })}
+    />
+  );
+  // a shared scale for the players' maps: the 95th percentile of their cells, so a keeper's
+  // hours in one goal don't pale everyone else's map (cells above it are drawn darkest)
+  const playersMax = heat
+    ? upper(
+        heat.players.flatMap((p) => p.grid.cells),
+        0.95,
+      )
+    : 0;
 
   return (
     <div className="space-y-8">
@@ -157,6 +181,97 @@ export default async function MatchPage({ params }: Props) {
             touches: tStats("touches"),
           }}
         />
+      </Section>
+
+      <Section title={t("running")}>
+        <RunningTable
+          rows={stats.players.filter((p) => p.team === "us")}
+          names={names}
+          labels={{
+            player: t("player"),
+            inView: tStats("inView"),
+            distanceMin: tStats("distanceMin"),
+            distanceEst: tStats("distanceEst"),
+            topSpeed: tStats("topSpeed"),
+            sprints: tStats("sprints"),
+          }}
+        />
+        <p className="text-xs text-muted-foreground">{t("distanceNote")}</p>
+      </Section>
+
+      <Section title={t("heatmaps")} aside={heat?.players.length ? legend(playersMax) : undefined}>
+        {heat && heat.team ? (
+          <div className="space-y-4">
+            <p className="text-sm text-muted-foreground">{t("heatmapsHelp")}</p>
+            <div className="grid gap-4 md:grid-cols-2">
+              {(
+                [
+                  [t("teamMap"), heat.team],
+                  [t("ballMap"), heat.ball],
+                ] as [string, HeatGrid | null][]
+              ).map(([title, grid]) =>
+                grid ? (
+                  <MapCard
+                    key={title}
+                    title={title}
+                    sub={minutes(grid)}
+                    footer={legend(peak([grid]))}
+                  >
+                    <HeatPitch
+                      pitch={heat.pitch}
+                      grid={grid}
+                      max={peak([grid])}
+                      label={title}
+                      cellTitle={pct}
+                    />
+                  </MapCard>
+                ) : null,
+              )}
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {heat.players.map((p) => {
+                const who = p.display_name ?? p.ref;
+                const run = stats.players.find((s) => s.ref === p.ref)?.distance;
+                return (
+                  <MapCard
+                    key={p.ref}
+                    title={
+                      p.player_id ? (
+                        <Link href={`/players/${p.player_id}`} className="hover:underline">
+                          {who}
+                        </Link>
+                      ) : (
+                        who
+                      )
+                    }
+                    sub={
+                      <>
+                        {minutes(p.grid)}
+                        {run?.minimum_m != null && (
+                          <>
+                            {" · ≥ "}
+                            <Km meters={run.minimum_m} />
+                          </>
+                        )}
+                      </>
+                    }
+                  >
+                    <HeatPitch
+                      pitch={heat.pitch}
+                      grid={p.grid}
+                      max={playersMax}
+                      label={who}
+                      cellTitle={pct}
+                    />
+                  </MapCard>
+                );
+              })}
+            </div>
+            <p className="text-xs text-muted-foreground">{t("attacking")}</p>
+          </div>
+        ) : (
+          <p className="text-muted-foreground">{t("noPositions")}</p>
+        )}
       </Section>
 
       <Section title={t("events")}>
@@ -349,6 +464,81 @@ function PlayerStatsTable({
                 </TableCell>
                 <TableCell className="text-right tabular-nums">
                   <Num value={c.touches} />
+                </TableCell>
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
+    </div>
+  );
+}
+
+/** The value below which `q` of the positive values fall. */
+function upper(values: number[], q: number): number {
+  const v = values.filter((x) => x > 0).sort((a, b) => a - b);
+  return v.length ? v[Math.min(v.length - 1, Math.floor(q * (v.length - 1)))]! : 0;
+}
+
+function RunningTable({
+  rows,
+  names,
+  labels,
+}: {
+  rows: PlayerStats[];
+  names: Map<string, LineupEntry>;
+  labels: Record<
+    "player" | "inView" | "distanceMin" | "distanceEst" | "topSpeed" | "sprints",
+    string
+  >;
+}) {
+  const sorted = [...rows].sort(
+    (a, b) => (b.distance.minimum_m ?? 0) - (a.distance.minimum_m ?? 0),
+  );
+  return (
+    <div className="overflow-x-auto rounded-xl border">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead className="sticky left-0 bg-background">{labels.player}</TableHead>
+            <TableHead className="text-right">{labels.distanceMin}</TableHead>
+            <TableHead className="text-right">{labels.distanceEst}</TableHead>
+            <TableHead className="text-right">{labels.inView}</TableHead>
+            <TableHead className="text-right">{labels.topSpeed}</TableHead>
+            <TableHead className="text-right">{labels.sprints}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {sorted.map((p) => {
+            const who = names.get(p.ref);
+            const d = p.distance;
+            return (
+              <TableRow key={p.ref}>
+                <TableCell className="sticky left-0 bg-background font-medium">
+                  {p.player_id ? (
+                    <Link href={`/players/${p.player_id}`} className="hover:underline">
+                      {who?.display_name ?? p.player_id}
+                    </Link>
+                  ) : (
+                    p.ref
+                  )}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  <Km meters={d.minimum_m} />
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  <Km meters={d.estimated_m} />
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  <Percent
+                    value={d.visibility_pct === null ? null : Math.round(d.visibility_pct)}
+                  />
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  <Kmh mps={d.top_speed_mps} />
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  <Num value={d.sprints} />
                 </TableCell>
               </TableRow>
             );

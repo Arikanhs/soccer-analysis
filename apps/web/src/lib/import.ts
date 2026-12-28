@@ -114,6 +114,7 @@ export async function importBundle(db: Db, raw: unknown): Promise<ImportResult> 
           shirtNumber: p.shirt_number,
           positions: p.positions,
           active: p.active,
+          synthetic: body.match?.synthetic ?? false,
         };
         await tx
           .insert(players)

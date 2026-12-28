@@ -1,12 +1,16 @@
+import type { PitchGeometry, PositionsDoc } from "@saha/contract";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import type { Db } from "@/db/client";
+import { players } from "@/db/schema";
 import { importBundle } from "@/lib/import";
 import {
   dataMode,
   getMatch,
   getMatchEvents,
+  getMatchHeatmaps,
   getPlayer,
+  HeatCounter,
   getTeam,
   listMatches,
   listPlayers,
@@ -77,6 +81,60 @@ describe("queries on the fixture matches", () => {
     expect(await getPlayer(db, "nobody")).toBeNull();
   });
 
+  it("maps where each of our players and the ball were", async () => {
+    const b = bundles()[0]!;
+    const res = (await getMatchHeatmaps(db, b.match.match_id))!;
+    const sum = (cells: number[]) => cells.reduce((n, v) => n + v, 0);
+    expect(res.team).not.toBeNull();
+    expect(res.ball).not.toBeNull();
+    expect(sum(res.team!.cells)).toBeCloseTo(1, 3);
+    expect(res.team!.cells).toHaveLength(res.team!.cols * res.team!.rows);
+    expect(res.players.length).toBeGreaterThan(0);
+    for (const p of res.players) {
+      expect(p.ref.startsWith("us:")).toBe(true);
+      expect(sum(p.grid.cells)).toBeCloseTo(1, 3);
+    }
+    const seconds = res.players.map((p) => p.grid.seconds);
+    expect(seconds).toEqual([...seconds].sort((x, y) => y - x));
+    expect(await getMatchHeatmaps(db, "no-such-match")).toBeNull();
+  });
+
+  it("gives a player's heatmap over their matches and every touch credited to them", async () => {
+    const id = bundles()[0]!.stats.players.find((p) => p.player_id)!.player_id!;
+    const res = (await getPlayer(db, id))!;
+    expect(res.pitch).not.toBeNull();
+    expect(res.heatmap!.cells.reduce((n, v) => n + v, 0)).toBeCloseTo(1, 3);
+    const touches = bundles().flatMap((b) => {
+      const ref = b.stats.players.find((p) => p.player_id === id)?.ref;
+      return b.events.events.filter((e) => e.type === "touch" && ref && e.player === ref);
+    });
+    expect(res.touches).toHaveLength(touches.length);
+  });
+
+  it("bins positions by where they are on the pitch, weighted by time", () => {
+    const pitch = bundles()[0]!.match.pitch as PitchGeometry;
+    const heat = new HeatCounter(pitch, 2, 1);
+    const doc = {
+      schema_version: "0.1.0",
+      match_id: "m",
+      fps: 2,
+      periods: [
+        {
+          period: 1,
+          t0: 0,
+          n_samples: 3,
+          tracks: [
+            { ref: "us:a", start: 0, x: [1, null, pitch.length_m - 1], y: [1, null, 1] },
+            { ref: "us:b", start: 0, x: [1], y: [1] },
+          ],
+        },
+      ],
+    } as PositionsDoc;
+    const grid = heat.add(doc, new Set(["us:a"])).grid()!;
+    expect(grid.cells).toEqual([0.5, 0.5]);
+    expect(grid.seconds).toBe(1);
+  });
+
   it("counts matches and goals for every roster player", async () => {
     const res = await listPlayers(db);
     expect(res.players).toHaveLength(bundles()[0]!.roster!.players.length);
@@ -101,6 +159,17 @@ describe("data mode", () => {
     const player = (await getPlayer(db, "pl06"))!;
     expect(player.matches.map((m) => m.match.match_id)).toEqual(["2026-12-02"]);
     expect((await getTeam(db)).record.played).toBe(1);
+    // the demo roster's players are hidden unless they played a real match; a real roster
+    // player who hasn't played yet isn't
+    const extra = { positions: [] as string[], active: true, shirtNumber: null };
+    await db.insert(players).values([
+      { playerId: "demo-bench", displayName: "Demo Bench", synthetic: true, ...extra },
+      { playerId: "bench", displayName: "On The Bench", ...extra },
+    ]);
+    const listed = (await listPlayers(db)).players.map((p) => p.player_id);
+    expect(listed).not.toContain("demo-bench");
+    expect(listed).toContain("bench");
+    expect(listed).toContain("pl06");
   });
 });
 

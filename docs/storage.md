@@ -32,6 +32,7 @@ data/
     track/tracklets.parquet   one row per tracklet: span and role
     track/ball.parquet        the ball per frame: seen, filled in across a short gap, or in_gap (from the detector and the ball model's dots)
     track/track.json          settings and counts
+    publish/*.json            saha publish: roster, match, events, stats, positions as sent to the website
     review/coverage.mp4       colour-coded review video
     review/tracks*.mp4        saha render tracks: boxes, track ids, roles, ball
   datasets/<YYYY-MM-DD>_<name>/   saha sample-frames: images/, manifest.csv, dataset.json

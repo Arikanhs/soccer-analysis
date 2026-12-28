@@ -42,6 +42,8 @@ export const players = pgTable("players", {
   shirtNumber: smallint("shirt_number"),
   positions: text("positions").array().notNull(),
   active: boolean("active").notNull(),
+  /** Came with the fixture matches' roster: hidden once real matches exist. */
+  synthetic: boolean("synthetic").notNull().default(false),
   updatedAt: updatedAt(),
 });
 

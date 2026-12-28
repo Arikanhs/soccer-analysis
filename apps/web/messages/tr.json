@@ -10,7 +10,10 @@
     "admin": "Yönetim",
     "language": "Dil",
     "logout": "Çıkış",
-    "role": { "admin": "Yönetici", "player": "Oyuncu" },
+    "role": {
+      "admin": "Yönetici",
+      "player": "Oyuncu"
+    },
     "menu": "Menü"
   },
   "demo": {
@@ -26,8 +29,16 @@
     "vs": "–"
   },
   "result": {
-    "short": { "win": "G", "draw": "B", "loss": "M" },
-    "long": { "win": "Galibiyet", "draw": "Beraberlik", "loss": "Mağlubiyet" }
+    "short": {
+      "win": "G",
+      "draw": "B",
+      "loss": "M"
+    },
+    "long": {
+      "win": "Galibiyet",
+      "draw": "Beraberlik",
+      "loss": "Mağlubiyet"
+    }
   },
   "home": {
     "record": "Sezon",
@@ -67,8 +78,20 @@
     "player": "Oyuncu",
     "events": "Olaylar",
     "eventCount": "{count, plural, one {# olay} other {# olay}}",
-    "visualsSoon": "Olay zaman çizelgesi, video anları ve saha haritaları",
-    "notFound": "Bu maç bulunamadı."
+    "visualsSoon": "Olay zaman çizelgesi, video anları ve pas haritaları",
+    "notFound": "Bu maç bulunamadı.",
+    "heatmaps": "Sahada nerede oynadık",
+    "heatmapsHelp": "Görüntüdeyken sahanın her bölümünde geçen zamanın payı; iki devrede de sağa hücum edecek şekilde çevrildi. Koyu renk daha çok zaman demek; bir hücrenin üzerine gelince payı görünür. Oyuncular aynı ölçeği paylaşır, haritaları karşılaştırılabilir.",
+    "teamMap": "Takımımız",
+    "ballMap": "Top",
+    "attacking": "Hücum yönümüz →",
+    "seenFor": "{value} dk görüldü",
+    "cellShare": "Zamanın %{value}'i",
+    "less": "daha az zaman",
+    "more": "daha çok (bir hücrede %{value})",
+    "noPositions": "Bu maç için konum verisi yayımlanmadı.",
+    "distanceNote": "Mesafe: en az kameranın gördüğü kadar, artı 30 sn'ye kadar boşluklarda düz çizgiler. Tahmin yalnızca zamanının %60'ı veya fazlasında görüntüde olan oyuncular için verilir. Saha ölçüleri metreyle değil adımla ölçüldü; buradaki her metre tahminidir.",
+    "running": "Koşu"
   },
   "players": {
     "title": "Oyuncular",
@@ -87,8 +110,16 @@
     "observedHelp": "Oyuncunun sahada olduğu ve görüntünün iyi olduğu süre.",
     "byMatch": "Maç maç",
     "noMatches": "Bu oyuncunun henüz maçı yok.",
-    "visualsSoon": "Öncelikli istatistik kartı, radar, topla buluştuğu alanlar ve pas haritası",
-    "notFound": "Bu oyuncu bulunamadı."
+    "visualsSoon": "Öncelikli istatistik kartı, radar ve pas haritası",
+    "notFound": "Bu oyuncu bulunamadı.",
+    "running": "Koşu",
+    "distanceTotal": "Mesafe (en az, tüm maçlar)",
+    "maps": "Isı haritası ve topla buluşmalar",
+    "heatmap": "Isı haritası",
+    "touchMap": "Topla buluştuğu yerler",
+    "touchCount": "{count} topla buluşma; izlemek için birine tıkla",
+    "touchTitle": "{date}, {period}. devre, {time}: YouTube'da izle",
+    "noMaps": "Bu oyuncu için henüz konum verisi yayımlanmadı."
   },
   "stats": {
     "touches": "Topla buluşma",
@@ -106,7 +137,14 @@
     "passesShort": "Pas (isabetli/toplam)",
     "dribblesShort": "Çalım (başarılı/deneme)",
     "tacklesShort": "Müdahale (başarılı/deneme)",
-    "minutes": "Dk"
+    "minutes": "Dk",
+    "distanceMin": "Mesafe (en az)",
+    "distanceEst": "Mesafe (tahmin)",
+    "topSpeed": "En yüksek hız",
+    "sprints": "Sprint",
+    "inView": "Görüntüde",
+    "km": "{value} km",
+    "kmh": "{value} km/sa"
   },
   "positions": {
     "goalkeeper": "Kaleci",
@@ -114,7 +152,10 @@
     "midfielder": "Orta saha",
     "forward": "Forvet"
   },
-  "role": { "outfield": "Saha oyuncusu", "goalkeeper": "Kaleci" },
+  "role": {
+    "outfield": "Saha oyuncusu",
+    "goalkeeper": "Kaleci"
+  },
   "eventType": {
     "touch": "Topla buluşma",
     "pass": "Pas",

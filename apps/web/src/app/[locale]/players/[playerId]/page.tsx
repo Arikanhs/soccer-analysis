@@ -1,8 +1,20 @@
-import { getTranslations } from "next-intl/server";
+import { getFormatter, getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
-import { ComingSoon, MatchDate, Num, Ratio, ResultBadge, Section } from "@/components/display";
+import {
+  ComingSoon,
+  Km,
+  Kmh,
+  MapCard,
+  MatchDate,
+  Num,
+  Percent,
+  Ratio,
+  ResultBadge,
+  Section,
+} from "@/components/display";
+import { HeatLegend, HeatPitch, TouchPitch } from "@/components/pitch";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -27,8 +39,30 @@ export default async function PlayerPage({ params }: Props) {
   const tStats = await getTranslations("stats");
   const tPos = await getTranslations("positions");
   const tPlayers = await getTranslations("players");
+  const tMatch = await getTranslations("match");
+  const format = await getFormatter();
   const { player, totals } = data;
   const c = totals.counts;
+  const runs = data.matches.map((m) => m.distance);
+  const known = <T,>(values: (T | null)[]) => values.filter((v): v is T => v !== null);
+  const distances = known(runs.map((d) => d.minimum_m));
+  const speeds = known(runs.map((d) => d.top_speed_mps));
+  const sprints = known(runs.map((d) => d.sprints));
+  const running: [string, ReactNode][] = [
+    [
+      t("distanceTotal"),
+      <Km key="d" meters={distances.length ? distances.reduce((a, b) => a + b, 0) : null} />,
+    ],
+    [tStats("topSpeed"), <Kmh key="v" mps={speeds.length ? Math.max(...speeds) : null} />],
+    [
+      tStats("sprints"),
+      <Num key="s" value={sprints.length ? sprints.reduce((a, b) => a + b, 0) : null} />,
+    ],
+  ];
+  const heatMax = data.heatmap ? Math.max(0, ...data.heatmap.cells) : 0;
+  const dates = new Map(data.matches.map((m) => [m.match.match_id, m.match.date]));
+  const clock = (s: number) =>
+    `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
   const isKeeper = player.positions.includes("goalkeeper");
 
   const tiles: [string, ReactNode][] = [
@@ -86,6 +120,136 @@ export default async function PlayerPage({ params }: Props) {
             </dl>
           </CardContent>
         </Card>
+      </Section>
+
+      <Section title={t("running")}>
+        <Card>
+          <CardContent className="space-y-3">
+            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {running.map(([label, value]) => (
+                <div key={label} className="rounded-lg bg-secondary/60 p-3">
+                  <dt className="text-xs text-muted-foreground">{label}</dt>
+                  <dd className="font-heading text-xl font-semibold tabular-nums">{value}</dd>
+                </div>
+              ))}
+            </dl>
+            <p className="text-xs text-muted-foreground">{tMatch("distanceNote")}</p>
+          </CardContent>
+        </Card>
+        {data.matches.length > 0 && (
+          <div className="overflow-x-auto rounded-xl border">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{tPlayers("matchesPlayed")}</TableHead>
+                  <TableHead className="text-right">{tStats("distanceMin")}</TableHead>
+                  <TableHead className="text-right">{tStats("distanceEst")}</TableHead>
+                  <TableHead className="text-right">{tStats("inView")}</TableHead>
+                  <TableHead className="text-right">{tStats("topSpeed")}</TableHead>
+                  <TableHead className="text-right">{tStats("sprints")}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {data.matches.map((m) => (
+                  <TableRow key={m.match.match_id}>
+                    <TableCell>
+                      <Link
+                        href={`/matches/${m.match.match_id}`}
+                        className="flex items-center gap-2 hover:underline"
+                      >
+                        <ResultBadge result={m.match.result} />
+                        <span className="whitespace-nowrap">
+                          <MatchDate date={m.match.date} style="short" />
+                        </span>
+                        <span className="truncate text-muted-foreground">
+                          {m.match.opponent.name}
+                        </span>
+                      </Link>
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      <Km meters={m.distance.minimum_m} />
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      <Km meters={m.distance.estimated_m} />
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      <Percent
+                        value={
+                          m.distance.visibility_pct === null
+                            ? null
+                            : Math.round(m.distance.visibility_pct)
+                        }
+                      />
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      <Kmh mps={m.distance.top_speed_mps} />
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      <Num value={m.distance.sprints} />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+      </Section>
+
+      <Section title={t("maps")}>
+        {data.pitch && (data.heatmap || data.touches.length) ? (
+          <div className="grid gap-4 lg:grid-cols-2">
+            {data.heatmap && (
+              <MapCard
+                title={t("heatmap")}
+                sub={tMatch("seenFor", { value: Math.round(data.heatmap.seconds / 60) })}
+                footer={
+                  <HeatLegend
+                    max={heatMax}
+                    low={tMatch("less")}
+                    high={tMatch("more", {
+                      value: format.number(heatMax * 100, { maximumFractionDigits: 1 }),
+                    })}
+                  />
+                }
+              >
+                <HeatPitch
+                  pitch={data.pitch}
+                  grid={data.heatmap}
+                  max={heatMax}
+                  label={t("heatmap")}
+                  cellTitle={(share) =>
+                    tMatch("cellShare", {
+                      value: format.number(share * 100, { maximumFractionDigits: 1 }),
+                    })
+                  }
+                />
+              </MapCard>
+            )}
+            <MapCard
+              title={t("touchMap")}
+              sub={t("touchCount", { count: data.touches.length })}
+              footer={<p className="text-xs text-muted-foreground">{tMatch("attacking")}</p>}
+            >
+              <TouchPitch
+                pitch={data.pitch}
+                touches={data.touches}
+                label={t("touchMap")}
+                touchTitle={(tp) =>
+                  t("touchTitle", {
+                    date: format.dateTime(new Date(`${dates.get(tp.match_id)}T00:00:00Z`), {
+                      day: "numeric",
+                      month: "short",
+                    }),
+                    period: tp.period,
+                    time: clock(tp.t),
+                  })
+                }
+              />
+            </MapCard>
+          </div>
+        ) : (
+          <p className="text-muted-foreground">{t("noMaps")}</p>
+        )}
       </Section>
 
       <Section title={t("byMatch")}>

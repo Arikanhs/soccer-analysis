@@ -5,25 +5,44 @@
  * Synthetic (fixture) matches and real ones are never mixed: once any real match exists, the
  * synthetic ones disappear from every query ("data mode").
  */
-import { EventType, type CountStats, type MatchEvent, type RosterPlayer } from "@saha/contract";
+import {
+  EventType,
+  type CountStats,
+  type MatchEvent,
+  type PitchGeometry,
+  type PositionsDoc,
+  type RosterPlayer,
+} from "@saha/contract";
 import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
 
 import type { Db } from "@/db/client";
-import { events, matches, matchParticipants, playerMatchStats, players, team } from "@/db/schema";
+import {
+  events,
+  matches,
+  matchParticipants,
+  matchPositions,
+  playerMatchStats,
+  players,
+  team,
+} from "@/db/schema";
 
 import type {
   DataMode,
   EventCount,
   EventListResponse,
+  HeatGrid,
   ImportListResponse,
   LineupEntry,
+  MatchHeatmapsResponse,
   MatchListResponse,
   MatchResponse,
   MatchSummary,
   PlayerListResponse,
+  PlayerHeat,
   PlayerResponse,
   Result,
   TeamResponse,
+  TouchPoint,
 } from "./api-schemas";
 
 const COUNT_KEYS = [
@@ -222,16 +241,28 @@ export async function listPlayers(db: Db): Promise<PlayerListResponse> {
     .from(playerMatchStats)
     .innerJoin(matches, eq(matches.matchId, playerMatchStats.matchId))
     .where(inMode(mode));
+  // with real matches, the demo roster's made-up players are hidden (unless one played a real match)
+  const real = new Set(
+    (
+      await db
+        .select({ playerId: matchParticipants.playerId })
+        .from(matchParticipants)
+        .innerJoin(matches, eq(matches.matchId, matchParticipants.matchId))
+        .where(eq(matches.synthetic, false))
+    ).map((a) => a.playerId),
+  );
   return {
     data_mode: mode,
-    players: roster.map((p) => {
-      const mine = played.filter((r) => r.playerId === p.playerId);
-      return {
-        ...rosterPlayer(p),
-        matches_played: mine.length,
-        goals: sumCounts(mine.map((r) => r.counts)).goals,
-      };
-    }),
+    players: roster
+      .filter((p) => mode === "demo" || !p.synthetic || real.has(p.playerId))
+      .map((p) => {
+        const mine = played.filter((r) => r.playerId === p.playerId);
+        return {
+          ...rosterPlayer(p),
+          matches_played: mine.length,
+          goals: sumCounts(mine.map((r) => r.counts)).goals,
+        };
+      }),
   };
 }
 
@@ -243,6 +274,109 @@ function rosterPlayer(p: typeof players.$inferSelect): RosterPlayer {
     positions: p.positions as RosterPlayer["positions"],
     active: p.active,
   };
+}
+
+/** Nominal heatmap cell: the pitch is split into cells of about this size. */
+export const HEAT_CELL_M = 2;
+
+export function heatSize(pitch: PitchGeometry): { cols: number; rows: number } {
+  return {
+    cols: Math.max(1, Math.round(pitch.length_m / HEAT_CELL_M)),
+    rows: Math.max(1, Math.round(pitch.width_m / HEAT_CELL_M)),
+  };
+}
+
+/** Seconds spent in each cell by `refs` (time-weighted, so matches at other rates add up). */
+export class HeatCounter {
+  readonly seconds: number[];
+  total = 0;
+  constructor(
+    readonly pitch: PitchGeometry,
+    readonly cols: number,
+    readonly rows: number,
+  ) {
+    this.seconds = new Array<number>(cols * rows).fill(0);
+  }
+
+  add(doc: PositionsDoc, refs: Set<string>): this {
+    const { length_m: L, width_m: W } = this.pitch;
+    const dt = 1 / doc.fps;
+    for (const period of doc.periods) {
+      for (const track of period.tracks) {
+        if (!refs.has(track.ref)) continue;
+        for (let i = 0; i < track.x.length; i++) {
+          const x = track.x[i];
+          const y = track.y[i];
+          if (x === null || y === null || x === undefined || y === undefined) continue;
+          const c = Math.min(this.cols - 1, Math.max(0, Math.floor((x / L) * this.cols)));
+          const r = Math.min(this.rows - 1, Math.max(0, Math.floor((y / W) * this.rows)));
+          this.seconds[r * this.cols + c]! += dt;
+          this.total += dt;
+        }
+      }
+    }
+    return this;
+  }
+
+  grid(): HeatGrid | null {
+    if (this.total <= 0) return null;
+    return {
+      cols: this.cols,
+      rows: this.rows,
+      seconds: Math.round(this.total),
+      cells: this.seconds.map((v) => Math.round((v / this.total) * 1e5) / 1e5),
+    };
+  }
+}
+
+export async function getMatchHeatmaps(
+  db: Db,
+  matchId: string,
+): Promise<MatchHeatmapsResponse | null> {
+  const row = await matchRow(db, matchId);
+  if (!row) return null;
+  const pitch = row.doc.pitch;
+  const { cols, rows } = heatSize(pitch);
+  const out: MatchHeatmapsResponse = {
+    match_id: matchId,
+    pitch,
+    cell_m: HEAT_CELL_M,
+    team: null,
+    ball: null,
+    players: [],
+  };
+  const [pos] = await db
+    .select({ doc: matchPositions.doc })
+    .from(matchPositions)
+    .where(eq(matchPositions.matchId, matchId));
+  if (!pos) return out;
+  const ours = row.doc.participants.filter((p) => p.team === "us");
+  const ids = ours.flatMap((p) => (p.player_id ? [p.player_id] : []));
+  const names = new Map(
+    (ids.length
+      ? await db
+          .select({ id: players.playerId, name: players.displayName })
+          .from(players)
+          .where(inArray(players.playerId, ids))
+      : []
+    ).map((r) => [r.id, r.name]),
+  );
+  const heat = (refs: string[]) => new HeatCounter(pitch, cols, rows).add(pos.doc, new Set(refs));
+  out.team = heat(ours.map((p) => p.ref)).grid();
+  out.ball = heat(["ball"]).grid();
+  const each: PlayerHeat[] = [];
+  for (const p of ours) {
+    const grid = heat([p.ref]).grid();
+    if (grid)
+      each.push({
+        ref: p.ref,
+        player_id: p.player_id,
+        display_name: p.player_id ? (names.get(p.player_id) ?? null) : null,
+        grid,
+      });
+  }
+  out.players = each.sort((a, b) => b.grid.seconds - a.grid.seconds);
+  return out;
 }
 
 export async function getPlayer(db: Db, playerId: string): Promise<PlayerResponse | null> {
@@ -262,6 +396,47 @@ export async function getPlayer(db: Db, playerId: string): Promise<PlayerRespons
     )
     .where(and(eq(playerMatchStats.playerId, playerId), inMode(mode)))
     .orderBy(desc(matches.date), asc(matches.matchId));
+  const ids = rows.map((r) => r.match.matchId);
+  const refOf = new Map(rows.map((r) => [r.match.matchId, r.stats.ref]));
+  const pitch = rows[0]?.match.doc.pitch ?? null;
+  let heatmap: HeatGrid | null = null;
+  const touches: TouchPoint[] = [];
+  if (pitch && ids.length) {
+    const { cols, rows: nRows } = heatSize(pitch);
+    const heat = new HeatCounter(pitch, cols, nRows);
+    const docs = await db
+      .select({ matchId: matchPositions.matchId, doc: matchPositions.doc })
+      .from(matchPositions)
+      .where(inArray(matchPositions.matchId, ids));
+    for (const d of docs) heat.add(d.doc, new Set([refOf.get(d.matchId)!]));
+    heatmap = heat.grid();
+    const evs = await db
+      .select({ matchId: events.matchId, doc: events.doc })
+      .from(events)
+      .where(
+        and(
+          inArray(events.matchId, ids),
+          eq(events.type, "touch"),
+          inArray(events.player, [...new Set(refOf.values())]),
+        ),
+      )
+      .orderBy(asc(events.matchId), asc(events.seq));
+    const docOf = new Map(rows.map((r) => [r.match.matchId, r.match.doc]));
+    for (const { matchId, doc } of evs) {
+      const e = doc as MatchEvent;
+      const period = docOf.get(matchId)?.periods.find((p) => p.period === e.period);
+      if (e.player !== refOf.get(matchId) || e.x === null || e.y === null || !period) continue;
+      touches.push({
+        match_id: matchId,
+        x: e.x,
+        y: e.y,
+        period: e.period,
+        t: e.t,
+        youtube_id: period.youtube_id,
+        youtube_t: e.youtube_t,
+      });
+    }
+  }
   return {
     data_mode: mode,
     player: rosterPlayer(p),
@@ -278,6 +453,9 @@ export async function getPlayer(db: Db, playerId: string): Promise<PlayerRespons
       counts: r.stats.counts,
       distance: r.stats.distance,
     })),
+    pitch,
+    heatmap,
+    touches,
   };
 }
 

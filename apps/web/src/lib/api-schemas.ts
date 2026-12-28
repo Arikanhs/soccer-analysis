@@ -9,6 +9,7 @@ import {
   EventType,
   MatchDoc,
   MatchEvent,
+  PitchGeometry,
   PlayingPosition,
   Role,
   RosterPlayer,
@@ -125,6 +126,49 @@ export const PlayerMatch = z.object({
 });
 export type PlayerMatch = z.infer<typeof PlayerMatch>;
 
+export const HeatGrid = z
+  .object({
+    cols: z.number().int().describe("Cells along the length, from our goal (x = 0)"),
+    rows: z.number().int().describe("Cells across the width, from the camera's side (y = 0)"),
+    seconds: z.number().describe("Time behind the map: position samples in view"),
+    cells: z
+      .array(z.number())
+      .describe(
+        "Share of that time in each cell (sums to 1), row by row; cells split the pitch evenly",
+      ),
+  })
+  .describe("Where someone was, in the frame where we attack toward +x");
+export type HeatGrid = z.infer<typeof HeatGrid>;
+
+export const TouchPoint = z.object({
+  match_id: z.string(),
+  x: z.number(),
+  y: z.number(),
+  period: z.number().int(),
+  t: z.number().describe("Seconds since the period's kickoff"),
+  youtube_id: z.string(),
+  youtube_t: z.number(),
+});
+export type TouchPoint = z.infer<typeof TouchPoint>;
+
+export const PlayerHeat = z.object({
+  ref: z.string(),
+  player_id: z.string().nullable(),
+  display_name: z.string().nullable(),
+  grid: HeatGrid,
+});
+export type PlayerHeat = z.infer<typeof PlayerHeat>;
+
+export const MatchHeatmapsResponse = z.object({
+  match_id: z.string(),
+  pitch: PitchGeometry,
+  cell_m: z.number().describe("Nominal cell size"),
+  team: HeatGrid.nullable().describe("Our named players together"),
+  ball: HeatGrid.nullable(),
+  players: z.array(PlayerHeat).describe("Our players with positions, most time first"),
+});
+export type MatchHeatmapsResponse = z.infer<typeof MatchHeatmapsResponse>;
+
 export const PlayerResponse = z.object({
   data_mode: DataMode,
   player: RosterPlayer,
@@ -134,6 +178,9 @@ export const PlayerResponse = z.object({
     counts: CountStats.describe("Sums over the matches; null where no match has a value"),
   }),
   matches: z.array(PlayerMatch),
+  pitch: PitchGeometry.nullable().describe("The latest match's pitch, for the maps"),
+  heatmap: HeatGrid.nullable().describe("Over every match with positions"),
+  touches: z.array(TouchPoint).describe("Every touch credited to the player, for the touch map"),
 });
 export type PlayerResponse = z.infer<typeof PlayerResponse>;
 
