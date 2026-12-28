@@ -116,16 +116,6 @@ export const PlayerListResponse = z.object({
 });
 export type PlayerListResponse = z.infer<typeof PlayerListResponse>;
 
-export const PlayerMatch = z.object({
-  match: MatchSummary,
-  ref: z.string(),
-  role: Role,
-  observed_min: z.number(),
-  counts: CountStats,
-  distance: DistanceStats,
-});
-export type PlayerMatch = z.infer<typeof PlayerMatch>;
-
 export const HeatGrid = z
   .object({
     cols: z.number().int().describe("Cells along the length, from our goal (x = 0)"),
@@ -150,6 +140,17 @@ export const TouchPoint = z.object({
   youtube_t: z.number(),
 });
 export type TouchPoint = z.infer<typeof TouchPoint>;
+
+export const PlayerMatch = z.object({
+  match: MatchSummary,
+  ref: z.string(),
+  role: Role,
+  observed_min: z.number(),
+  counts: CountStats,
+  distance: DistanceStats,
+  heatmap: HeatGrid.nullable().describe("This match only"),
+});
+export type PlayerMatch = z.infer<typeof PlayerMatch>;
 
 export const PlayerHeat = z.object({
   ref: z.string(),

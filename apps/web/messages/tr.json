@@ -119,7 +119,9 @@
     "touchMap": "Topla buluştuğu yerler",
     "touchCount": "{count} topla buluşma; izlemek için birine tıkla",
     "touchTitle": "{date}, {period}. devre, {time}: YouTube'da izle",
-    "noMaps": "Bu oyuncu için henüz konum verisi yayımlanmadı."
+    "noMaps": "Bu oyuncu için henüz konum verisi yayımlanmadı.",
+    "allMatches": "Tüm maçlar",
+    "mapsFor": "Haritalar"
   },
   "stats": {
     "touches": "Topla buluşma",

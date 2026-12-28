@@ -400,6 +400,7 @@ export async function getPlayer(db: Db, playerId: string): Promise<PlayerRespons
   const refOf = new Map(rows.map((r) => [r.match.matchId, r.stats.ref]));
   const pitch = rows[0]?.match.doc.pitch ?? null;
   let heatmap: HeatGrid | null = null;
+  const perMatch = new Map<string, HeatGrid | null>();
   const touches: TouchPoint[] = [];
   if (pitch && ids.length) {
     const { cols, rows: nRows } = heatSize(pitch);
@@ -408,7 +409,11 @@ export async function getPlayer(db: Db, playerId: string): Promise<PlayerRespons
       .select({ matchId: matchPositions.matchId, doc: matchPositions.doc })
       .from(matchPositions)
       .where(inArray(matchPositions.matchId, ids));
-    for (const d of docs) heat.add(d.doc, new Set([refOf.get(d.matchId)!]));
+    for (const d of docs) {
+      const refs = new Set([refOf.get(d.matchId)!]);
+      heat.add(d.doc, refs);
+      perMatch.set(d.matchId, new HeatCounter(pitch, cols, nRows).add(d.doc, refs).grid());
+    }
     heatmap = heat.grid();
     const evs = await db
       .select({ matchId: events.matchId, doc: events.doc })
@@ -452,6 +457,7 @@ export async function getPlayer(db: Db, playerId: string): Promise<PlayerRespons
       observed_min: r.stats.observedMin,
       counts: r.stats.counts,
       distance: r.stats.distance,
+      heatmap: perMatch.get(r.match.matchId) ?? null,
     })),
     pitch,
     heatmap,

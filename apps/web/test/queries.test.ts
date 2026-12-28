@@ -109,6 +109,11 @@ describe("queries on the fixture matches", () => {
       return b.events.events.filter((e) => e.type === "touch" && ref && e.player === ref);
     });
     expect(res.touches).toHaveLength(touches.length);
+    for (const m of res.matches) {
+      expect(m.heatmap!.cells.reduce((n, v) => n + v, 0)).toBeCloseTo(1, 3);
+    }
+    const perMatch = res.matches.reduce((n, m) => n + m.heatmap!.seconds, 0);
+    expect(Math.abs(perMatch - res.heatmap!.seconds)).toBeLessThanOrEqual(res.matches.length);
   });
 
   it("bins positions by where they are on the pitch, weighted by time", () => {

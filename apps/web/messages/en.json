@@ -119,7 +119,9 @@
     "touchMap": "Touch map",
     "touchCount": "{count, plural, one {# touch} other {# touches}}; click one to watch it",
     "touchTitle": "{date}, half {period}, {time}: watch on YouTube",
-    "noMaps": "No positions have been published for this player yet."
+    "noMaps": "No positions have been published for this player yet.",
+    "allMatches": "All matches",
+    "mapsFor": "Maps for"
   },
   "stats": {
     "touches": "Touches",

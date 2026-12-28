@@ -29,10 +29,14 @@ import { getDb } from "@/db/client";
 import { Link } from "@/i18n/navigation";
 import { getPlayer } from "@/lib/queries";
 
-type Props = { params: Promise<{ locale: string; playerId: string }> };
+type Props = {
+  params: Promise<{ locale: string; playerId: string }>;
+  searchParams: Promise<{ match?: string }>;
+};
 
-export default async function PlayerPage({ params }: Props) {
+export default async function PlayerPage({ params, searchParams }: Props) {
   const { playerId } = await params;
+  const { match: picked } = await searchParams;
   const data = await getPlayer(getDb(), playerId);
   if (!data) notFound();
   const t = await getTranslations("player");
@@ -59,7 +63,15 @@ export default async function PlayerPage({ params }: Props) {
       <Num key="s" value={sprints.length ? sprints.reduce((a, b) => a + b, 0) : null} />,
     ],
   ];
-  const heatMax = data.heatmap ? Math.max(0, ...data.heatmap.cells) : 0;
+  // the maps: every match together, or one picked with ?match=<id>
+  const one = data.matches.find((m) => m.match.match_id === picked);
+  const heatmap = one ? one.heatmap : data.heatmap;
+  const touches = one ? data.touches.filter((tp) => tp.match_id === picked) : data.touches;
+  const heatMax = heatmap ? Math.max(0, ...heatmap.cells) : 0;
+  const chip = (active: boolean) =>
+    `rounded-full border px-3 py-1 text-sm whitespace-nowrap ${
+      active ? "border-primary bg-primary text-primary-foreground" : "hover:bg-secondary"
+    }`;
   const dates = new Map(data.matches.map((m) => [m.match.match_id, m.match.date]));
   const clock = (s: number) =>
     `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -196,12 +208,29 @@ export default async function PlayerPage({ params }: Props) {
       </Section>
 
       <Section title={t("maps")}>
-        {data.pitch && (data.heatmap || data.touches.length) ? (
+        {data.matches.length > 1 && (
+          <nav aria-label={t("mapsFor")} className="flex flex-wrap gap-2">
+            <Link href={`/players/${playerId}`} scroll={false} className={chip(!one)}>
+              {t("allMatches")}
+            </Link>
+            {data.matches.map((m) => (
+              <Link
+                key={m.match.match_id}
+                href={`/players/${playerId}?match=${m.match.match_id}`}
+                scroll={false}
+                className={chip(one?.match.match_id === m.match.match_id)}
+              >
+                <MatchDate date={m.match.date} style="short" /> · {m.match.opponent.name}
+              </Link>
+            ))}
+          </nav>
+        )}
+        {data.pitch && (heatmap || touches.length) ? (
           <div className="grid gap-4 lg:grid-cols-2">
-            {data.heatmap && (
+            {heatmap && (
               <MapCard
                 title={t("heatmap")}
-                sub={tMatch("seenFor", { value: Math.round(data.heatmap.seconds / 60) })}
+                sub={tMatch("seenFor", { value: Math.round(heatmap.seconds / 60) })}
                 footer={
                   <HeatLegend
                     max={heatMax}
@@ -214,7 +243,7 @@ export default async function PlayerPage({ params }: Props) {
               >
                 <HeatPitch
                   pitch={data.pitch}
-                  grid={data.heatmap}
+                  grid={heatmap}
                   max={heatMax}
                   label={t("heatmap")}
                   cellTitle={(share) =>
@@ -227,12 +256,12 @@ export default async function PlayerPage({ params }: Props) {
             )}
             <MapCard
               title={t("touchMap")}
-              sub={t("touchCount", { count: data.touches.length })}
+              sub={t("touchCount", { count: touches.length })}
               footer={<p className="text-xs text-muted-foreground">{tMatch("attacking")}</p>}
             >
               <TouchPitch
                 pitch={data.pitch}
-                touches={data.touches}
+                touches={touches}
                 label={t("touchMap")}
                 touchTitle={(tp) =>
                   t("touchTitle", {
