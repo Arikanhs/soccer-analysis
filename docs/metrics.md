@@ -72,6 +72,14 @@ Labeled: 426 keypoints, 48 frames.
 | 2026-12-27 | identity stage (head, grouped by head-round5), our team | 321414 boxes, 12 people | 59.2 | 96.9 | 59.2 | 93.3 | the captain's corrections: 3 actions; our team: 12 people in 28 groups; names by look (head-clips) and shirt number on every box, the reader taught our shirts; 10 only where the look agrees |
 | 2026-12-27 | identity stage (head, grouped by head-round5), our team | 318324 boxes, 11 people | 59.5 | 97.3 | 59.5 | 93.8 | the captain's corrections: 3 actions; our team: 11 people in 28 groups; names by look (head-clips) and shirt number on every box, the reader taught our shirts; 10 only where the look agrees |
 
+### 2026-10-21: the captain's passes (touches checked for team and name only)
+
+Labeled: 4 minutes, 117 touches, 28 passes, 0 shots.
+
+| Date | Model | Touch team right % | Touch player right % | Pass precision % | Pass recall % | Pass outcome right % | To a teammate: right % | To a teammate: found % | Notes |
+|---|---|--:|--:|--:|--:|--:|--:|--:|---|
+| 2026-12-28 | events stage (rules on the ball path, configs/events.yaml) | 96.5 | 93.8 | 75.0 | 53.6 | 60.0 | 45.0 | 75.0 | matched within 0.5 s (touches), 0.7 s (passes, shots); the labels started from the stage's own touches, which favours it a little |
+
 ## Detector
 
 `saha detect bakeoff` on labeled frames no model trained on (configs/detect.yaml, `bakeoff` and `eval`). Recall and precision are at the operating score.
