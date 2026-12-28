@@ -27,9 +27,11 @@ function choose(look: HeatLook) {
   listeners.forEach((l) => l());
 }
 
-export function HeatStyleToggle() {
+/** `initial`: the look the server rendered (HeatStyleSwitch reads the cookie), so the right
+ * button is marked from the first paint. */
+export function HeatStyleToggle({ initial }: { initial: HeatLook }) {
   const t = useTranslations("maps");
-  const look = useSyncExternalStore(subscribe, current, () => null);
+  const look = useSyncExternalStore(subscribe, current, () => initial);
   return (
     <div role="group" aria-label={t("look")} className="flex rounded-lg border p-0.5 text-xs">
       {HEAT_LOOKS.map((l) => (

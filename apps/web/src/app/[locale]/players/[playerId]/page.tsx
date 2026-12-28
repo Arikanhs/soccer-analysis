@@ -14,7 +14,7 @@ import {
   ResultBadge,
   Section,
 } from "@/components/display";
-import { HeatStyleToggle } from "@/components/heat-style-toggle";
+import { HeatStyleSwitch } from "@/components/heat-style";
 import { HeatLegend, HeatPitch, TouchPitch } from "@/components/pitch";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -208,7 +208,7 @@ export default async function PlayerPage({ params, searchParams }: Props) {
         )}
       </Section>
 
-      <Section title={t("maps")} aside={data.pitch ? <HeatStyleToggle /> : undefined}>
+      <Section title={t("maps")}>
         {data.matches.length > 1 && (
           <nav aria-label={t("mapsFor")} className="flex flex-wrap gap-2">
             <Link href={`/players/${playerId}`} scroll={false} className={chip(!one)}>
@@ -231,6 +231,7 @@ export default async function PlayerPage({ params, searchParams }: Props) {
             {heatmap && (
               <MapCard
                 title={t("heatmap")}
+                tools={<HeatStyleSwitch />}
                 sub={tMatch("seenFor", { value: Math.round(heatmap.seconds / 60) })}
                 footer={
                   <HeatLegend

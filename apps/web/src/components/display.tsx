@@ -88,19 +88,25 @@ export async function Kmh({ mps }: { mps: number | null | undefined }) {
 /** A titled box around a map or chart. */
 export function MapCard({
   title,
+  tools,
   sub,
   footer,
   children,
 }: {
   title: ReactNode;
+  /** Beside the title, such as the maps' look switch. */
+  tools?: ReactNode;
   sub?: ReactNode;
   footer?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <figure className="space-y-2 rounded-xl border bg-card p-3">
-      <figcaption className="flex items-baseline justify-between gap-2 text-sm">
-        <span className="font-medium">{title}</span>
+      <figcaption className="flex flex-wrap items-center justify-between gap-2 text-sm">
+        <span className="flex items-center gap-3">
+          <span className="font-medium">{title}</span>
+          {tools}
+        </span>
         {sub && <span className="text-xs text-muted-foreground">{sub}</span>}
       </figcaption>
       {children}

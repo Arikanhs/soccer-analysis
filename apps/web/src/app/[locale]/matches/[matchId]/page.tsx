@@ -16,7 +16,7 @@ import {
   ResultBadge,
   Section,
 } from "@/components/display";
-import { HeatStyleToggle } from "@/components/heat-style-toggle";
+import { HeatStyleSwitch } from "@/components/heat-style";
 import { HeatLegend, HeatPitch, TouchPitch } from "@/components/pitch";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -237,14 +237,7 @@ export default async function MatchPage({ params, searchParams }: Props) {
 
       <Section
         title={t("heatmaps")}
-        aside={
-          heat?.team ? (
-            <div className="flex flex-wrap items-center justify-end gap-3">
-              {heat.players.length > 0 && legend(playersMax)}
-              <HeatStyleToggle />
-            </div>
-          ) : undefined
-        }
+        aside={heat?.team && heat.players.length > 0 ? legend(playersMax) : undefined}
       >
         {heat && heat.team ? (
           <div className="space-y-4">
@@ -255,11 +248,12 @@ export default async function MatchPage({ params, searchParams }: Props) {
                   [t("teamMap"), heat.team],
                   [t("ballMap"), heat.ball],
                 ] as [string, HeatGrid | null][]
-              ).map(([title, grid]) =>
+              ).map(([title, grid], i) =>
                 grid ? (
                   <MapCard
                     key={title}
                     title={title}
+                    tools={i === 0 ? <HeatStyleSwitch /> : undefined}
                     sub={minutes(grid)}
                     footer={legend(peak([grid]))}
                   >
@@ -643,7 +637,6 @@ async function PlayerPanel({
               {t("allTheirMatches")} →
             </Link>
           )}
-          {heat && <HeatStyleToggle />}
         </div>
       </div>
       <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -658,6 +651,7 @@ async function PlayerPanel({
         <div className="grid gap-3 md:grid-cols-2">
           <MapCard
             title={t("heatmap")}
+            tools={<HeatStyleSwitch />}
             sub={t("seenFor", { value: Math.round(heat.grid.seconds / 60) })}
             footer={
               <HeatLegend
