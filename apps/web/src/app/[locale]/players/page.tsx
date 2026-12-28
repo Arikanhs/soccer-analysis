@@ -16,7 +16,6 @@ import { listPlayers } from "@/lib/queries";
 
 export default async function PlayersPage() {
   const t = await getTranslations("players");
-  const tPos = await getTranslations("positions");
   const { players } = await listPlayers(getDb());
   return (
     <div className="space-y-6">
@@ -28,7 +27,6 @@ export default async function PlayersPage() {
               <TableRow>
                 <TableHead className="w-12 text-right">{t("number")}</TableHead>
                 <TableHead>{t("name")}</TableHead>
-                <TableHead className="hidden sm:table-cell">{t("positions")}</TableHead>
                 <TableHead className="text-right">{t("matchesPlayed")}</TableHead>
                 <TableHead className="text-right">{t("goals")}</TableHead>
               </TableRow>
@@ -48,12 +46,6 @@ export default async function PlayersPage() {
                         {t("inactive")}
                       </Badge>
                     )}
-                    <span className="block text-xs text-muted-foreground sm:hidden">
-                      {p.positions.map((pos) => tPos(pos)).join(", ")}
-                    </span>
-                  </TableCell>
-                  <TableCell className="hidden text-muted-foreground sm:table-cell">
-                    {p.positions.map((pos) => tPos(pos)).join(", ")}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">{p.matches_played}</TableCell>
                   <TableCell className="text-right tabular-nums">
