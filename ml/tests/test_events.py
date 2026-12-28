@@ -59,10 +59,14 @@ def standing(players: list[tuple[str, str, str, float, float]], n: int) -> Peopl
     )  # fmt: skip
 
 
-def run(ball: Ball, people: People):
-    touches, rebounds = detect_touches(ball, people, CFG, FPS, near_boards)
-    events = build_events(touches, rebounds, ball, SIDES, GEO, CFG, FPS, near_boards)
+def run(ball: Ball, people: People, cfg=CFG):
+    touches, rebounds = detect_touches(ball, people, cfg, FPS, near_boards)
+    events = build_events(touches, rebounds, ball, SIDES, GEO, cfg, FPS, near_boards)
     return touches, rebounds, events
+
+
+def with_pass(**kw):
+    return CFG.model_copy(update={"pass_": CFG.pass_.model_copy(update=kw)})
 
 
 def test_pass_to_a_teammate_is_complete() -> None:
@@ -77,12 +81,25 @@ def test_pass_to_a_teammate_is_complete() -> None:
     assert abs(passes[0].frame - 30) <= CFG.ball.peak_half_window
 
 
-def test_pass_to_an_opponent_is_intercepted() -> None:
+def test_ball_to_an_opponent_is_a_lost_ball_unless_intercepted_passes_count() -> None:
     ball = ball_path([(0, 20.3, 12), (30, 20.3, 12), (60, 30.0, 12)], 120)
     people = standing([("p1", "A", "player", 20, 12), ("q1", "B", "player", 30.3, 12)], 120)
-    _, _, events = run(ball, people)
+    _, _, events = run(ball, people, with_pass(intercepted=False))
+    assert not [e for e in events if e.type == "pass"]  # a lost ball: no pass
+    _, _, events = run(ball, people, with_pass(intercepted=True))
     passes = [e for e in events if e.type == "pass"]
     assert len(passes) == 1 and passes[0].outcome == INTERCEPTED and passes[0].recipient is None
+
+
+def test_ball_crawling_to_a_teammate_is_no_pass() -> None:
+    # about 10 m in 5 s (2 m/s): rolled or lost on the way, not kicked to them
+    ball = ball_path([(0, 20.3, 12), (30, 20.3, 12), (180, 30.0, 12)], 240)
+    people = standing([("p1", "A", "player", 20, 12), ("p2", "A", "player", 30.3, 12)], 240)
+    touches, _, events = run(ball, people, with_pass(min_speed_mps=3.0))
+    assert [t.person for t in touches][-2:] == ["p1", "p2"]
+    assert not [e for e in events if e.type == "pass"]
+    _, _, events = run(ball, people, with_pass(min_speed_mps=0.0))
+    assert len([e for e in events if e.type == "pass"]) == 1
 
 
 def test_one_players_touches_are_no_pass() -> None:
@@ -227,3 +244,33 @@ def test_no_touch_while_play_is_stopped() -> None:
     )
     halt = stopped(people, n, cfg, FPS)
     assert halt[30:200].all() and not halt[280:].any()  # trimmed a second before play restarts
+
+
+def test_pass_labels_from_the_touch_check_and_pass_scores() -> None:
+    from saha_ml.events.evaluate import pass_scores
+    from saha_ml.events.labels import check_passes, passes_from_touches
+
+    def it(t, team="ours", action="other", kind="touch"):
+        return {"id": str(t), "t": t, "kind": kind, "team": team, "player": None, "action": action}
+
+    doc = {
+        "windows": [{"start_s": 0.0, "end_s": 60.0, "done": True}],
+        "items": [it(1, action="pass"), it(2), it(3, action="pass"), it(4, team="theirs"),
+                  it(5, team="theirs", action="pass"), it(6, kind="out", team=""),
+                  it(70, action="pass")],  # outside the minute
+    }  # fmt: skip
+    passes = passes_from_touches(doc)
+    assert [(p["t"], p["outcome"]) for p in passes] == [
+        (1, "complete"),
+        (3, "intercepted"),
+        (5, "out"),
+    ]
+    assert check_passes(passes, set())[0]["source"] == "touches"
+    # the stage: a pass to a teammate at 1.2 (right), one at 3.1 (labelled to an opponent: wrong
+    # as a pass to a teammate), one at 30 (no pass there)
+    pe = [{"t": 1.2, "outcome": "complete"}, {"t": 3.1, "outcome": "complete"},
+          {"t": 30.0, "outcome": "complete"}]  # fmt: skip
+    s = pass_scores(pe, [(p["t"], p["outcome"]) for p in passes], 0.7)
+    assert (s["matched"], s["predicted"], s["labelled"]) == (2, 3, 3)
+    c = s["completed"]
+    assert (c["matched"], c["predicted"], c["labelled"]) == (1, 3, 1)

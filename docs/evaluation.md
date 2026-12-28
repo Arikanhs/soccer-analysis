@@ -872,6 +872,25 @@ The captain went through Claude's first pass on `2026-11-11`'s four minutes and 
 - **The goal** was found, a shot aimed into the mouth whose ball reaches the goal line ("a goal to confirm").
 - The labels backup before the goal change: `labels/backup/events_captain_2026-12-27_before_goal.json`.
 
+#### Passes first, touches put aside (2026-12-27)
+
+On golden the captain checked the stage's touches for team, name and action (17 rows changed), but added and deleted none: placing every touch and hunting for missed ones is too slow to do by hand, so "touches found" and "touches right" can't be measured there (they would read 100%). The captain put touches aside for now: **passes first**. `saha events eval` now leaves touches, shots, goals and possession unscored on a check that added and deleted nothing (team and player right are still given), and scores passes on their own.
+
+**Where the passes went wrong** (`2026-11-11`'s four minutes, the captain's labels): passes to a teammate were 22 of 26 real, but "intercepted passes" only 2 of 9; the other 7 were a dribble or a duel lost, which one camera doesn't tell apart from a pass cut out. Two wrong passes to a teammate were a ball crawling at 1.4-2 m/s for 3-5 s; the slowest real pass averaged 3.9 m/s. The receiver standing close at the kick (a duel) didn't separate them, nor did the passer staying behind the ball.
+
+**The rule now** (the captain's idea: who has the ball, then a teammate): a pass is the ball going from one player to a teammate, at least 3 m at a mean speed of 3+ m/s from the kick to their touch (`pass.min_speed_mps`). The ball going to the other team is a lost ball, not a pass (`pass.intercepted: false`); out of play stays a pass out. Possession and duels are unchanged. The stats stage then gives pass attempts as unavailable (the contract's `passes`: null) and `passes_completed` as passes to a teammate.
+
+| `2026-11-11`, four minutes, the captain's labels | Passes right | Found | To a teammate: right | Found |
+|---|--:|--:|--:|--:|
+| Before (intercepted passes counted) | 65.7% | 92.0% | 71.4% | 83.3% (15 of 18) |
+| **Teammate only, 3+ m/s** | **87.5%** | **84.0%** (21 of 25) | **78.9%** | **83.3%** (15 of 18) |
+
+"Found" falls only by the 2 passes that reached an opponent, which aren't called passes any more. 25 labelled passes are few: a rough check, chosen on development minutes only.
+
+Passes per match now (to a teammate, plus out): `2026-10-21` 190, `2026-11-11` 210, `2026-11-26` 185, `2026-12-02` 161, `2026-12-09` 126 (before: 325, 329, 266, 244, 188 with intercepted ones).
+
+**The pass check:** `saha review passes <match>` (port 8772) shows only passes in the same four minutes, one row each with the passer's team, our player and where it went (teammate, opponent, out), saved to `labels/passes.json`. It starts from the passes in the captain's touch check where there is one (their fixes kept), else from the stage's. `saha events eval` scores passes on it once a minute is done. Golden's starts with 29 passes (20 to a teammate, 7 to an opponent, 2 unset), from the captain's touch check.
+
 ### Per-player and team numbers (the stats stage, M5, 2026-12-27)
 
 `saha run-match <id> --stage stats` (`configs/stats.yaml`, `saha_ml/stats/`; a few seconds a match) turns the events stage's touches, passes and shots, the positions stage's people and the identity stage's names into the data contract's `StatsDoc` (`stats/stats.json`). It also writes the moments behind each number (`details.json`), the duels (`duels.parquet`) and a local page, `review/stats.html` (it names players, so never in git). Opponents aren't identified: team totals only.

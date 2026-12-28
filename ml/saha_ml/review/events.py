@@ -1,4 +1,5 @@
-"""`saha review events <match>`: a local page to check the events stage's touches against the video.
+"""`saha review events <match>`: a local page to check the events stage's touches against the video;
+`saha review passes <match>`: the same for passes alone (labels/passes.json).
 
 A few fixed windows of the match (`review` in configs/events.yaml: spread by time only, never
 picked by the predictions) open pre-filled with the stage's touches and "out" ends. The captain
@@ -21,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 PAGE = Path(__file__).with_name("events.html")
+PASS_PAGE = Path(__file__).with_name("passes.html")
 CHUNK = 4 << 20  # bytes per range answer
 
 
@@ -62,8 +64,48 @@ def open_labels(match_id: str, log: Callable[[str], None] = print) -> dict[str, 
     return doc
 
 
+def open_pass_labels(match_id: str, log: Callable[[str], None] = print) -> dict[str, Any]:
+    """The saved pass labels, or new ones: the touch check's windows and the passes in it where
+    the captain checked touches (their work kept), else the windows picked and pre-filled with
+    the events stage's passes."""
+    from saha_ml.events.labels import (
+        load_labels,
+        load_passes,
+        passes_from_touches,
+        passes_path,
+        prefill_passes,
+        save_labels,
+    )  # fmt: skip
+    from saha_ml.identity.roster import load_roster
+    from saha_ml.team.check import our_letter
+
+    doc = load_passes(match_id)
+    if doc is not None:
+        return doc
+    touches = load_labels(match_id)
+    checked = touches is not None and any(w.get("done") for w in touches["windows"])
+    if checked:
+        windows = [{"start_s": w["start_s"], "end_s": w["end_s"], "done": False}
+                   for w in touches["windows"]]  # fmt: skip
+        items = passes_from_touches(touches)
+        how = "from the captain's touch check"
+    else:
+        windows = [
+            {"start_s": w["start_s"], "end_s": w["end_s"], "done": False}
+            for w in open_labels(match_id, log)["windows"]
+        ]
+        roster = {p["name"] for p in load_roster()}
+        items = prefill_passes(match_id, windows, our_letter(match_id) or "", roster)
+        how = "from the events stage"
+    doc = {"match_id": match_id, "windows": windows, "items": items}
+    save_labels(match_id, doc, passes_path(match_id))
+    log(f"{match_id}: {len(windows)} windows, {len(items)} passes pre-filled {how}")
+    return doc
+
+
 def boxes_of(match_id: str, items: list[dict[str, Any]]) -> dict[str, list[float]]:
-    """The box of the player each pre-filled touch went to, in video pixels (drawn on the page)."""
+    """The box of the player each pre-filled touch (or pass's kick) went to, in video pixels
+    (drawn on the page)."""
     import pyarrow.parquet as pq
 
     from saha_ml.events.run import TOUCHES, events_dir
@@ -72,7 +114,9 @@ def boxes_of(match_id: str, items: list[dict[str, Any]]) -> dict[str, list[float
     touches = pq.read_table(events_dir(match_id) / TOUCHES, columns=["t", "row"]).to_pylist()
     by_t = {round(t["t"], 2): t["row"] for t in touches}
     rows = {
-        by_t[i["t"]]: i["id"] for i in items if i["source"] == "auto" and by_t.get(i["t"], -1) >= 0
+        by_t[i["t"]]: i["id"]
+        for i in items
+        if i["source"] in ("auto", "touches") and by_t.get(i["t"], -1) >= 0
     }
     if not rows:
         return {}
@@ -86,8 +130,15 @@ def boxes_of(match_id: str, items: list[dict[str, Any]]) -> dict[str, list[float
 
 
 def serve(match_id: str, *, port: int = 8771, open_browser: bool = True,
-          log: Callable[[str], None] = print) -> None:  # fmt: skip
-    from saha_ml.events.labels import check_items, save_labels
+          log: Callable[[str], None] = print, passes: bool = False) -> None:  # fmt: skip
+    """The touch check of a match, or with `passes` its pass check."""
+    from saha_ml.events.labels import (
+        check_items,
+        check_passes,
+        labels_path,
+        passes_path,
+        save_labels,
+    )  # fmt: skip
     from saha_ml.identity.roster import load_roster
     from saha_ml.ingest.pipeline import load_ingested
     from saha_ml.ingest.sampler import golden_matches
@@ -95,11 +146,13 @@ def serve(match_id: str, *, port: int = 8771, open_browser: bool = True,
 
     ing = load_ingested(match_id)
     video_path = data_dir() / "videos" / match_id / ing.video.path
-    doc = open_labels(match_id, log)
+    doc = open_pass_labels(match_id, log) if passes else open_labels(match_id, log)
+    check = check_passes if passes else check_items
+    path = passes_path(match_id) if passes else labels_path(match_id)
     roster = [p["name"] for p in load_roster()]
     boxes = boxes_of(match_id, doc["items"])
     lock = threading.Lock()
-    page = PAGE.read_bytes()
+    page = (PASS_PAGE if passes else PAGE).read_bytes()
     size = video_path.stat().st_size
     golden = match_id in set(golden_matches())
 
@@ -158,8 +211,8 @@ def serve(match_id: str, *, port: int = 8771, open_browser: bool = True,
                 return
             try:
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
-                items = check_items(body["items"], set(roster))
-                removed = check_items(body.get("removed", []), set(roster))
+                items = check(body["items"], set(roster))
+                removed = check(body.get("removed", []), set(roster))
                 done = [bool(d) for d in body["done"]]
                 by = list(body.get("by") or [None] * len(done))
                 with lock:
@@ -173,7 +226,7 @@ def serve(match_id: str, *, port: int = 8771, open_browser: bool = True,
                             w.pop("by", None)
                     doc["items"] = items
                     doc["removed"] = removed
-                    doc["saved_at"] = save_labels(match_id, doc)
+                    doc["saved_at"] = save_labels(match_id, doc, path)
                 self._json({"saved_at": doc["saved_at"]})
             except (ValueError, KeyError, TypeError, OSError) as exc:
                 self._send(HTTPStatus.BAD_REQUEST, str(exc).encode(), "text/plain")
@@ -183,7 +236,7 @@ def serve(match_id: str, *, port: int = 8771, open_browser: bool = True,
 
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     url = f"http://localhost:{port}/"
-    log(f"{match_id}: check the touches at {url} (Ctrl+C to stop)")
+    log(f"{match_id}: check the {'passes' if passes else 'touches'} at {url} (Ctrl+C to stop)")
     if open_browser:
         webbrowser.open(url)
     try:

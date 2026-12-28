@@ -75,6 +75,7 @@ def shot_geometry(x: float, y: float, attack_high: bool, length: float, width: f
 
 def run_stats(match_id: str, *, log: Callable[[str], None] = print) -> Path:
     from saha_ml.config import load_pitch, load_rules
+    from saha_ml.events.config import load_events_config
     from saha_ml.events.run import EVENTS, SUMMARY, TOUCHES, events_dir, load_match, our_frame
     from saha_ml.ingest.pipeline import load_ingested
     from saha_ml.schemas import (
@@ -90,6 +91,9 @@ def run_stats(match_id: str, *, log: Callable[[str], None] = print) -> Path:
     from saha_ml.stats.duels import ATTACKER_WON, DEFENDER_WON, find_duels
 
     cfg: StatsConfig = load_stats_config()
+    # without intercepted passes (a lost ball isn't told from a pass cut out), pass attempts
+    # aren't known: only passes that reached a teammate are counted
+    unknown = set() if load_events_config().pass_.intercepted else {"passes"}
     rules = load_rules()
     pitch_cfg = load_pitch()
     ing = load_ingested(match_id)
@@ -196,9 +200,12 @@ def run_stats(match_id: str, *, log: Callable[[str], None] = print) -> Path:
         # observed: on the pitch while the footage was good (the ball's place known), the basis
         # for per-44 rates: no touch can be seen while the ball is lost
         observed = round(sum(int(known[a : b + 1].sum()) for a, b in r.on) / fps / 60, 1)
-        raw = {key: int(counts[name][key]) for key in COUNT_KEYS}
+        raw = {key: None if key in unknown else int(counts[name][key]) for key in COUNT_KEYS}
         per44 = (
-            {key: round(v * settings.rate_basis_min / observed, 2) for key, v in raw.items()}
+            {
+                key: None if v is None else round(v * settings.rate_basis_min / observed, 2)
+                for key, v in raw.items()
+            }
             if observed >= cfg.rate_min_observed_min and observed > 0
             else dict.fromkeys(raw)
         )
@@ -236,7 +243,9 @@ def run_stats(match_id: str, *, log: Callable[[str], None] = print) -> Path:
             team=s,
             goals=goals if goals is not None else int(c["goals"]),
             possession_pct=pct.get("ours" if s == "us" else "theirs"),
-            counts=CountStats(**{key: int(c[key]) for key in COUNT_KEYS}),
+            counts=CountStats(
+                **{key: None if key in unknown else int(c[key]) for key in COUNT_KEYS}
+            ),
         ))  # fmt: skip
     doc = StatsDoc(match_id=match_id, settings=settings, players=players, teams=teams)
     out = stats_dir(match_id)

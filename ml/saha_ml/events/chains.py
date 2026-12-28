@@ -1,9 +1,10 @@
 """Passes, shots and possession from touches (brief §4.2 Tier A, v1 rules).
 
 Consecutive touches are linked when they are close in time and the ball isn't lost between them.
-A link from one player to another, after the ball travelled a few meters, is a pass: complete to
-a teammate, intercepted by an opponent. A kick followed by the ball lost at the boards is a pass
-out of play. A fast kick aimed into the goal mouth a team attacks is a shot instead. Possession
+The ball going from one player to another (who has it, then who has it next), kicked away (a
+few meters, at a pass's speed), is a pass: complete to a teammate; to an opponent, an
+intercepted pass only where `pass.intercepted` is set, else a lost ball (no event). A kick
+followed by the ball lost at the boards is a pass out of play. A fast kick aimed into the goal mouth a team attacks is a shot instead. Possession
 runs from a team's touch to the other team's next one, capped while nobody touches the ball.
 """
 
@@ -150,7 +151,11 @@ def build_events(
         if link and nxt is not None and nxt.person != t.person and nxt.team != REFEREE:
             travel = float(np.hypot(nxt.x - t.x, nxt.y - t.y))
             if travel < cfg.pass_.min_travel_m:
-                continue  # a tackle or a scramble, not a pass (the duel engine is M6)
+                continue  # a tackle or a scramble, not a pass (duels: the stats stage)
+            if nxt.team != t.team and not cfg.pass_.intercepted:
+                continue  # a lost ball: a pass cut out or a dribble taken, not told apart
+            if travel / max((nxt.frame - t.frame) / fps, 1 / fps) < cfg.pass_.min_speed_mps:
+                continue  # the ball crawled or was lost on the way: not kicked to them
             wall = bool(((rebound_frames > t.frame) & (rebound_frames < nxt.frame)).any())
             events.append(Event(
                 type="pass", frame=t.frame, frame_end=nxt.frame, team=t.team, person=t.person,

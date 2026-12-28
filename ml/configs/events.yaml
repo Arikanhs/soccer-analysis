@@ -42,6 +42,15 @@ chains:
 
 pass:
   min_travel_m: 3.0 # the ball travels at least this far from one player to another
+  # A pass is the ball reaching a teammate (the captain, 2026-12-27: "the receiver is a
+  # teammate"), kicked away: its mean speed from the kick to the teammate's touch (straight
+  # line / time) at least min_speed_mps. On 2026-11-11's development minutes (the captain's
+  # labels) the slowest real pass averaged 3.9 m/s; two wrong "passes" were a ball crawling at
+  # 1.4-2 m/s for 3-5 s. To an opponent: 2 of the 9 "intercepted passes" there were passes, the
+  # rest a dribble or a duel lost; so the ball going to the other team is a lost ball, not a
+  # pass (intercepted: true counts it as an intercepted pass again).
+  min_speed_mps: 3.0
+  intercepted: false
   # The ball lost near the boards after a kick, and not found for out_lost_s: out of play
   out_margin_m: 1.5
   out_lost_s: 2.0

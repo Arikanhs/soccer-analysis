@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Passes</title>
+<style>
+  :root { --ink:#1d2230; --muted:#667085; --line:#e4e7ec; --bg:#f6f7f9; --card:#fff; --accent:#2a6df4; --ours:#2a6df4; --theirs:#e8590c; --none:#98a2b3; --ok:#12805c; --flag:#d92d20 }
+  * { box-sizing:border-box }
+  body { margin:0; font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:var(--bg) }
+  header { padding:8px 14px 6px; border-bottom:1px solid var(--line); background:var(--card); display:flex; gap:14px; align-items:center; flex-wrap:wrap }
+  header h1 { font-size:17px; margin:0 }
+  .badge { font-size:11px; padding:1px 7px; border-radius:6px; font-weight:600; background:#fef0c7; color:#b54708 }
+  .tabs { display:flex; gap:4px }
+  .tabs button { font:inherit; border:1px solid var(--line); background:#fff; border-radius:7px; padding:3px 9px; cursor:pointer }
+  .tabs button.on { border-color:var(--accent); background:#eff4ff; font-weight:600 }
+  .tabs button .d { color:var(--ok); font-weight:700 }
+  .status { color:var(--muted); font-size:12px; margin-left:auto } .status.err { color:#b42318; font-weight:600 }
+  .wrap { display:flex; gap:12px; padding:10px 14px; align-items:flex-start }
+  .left { flex:1; min-width:0 }
+  .stage { position:relative; background:#000; border-radius:8px; overflow:hidden; line-height:0 }
+  video { width:100%; display:block }
+  #over { position:absolute; left:0; top:0; width:100%; height:100%; pointer-events:none }
+  #tl { width:100%; height:64px; display:block; margin-top:6px; background:var(--card); border:1px solid var(--line); border-radius:8px; cursor:pointer }
+  .bar { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-top:6px; font-size:13px }
+  .bar select, .bar button { font:inherit; padding:2px 8px; border-radius:6px; border:1px solid var(--line); background:#fff; cursor:pointer }
+  .bar .time { font-variant-numeric:tabular-nums; font-weight:600 }
+  aside { width:390px; flex:none; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:8px; max-height:calc(100vh - 70px); display:flex; flex-direction:column }
+  .sel { border-bottom:1px solid var(--line); padding:4px 2px 8px; margin-bottom:6px }
+  .sel h3 { margin:0 0 6px; font-size:14px }
+  .row { display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin:4px 0 }
+  .row .l { width:54px; color:var(--muted); font-size:12px }
+  .seg button { font:inherit; font-size:13px; border:1px solid var(--line); background:#fff; padding:2px 9px; cursor:pointer }
+  .seg button:first-child { border-radius:6px 0 0 6px } .seg button:last-child { border-radius:0 6px 6px 0 }
+  .seg button.on { background:var(--ink); color:#fff; border-color:var(--ink) }
+  .seg { display:flex }
+  select.pl { font:inherit; padding:2px 6px; border-radius:6px; min-width:150px }
+  .del { color:var(--flag); border:1px solid #fda29b; background:#fff; border-radius:6px; padding:2px 9px; cursor:pointer; font:inherit; font-size:13px }
+  .list { overflow:auto; flex:1 }
+  .it { display:grid; grid-template-columns:58px 14px 1fr 92px; gap:6px; align-items:center; padding:3px 6px; border-radius:6px; cursor:pointer; font-size:13px; border:1px solid transparent }
+  .it:hover { background:#f2f4f7 } .it.on { border-color:var(--accent); background:#eff4ff }
+  .it .t { font-variant-numeric:tabular-nums; color:var(--muted) }
+  .dot { width:12px; height:12px; border-radius:50% }
+  .it .a { font-size:11px; color:var(--muted); text-align:right }
+  .it .a.complete { color:var(--ok); font-weight:600 } .it .a.intercepted { color:var(--flag); font-weight:600 } .it .a.out { color:var(--ink) } .it .a.none { color:var(--flag) }
+  .it .h { color:var(--ok); font-size:11px } .it .c { color:#6941c6; font-size:11px }
+  .it.gone { opacity:.55 } .it.gone span:nth-child(3) { text-decoration:line-through }
+  .it .rs { color:var(--accent); font-size:11px; cursor:pointer; text-decoration:underline }
+  .note { font-size:12px; color:#6941c6; margin:2px 0 4px }
+  .tabs button .dc { color:#6941c6; font-weight:700 }
+  .done { display:flex; gap:6px; align-items:center; padding:6px 2px 2px; border-top:1px solid var(--line); margin-top:6px; font-weight:600 }
+  details { font-size:13px; color:var(--muted); padding:0 14px 6px } details summary { cursor:pointer; color:var(--ink) }
+  kbd { background:#fff; border:1px solid var(--line); border-bottom-width:2px; border-radius:4px; padding:0 4px; font-size:12px; color:var(--ink) }
+  .counts { color:var(--muted); font-size:12px }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Passes</h1><span id="gold"></span>
+  <div class="tabs" id="tabs"></div>
+  <span class="status" id="status">Loading…</span>
+</header>
+<details open><summary>How this page works</summary>
+  Each tab is one minute of the match, chosen by time only. Only <b>passes</b> are marked here: a pass is a kick meant for a teammate, whoever gets it. Each pass is a row on the right, a dot on the timeline at the moment of the kick, and a box on the passer where the model had one. They start from <span id="from">the model's passes</span>.<br>
+  For each minute: <b>delete</b> what isn't a pass (a dribble, a tackle, a clearance, a shot), <b>add</b> the passes that are missing (press <kbd>P</kbd> at the kick), and set <b>where it went</b>: <i>teammate</i> (a teammate got it), <i>opponent</i> (an opponent cut it out or got it first) or <i>out</i> (over the boards, into the net from outside). Set the passer's <b>team</b>, and our <b>player</b> if you're sure (optional). Tick "done" when the minute is checked: only done minutes are scored.<br>
+  <b>Keys:</b> <kbd>Space</kbd> play/pause · <kbd>←</kbd> <kbd>→</kbd> 0.2 s (<kbd>Shift</kbd> 1 s) · <kbd>,</kbd> <kbd>.</kbd> one frame · <kbd>P</kbd> add a pass here · <kbd>C</kbd> to a teammate · <kbd>I</kbd> to an opponent · <kbd>O</kbd> out · <kbd>1</kbd> ours · <kbd>2</kbd> theirs · <kbd>0</kbd> team not sure · <kbd>M</kbd> move the selected one to now · <kbd>Delete</kbd> delete it · <kbd>↑</kbd> <kbd>↓</kbd> previous / next (replays it) · <kbd>R</kbd> replay it. Every change saves at once.
+</details>
+<div class="wrap">
+  <div class="left">
+    <div class="stage"><video id="v" preload="auto" muted playsinline></video><canvas id="over"></canvas></div>
+    <canvas id="tl"></canvas>
+    <div class="bar">
+      <button id="play">Play</button>
+      <span class="time" id="time">0:00.00</span>
+      <label>Speed <select id="speed"><option>0.25</option><option>0.5</option><option selected>0.75</option><option>1</option></select></label>
+      <label><input type="checkbox" id="boxes" checked> boxes on the passers</label>
+      <span class="counts" id="counts"></span>
+    </div>
+  </div>
+  <aside>
+    <div class="sel" id="sel"><h3>Nothing selected</h3><div class="counts">Click a row or a dot, or press <kbd>P</kbd> to add a pass.</div></div>
+    <div class="list" id="list"></div>
+    <label class="done"><input type="checkbox" id="done"> This minute is done (every pass checked)</label>
+  </aside>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const v = $("v"), tl = $("tl"), over = $("over");
+let S = null, win = 0, selId = null, stopAt = null, saveTimer = null;
+const COL = { ours: getCss("--ours"), theirs: getCss("--theirs"), "": getCss("--none") };
+const WENT = { complete: "→ teammate", intercepted: "→ opponent", out: "→ out", "": "where?" };
+function getCss(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+const fmt = (t) => { const m = Math.floor(t / 60), s = t - 60 * m; return `${m}:${s.toFixed(2).padStart(5, "0")}`; };
+
+async function load() {
+  S = await (await fetch("/api/state")).json();
+  $("title").textContent = `Passes of ${S.match_id}`;
+  document.title = `Passes of ${S.match_id}`;
+  if (S.golden) $("gold").innerHTML = '<span class="badge">golden: the answer key, never tuned on</span>';
+  if (S.items.some((i) => i.source === "touches")) $("from").textContent = "the passes in your touch check (your fixes kept)";
+  v.src = "/video.mp4";
+  v.playbackRate = +$("speed").value;
+  status(S.saved_at ? `saved ${S.saved_at.slice(11, 19)} UTC` : "");
+  const first = S.windows.findIndex((w) => !w.done);
+  goWindow(first < 0 ? 0 : first);
+}
+function W() { return S.windows[win]; }
+function inWin(it) { return it.t >= W().start_s && it.t < W().end_s; }
+function items() { return S.items.filter(inWin).sort((a, b) => a.t - b.t); }
+function sel() { return S.items.find((i) => i.id === selId) || null; }
+
+function goWindow(k) {
+  win = k; selId = null; stopAt = null;
+  v.pause(); v.currentTime = W().start_s;
+  $("done").checked = !!W().done;
+  render();
+}
+function tabs() {
+  $("tabs").innerHTML = "";
+  S.windows.forEach((w, k) => {
+    const b = document.createElement("button");
+    b.className = k === win ? "on" : "";
+    b.innerHTML = `${fmt(w.start_s).slice(0, -3)} ${w.done ? '<span class="d">✓</span>' : ""}`;
+    b.title = `minute ${k + 1} of ${S.windows.length}: ${fmt(w.start_s)} – ${fmt(w.end_s)}`;
+    b.onclick = () => goWindow(k);
+    $("tabs").appendChild(b);
+  });
+}
+function render() { tabs(); list(); panel(); draw(); }
+
+function list() {
+  const L = $("list"); L.innerHTML = "";
+  const its = items();
+  const gone = (S.removed || []).filter(inWin).map((r) => ({ ...r, gone: true }));
+  for (const it of [...its, ...gone].sort((a, b) => a.t - b.t)) {
+    const d = document.createElement("div");
+    const who = it.player || (it.team === "ours" ? "ours" : it.team === "theirs" ? "theirs" : "<i>team?</i>");
+    if (it.gone) {
+      d.className = "it gone";
+      d.innerHTML = `<span class="t">${fmt(it.t)}</span><span class="dot" style="background:#d0d5dd"></span><span>${who}</span><span class="rs">restore</span>`;
+      d.title = "deleted";
+      d.querySelector(".rs").onclick = (e) => { e.stopPropagation(); restore(it.id); };
+      d.onclick = () => replay(it);
+      L.appendChild(d); continue;
+    }
+    d.className = "it" + (it.id === selId ? " on" : "");
+    d.innerHTML = `<span class="t">${fmt(it.t)}</span><span class="dot" style="background:${COL[it.team]}"></span><span>${who}${it.source === "human" ? ' <span class="h">added</span>' : ""}</span><span class="a ${it.outcome || "none"}">${WENT[it.outcome || ""]}</span>`;
+    d.onclick = () => select(it.id, true);
+    L.appendChild(d);
+    if (it.id === selId) d.scrollIntoView({ block: "nearest" });
+  }
+  const n = (o) => its.filter((i) => i.outcome === o).length;
+  $("counts").textContent = `this minute: ${its.length} passes: ${n("complete")} to a teammate, ${n("intercepted")} to an opponent, ${n("out")} out, ${n("")} not set`;
+}
+
+function seg(options, value, on) {
+  const s = document.createElement("div"); s.className = "seg";
+  for (const [val, label] of options) {
+    const b = document.createElement("button"); b.textContent = label;
+    if (val === value) b.className = "on";
+    b.onclick = () => on(val); s.appendChild(b);
+  }
+  return s;
+}
+function panel() {
+  const P = $("sel"), it = sel();
+  P.innerHTML = "";
+  if (!it) { P.innerHTML = '<h3>Nothing selected</h3><div class="counts">Click a row or a dot, or press <kbd>P</kbd> to add a pass.</div>'; return; }
+  const h = document.createElement("h3");
+  h.textContent = `Pass at ${fmt(it.t)}${it.source === "human" ? " (added)" : it.source === "touches" ? " (from your touch check)" : " (the model's)"}`;
+  P.appendChild(h);
+  const r0 = document.createElement("div"); r0.className = "row";
+  r0.innerHTML = '<span class="l">Went to</span>';
+  r0.appendChild(seg([["complete", "Teammate (C)"], ["intercepted", "Opponent (I)"], ["out", "Out (O)"]], it.outcome, (o) => change({ outcome: o })));
+  P.appendChild(r0);
+  const r1 = document.createElement("div"); r1.className = "row";
+  r1.innerHTML = '<span class="l">Team</span>';
+  r1.appendChild(seg([["ours", "Ours (1)"], ["theirs", "Theirs (2)"], ["", "Not sure (0)"]], it.team, (t) => change({ team: t, player: t === "ours" ? it.player : null })));
+  P.appendChild(r1);
+  const r2 = document.createElement("div"); r2.className = "row";
+  r2.innerHTML = '<span class="l">Player</span>';
+  const s = document.createElement("select"); s.className = "pl";
+  s.innerHTML = '<option value="">— not sure —</option>' + S.roster.map((n) => `<option${n === it.player ? " selected" : ""}>${n}</option>`).join("");
+  s.onchange = () => { change({ player: s.value || null, team: s.value ? "ours" : it.team }); s.blur(); };
+  r2.appendChild(s); P.appendChild(r2);
+  const r4 = document.createElement("div"); r4.className = "row";
+  const del = document.createElement("button"); del.className = "del"; del.textContent = "Not a pass: delete (Del)"; del.onclick = remove;
+  const mv = document.createElement("button"); mv.className = "del"; mv.style.color = "var(--ink)"; mv.style.borderColor = "var(--line)";
+  mv.textContent = "Move to now (M)"; mv.onclick = () => change({ t: round(v.currentTime) });
+  const rp = document.createElement("button"); rp.className = "del"; rp.style.color = "var(--ink)"; rp.style.borderColor = "var(--line)";
+  rp.textContent = "Replay (R)"; rp.onclick = () => replay(it);
+  r4.append(del, mv, rp); P.appendChild(r4);
+}
+
+const round = (t) => Math.round(t * 100) / 100;
+function select(id, play) {
+  selId = id; const it = sel();
+  if (it && play) replay(it);
+  render();
+}
+function replay(it) {
+  v.currentTime = Math.max(W().start_s, it.t - 1.0);
+  stopAt = Math.min(W().end_s, it.t + 2.5);
+  v.play();
+}
+function change(patch) {
+  const it = sel(); if (!it) return;
+  Object.assign(it, patch, { by: "captain" });
+  if (it.team !== "ours") it.player = null;
+  save(); render();
+}
+function add() {
+  const t = round(v.currentTime);
+  if (t < W().start_s || t >= W().end_s) { status("outside this minute", true); return; }
+  const it = { id: "h" + Date.now(), t, team: "", player: null, outcome: "", source: "human", by: "captain" };
+  S.items.push(it); selId = it.id; v.pause(); save(); render();
+}
+function remove() {
+  const its = items(), k = its.findIndex((i) => i.id === selId);
+  if (k < 0) return;
+  const gone = S.items.find((i) => i.id === selId);
+  if (gone.source !== "human") (S.removed = S.removed || []).push({ ...gone, by: "captain" });
+  S.items = S.items.filter((i) => i.id !== selId);
+  selId = (its[k + 1] || its[k - 1] || {}).id || null;
+  save(); render();
+}
+function restore(id) {
+  const r = S.removed.find((i) => i.id === id); if (!r) return;
+  S.removed = S.removed.filter((i) => i.id !== id);
+  S.items.push({ ...r, by: "captain" }); selId = id; save(); render();
+}
+function step(dir) {
+  const its = items();
+  let k = its.findIndex((i) => i.id === selId);
+  if (k < 0) k = dir > 0 ? its.findIndex((i) => i.t > v.currentTime) : its.findLastIndex((i) => i.t < v.currentTime);
+  else k += dir;
+  if (k >= 0 && k < its.length) select(its[k].id, true);
+}
+
+function save() {
+  clearTimeout(saveTimer);
+  status("saving…");
+  saveTimer = setTimeout(async () => {
+    try {
+      const r = await fetch("/api/save", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items: S.items, removed: S.removed || [], done: S.windows.map((w) => !!w.done), by: S.windows.map((w) => (w.done ? "captain" : null)) }) });
+      if (!r.ok) throw new Error(await r.text());
+      const j = await r.json(); status(`saved ${j.saved_at.slice(11, 19)} UTC`);
+    } catch (e) { status("NOT SAVED: " + e.message, true); }
+  }, 250);
+}
+function status(msg, err) { const s = $("status"); s.textContent = msg; s.className = "status" + (err ? " err" : ""); }
+
+// drawing: the timeline and the passers' boxes on the video
+function draw() {
+  const w = W(), dpr = window.devicePixelRatio || 1;
+  const W_ = tl.clientWidth, H = tl.clientHeight;
+  tl.width = W_ * dpr; tl.height = H * dpr;
+  const c = tl.getContext("2d"); c.scale(dpr, dpr);
+  c.clearRect(0, 0, W_, H);
+  const X = (t) => 8 + ((t - w.start_s) / (w.end_s - w.start_s)) * (W_ - 16);
+  c.strokeStyle = "#e4e7ec"; c.fillStyle = "#98a2b3"; c.font = "10px sans-serif";
+  for (let s = Math.ceil(w.start_s / 5) * 5; s <= w.end_s; s += 5) {
+    c.beginPath(); c.moveTo(X(s), 0); c.lineTo(X(s), H); c.stroke();
+    if (s % 10 === 0) c.fillText(fmt(s).slice(0, -3), X(s) + 2, H - 3);
+  }
+  for (const it of items()) {
+    const x = X(it.t), y = 26;
+    c.beginPath(); c.arc(x, y, it.id === selId ? 8 : 6, 0, 7);
+    c.fillStyle = COL[it.team]; c.fill();
+    c.fillStyle = "#fff"; c.font = "bold 9px sans-serif";
+    c.fillText({ complete: "C", intercepted: "I", out: "O", "": "?" }[it.outcome || ""], x - 3, y + 3);
+    if (it.source === "human") { c.strokeStyle = "#12805c"; c.lineWidth = 2; c.stroke(); c.lineWidth = 1; }
+    if (it.id === selId) { c.strokeStyle = "#1d2230"; c.lineWidth = 1.5; c.strokeRect(x - 10, 4, 20, H - 18); c.lineWidth = 1; }
+  }
+  const p = X(v.currentTime);
+  c.strokeStyle = "#d92d20"; c.lineWidth = 2; c.beginPath(); c.moveTo(p, 0); c.lineTo(p, H); c.stroke(); c.lineWidth = 1;
+  $("time").textContent = fmt(v.currentTime);
+
+  const r = v.getBoundingClientRect();
+  over.width = r.width * dpr; over.height = r.height * dpr;
+  const o = over.getContext("2d"); o.scale(dpr, dpr); o.clearRect(0, 0, r.width, r.height);
+  if (!$("boxes").checked) return;
+  const k = r.width / S.width;
+  for (const it of items()) {
+    const b = S.boxes[it.id];
+    if (!b || Math.abs(it.t - v.currentTime) > 0.5) continue;
+    o.strokeStyle = COL[it.team] || "#fff"; o.lineWidth = it.id === selId ? 3 : 2;
+    o.strokeRect(b[0] * k, b[1] * k, (b[2] - b[0]) * k, (b[3] - b[1]) * k);
+    o.fillStyle = o.strokeStyle; o.font = "bold 12px sans-serif";
+    o.fillText(`${it.player || it.team || "?"} pass`, b[0] * k, b[1] * k - 4);
+  }
+}
+function tick() {
+  if (S) {
+    if (stopAt !== null && v.currentTime >= stopAt) { v.pause(); stopAt = null; }
+    if (!v.paused && v.currentTime >= W().end_s) { v.pause(); v.currentTime = W().end_s - 0.01; }
+    draw();
+    $("play").textContent = v.paused ? "Play" : "Pause";
+  }
+  requestAnimationFrame(tick);
+}
+
+tl.onclick = (e) => {
+  const w = W(), r = tl.getBoundingClientRect(), x = e.clientX - r.left;
+  const t = w.start_s + ((x - 8) / (r.width - 16)) * (w.end_s - w.start_s);
+  const near = items().map((i) => [Math.abs(i.t - t) * (r.width - 16) / (w.end_s - w.start_s), i]).sort((a, b) => a[0] - b[0])[0];
+  if (near && near[0] < 8) select(near[1].id, true);
+  else { stopAt = null; v.currentTime = Math.max(w.start_s, Math.min(w.end_s, t)); }
+};
+$("play").onclick = () => { stopAt = null; v.paused ? v.play() : v.pause(); };
+$("speed").onchange = () => { v.playbackRate = +$("speed").value; $("speed").blur(); };
+$("done").onchange = () => { W().done = $("done").checked; save(); tabs(); };
+document.addEventListener("keydown", (e) => {
+  if (!S || e.target.tagName === "SELECT" || e.metaKey || e.ctrlKey) return;
+  const k = e.key.toLowerCase(), it = sel();
+  const nudge = (d) => { stopAt = null; v.pause(); v.currentTime = Math.max(W().start_s, Math.min(W().end_s, v.currentTime + d)); };
+  if (k === " ") { stopAt = null; v.paused ? v.play() : v.pause(); }
+  else if (k === "arrowleft") nudge(e.shiftKey ? -1 : -0.2);
+  else if (k === "arrowright") nudge(e.shiftKey ? 1 : 0.2);
+  else if (k === ",") nudge(-1 / S.fps);
+  else if (k === ".") nudge(1 / S.fps);
+  else if (k === "p") add();
+  else if (k === "arrowdown") step(1);
+  else if (k === "arrowup") step(-1);
+  else if (k === "r" && it) replay(it);
+  else if ((k === "delete" || k === "backspace") && it) remove();
+  else if (k === "m" && it) change({ t: round(v.currentTime) });
+  else if (k === "c" && it) change({ outcome: "complete" });
+  else if (k === "i" && it) change({ outcome: "intercepted" });
+  else if (k === "o" && it) change({ outcome: "out" });
+  else if (k === "1" && it) change({ team: "ours" });
+  else if (k === "2" && it) change({ team: "theirs" });
+  else if (k === "0" && it) change({ team: "" });
+  else return;
+  e.preventDefault();
+});
+window.addEventListener("resize", draw);
+load().catch((e) => status("could not load: " + e.message, true));
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>

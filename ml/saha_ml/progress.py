@@ -845,18 +845,21 @@ def from_events_eval(path: Path) -> list[Entry]:
     """`saha events eval`: touches, passes and shots against the captain's touches."""
     r = json.loads(path.read_text())
     res = r["results"]
-    t, p, s, g = res["touches"], res["passes"], res["shots"], res.get("goals") or {}
+    t, p = res.get("touches") or {}, res["passes"]
+    s, g, c = res.get("shots") or {}, res.get("goals") or {}, p.get("completed") or {}
     tol = r.get("tolerance_s") or {}
+    if "claude" in (res.get("checked_by") or {}):
+        what = "Claude's first pass at the touches (still frames)"
+    elif p.get("labels") == "passes":
+        what = "the captain's passes" + ("" if t.get("searched", True) else
+                                         " (touches checked for team and name only)")  # fmt: skip
+    else:
+        what = "the captain's touches"
     return [
         entry(
             area="golden" if r["golden"] else "events",
             kind="test" if r["golden"] else "development",
-            benchmark=f"{r['match_id']}: "
-            + (
-                "Claude's first pass at the touches (still frames)"
-                if "claude" in (res.get("checked_by") or {})
-                else "the captain's touches"
-            ),
+            benchmark=f"{r['match_id']}: {what}",
             subject="events stage (rules on the ball path, configs/events.yaml)",
             date=r["created_at"],
             source=_source(path),
@@ -870,6 +873,8 @@ def from_events_eval(path: Path) -> list[Entry]:
                 "pass_precision": p.get("precision"),
                 "pass_recall": p.get("recall"),
                 "pass_outcome_right": p.get("outcome_right"),
+                "completed_pass_precision": c.get("precision"),
+                "completed_pass_recall": c.get("recall"),
                 "shot_precision": s.get("precision"),
                 "shot_recall": s.get("recall"),
                 "goal_precision": g.get("precision"),
@@ -877,7 +882,7 @@ def from_events_eval(path: Path) -> list[Entry]:
                 "possession_error": res.get("possession", {}).get("error"),
             },
             labeled={
-                "minutes": round(res.get("seconds", 0) / 60),
+                "minutes": round((p.get("seconds") or res.get("seconds", 0)) / 60),
                 "touches": t.get("labelled") or 0,
                 "passes": p.get("labelled") or 0,
                 "shots": s.get("labelled") or 0,
@@ -1018,6 +1023,8 @@ EVENTS_COLUMNS = [  # `saha events eval` on the captain's touches
     _pct("pass_precision", "Pass precision %"),
     _pct("pass_recall", "Pass recall %"),
     _pct("pass_outcome_right", "Pass outcome right %"),
+    _pct("completed_pass_precision", "To a teammate: right %"),
+    _pct("completed_pass_recall", "To a teammate: found %"),
     _pct("shot_precision", "Shot precision %"),
     _pct("shot_recall", "Shot recall %"),
     _pct("goal_precision", "Goal precision %"),

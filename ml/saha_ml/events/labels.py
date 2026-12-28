@@ -21,6 +21,17 @@ stage made one) and its "out" ends, as every labelling task is. Times are second
 A pass's outcome follows from the next labelled item: a teammate's touch (complete), an
 opponent's (intercepted) or an "out" or a goal (out). A goal's shot is the last labelled touch
 before it.
+
+The captain's passes alone (`saha review passes`), checked without placing every touch:
+
+    data/matches/<id>/labels/passes.json
+      windows: as above (the touch windows where there are some)
+      items:   [{id, t, team, player, outcome, source, by, note}]
+        t       the kick; team: the passer's ("ours", "theirs", "" not sure); player: ours
+        outcome "complete" (a teammate got it), "intercepted" (an opponent did), "out", or ""
+        source  "auto" (the stage's passes), "touches" (from the captain's checked touches in
+                labels/events.json) or "human" (added on the page)
+      removed: pre-filled passes deleted, kept to be restored
 """
 
 from __future__ import annotations
@@ -39,10 +50,101 @@ TOUCH, OUT, GOAL = "touch", "out", "goal"
 ACTIONS = ("pass", "shot", "other")
 TEAMS = ("ours", "theirs", "")
 CHECKERS = ("claude", "captain")
+OUTCOMES = ("complete", "intercepted", "out", "")
 
 
 def labels_path(match_id: str) -> Path:
     return match_dir(match_id) / "labels" / "events.json"
+
+
+def passes_path(match_id: str) -> Path:
+    return match_dir(match_id) / "labels" / "passes.json"
+
+
+def outcomes(items: list[dict[str, Any]]) -> dict[int, str | None]:
+    """Per labelled pass (index into `items`, each with its `window`), its outcome from the next
+    item in the window: complete, intercepted or out; None where it can't be told."""
+    out: dict[int, str | None] = {}
+    for k, it in enumerate(items):
+        if it["kind"] != TOUCH or it["action"] != "pass":
+            continue
+        nxt = next((n for n in items[k + 1 :] if n["window"] == it["window"]), None)
+        if nxt is None:
+            out[k] = None
+        elif nxt["kind"] != TOUCH:  # an out, or the ball went into a goal
+            out[k] = "out"
+        elif not nxt["team"] or not it["team"]:
+            out[k] = None
+        else:
+            out[k] = "complete" if nxt["team"] == it["team"] else "intercepted"
+    return out
+
+
+def in_window(windows: list[dict[str, Any]], t: float) -> int | None:
+    return next((k for k, w in enumerate(windows) if w["start_s"] <= t < w["end_s"]), None)
+
+
+def passes_from_touches(doc: dict[str, Any]) -> list[dict[str, Any]]:
+    """The passes in the captain's touch labels (touches marked pass, the outcome from the next
+    item), as pass items to check."""
+    items = [dict(it, window=in_window(doc["windows"], it["t"])) for it in doc["items"]]
+    items = sorted((it for it in items if it["window"] is not None), key=lambda i: i["t"])
+    outs = outcomes(items)
+    return [
+        {"id": f"l{n}", "t": items[k]["t"], "team": items[k]["team"],
+         "player": items[k]["player"], "outcome": outs[k] or "", "source": "touches"}
+        for n, k in enumerate(sorted(outs))
+    ]  # fmt: skip
+
+
+def prefill_passes(match_id: str, windows: list[dict[str, Any]], ours: str,
+                   roster: set[str]) -> list[dict[str, Any]]:  # fmt: skip
+    """The events stage's passes inside the windows, as pass items to check."""
+    from saha_ml.events.run import EVENTS, events_dir
+
+    out = []
+    for e in pq.read_table(events_dir(match_id) / EVENTS).to_pylist():
+        if e["type"] != "pass" or in_window(windows, e["t"]) is None:
+            continue
+        team = "ours" if e["team"] == ours else "theirs" if e["team"] in ("A", "B") else ""
+        out.append({
+            "t": round(e["t"], 2), "team": team,
+            "player": e["person"] if team == "ours" and e["person"] in roster else None,
+            "outcome": e["outcome"], "source": "auto",
+        })  # fmt: skip
+    out.sort(key=lambda i: i["t"])
+    for k, it in enumerate(out):
+        it["id"] = f"a{k}"
+    return out
+
+
+def load_passes(match_id: str) -> dict[str, Any] | None:
+    path = passes_path(match_id)
+    return json.loads(path.read_text()) if path.exists() else None
+
+
+def check_passes(items: list[dict[str, Any]], roster: set[str]) -> list[dict[str, Any]]:
+    """Pass items as saved: known teams, outcomes and players only."""
+    out = []
+    for it in items:
+        team = it.get("team") or ""
+        if team not in TEAMS:
+            raise ValueError(f"unknown team: {team}")
+        player = it.get("player")
+        if player is not None and (team != "ours" or player not in roster):
+            raise ValueError(f"not one of ours: {player}")
+        outcome = it.get("outcome") or ""
+        if outcome not in OUTCOMES:
+            raise ValueError(f"unknown outcome: {outcome}")
+        source = it.get("source") if it.get("source") in ("human", "touches") else "auto"
+        row = {"id": str(it["id"]), "t": round(float(it["t"]), 2), "team": team,
+               "player": player, "outcome": outcome, "source": source}  # fmt: skip
+        if it.get("by") in CHECKERS:
+            row["by"] = it["by"]
+        if it.get("note"):
+            row["note"] = str(it["note"])[:200]
+        out.append(row)
+    return sorted(out, key=lambda i: i["t"])
 
 
 def pick_windows(duration_s: float, halftime_s: float | None, cfg: EventsConfig,
@@ -144,9 +246,10 @@ def check_items(items: list[dict[str, Any]], roster: set[str]) -> list[dict[str,
     return sorted(out, key=lambda i: i["t"])
 
 
-def save_labels(match_id: str, doc: dict[str, Any]) -> str:
+def save_labels(match_id: str, doc: dict[str, Any], path: Path | None = None) -> str:
+    """Saves `doc` (to labels/events.json unless `path` is given); returns its saved_at."""
     doc = {**doc, "saved_at": datetime.now(UTC).isoformat(timespec="seconds")}
-    path = labels_path(match_id)
+    path = path or labels_path(match_id)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(doc, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")

@@ -122,17 +122,19 @@ $("#goalsnote").textContent = D.goals_from === "title"
   : "Goals: " + D.goals_from;
 
 // teams table
-const teamCols = [["touches", "Touches"], ["passes", "Passes"], ["passes_completed", "completed"], ["shots", "Shots"], ["shots_on_target", "on target"], ["dribbles", "Duels as carrier"], ["dribbles_won", "won"], ["tackles", "Duels as defender"], ["tackles_won", "won"]];
+// pass attempts are null when a lost ball isn't told from a pass cut out: passes to a teammate only
+const attempts = us.counts.passes !== null;
+const teamCols = [["touches", "Touches"], ...(attempts ? [["passes", "Passes"], ["passes_completed", "completed"]] : [["passes_completed", "Passes to a teammate"]]), ["shots", "Shots"], ["shots_on_target", "on target"], ["dribbles", "Duels as carrier"], ["dribbles_won", "won"], ["tackles", "Duels as defender"], ["tackles_won", "won"]];
 $("#teams").innerHTML = `<thead><tr><th></th><th>Goals</th><th>Possession</th>${teamCols.map(([, l]) => `<th>${l}</th>`).join("")}</tr></thead><tbody>` +
   [[us, "Us", "var(--ours)"], [them, "Them", "var(--theirs)"]].map(([t, l, c]) =>
-    `<tr style="cursor:default"><td><span class="sw" style="background:${c}"></span>${l}</td><td>${t.goals}</td><td>${fmt(t.possession_pct, 1)}%</td>${teamCols.map(([k]) => `<td>${t.counts[k]}</td>`).join("")}</tr>`).join("") + "</tbody>";
+    `<tr style="cursor:default"><td><span class="sw" style="background:${c}"></span>${l}</td><td>${t.goals}</td><td>${fmt(t.possession_pct, 1)}%</td>${teamCols.map(([k]) => `<td>${t.counts[k] ?? "–"}</td>`).join("")}</tr>`).join("") + "</tbody>";
 
 // players table
 const cols = [
   ["name", "Player", (p) => p.name, (p) => p.name],
   ["on", "Min<br><span class=u>on pitch</span>", (p) => p.running.on_min, (p) => fmt(p.running.on_min, 1)],
   ["min", "Min<br><span class=u>observed</span>", (p) => p.observed_min, (p) => fmt(p.observed_min, 1)],
-  ["touches", "Touches", null], ["passes", "Passes", null], ["passes_completed", "Completed", null],
+  ["touches", "Touches", null], ...(attempts ? [["passes", "Passes", null], ["passes_completed", "Completed", null]] : [["passes_completed", "Passes<br><span class=u>to a teammate</span>", null]]),
   ["shots", "Shots", null], ["dribbles", "Duels<br><span class=u>carrier</span>", null], ["dribbles_won", "Won", null],
   ["tackles", "Duels<br><span class=u>defender</span>", null], ["tackles_won", "Won", null], ["dribbled_past", "Dribbled<br><span class=u>past</span>", null], ["saves", "Saves", null],
   ["seen", "Seen<br><span class=u>m</span>", (p) => p.distance.visible_m, (p) => fmt(p.distance.visible_m)],
@@ -209,11 +211,11 @@ function drawPanel() {
   $("#pname").textContent = p ? p.name : "Our team (pick a player)";
   const c = p ? p.counts : us.counts;
   const tiles = p ? [
-    [c.touches, "touches"], [`${c.passes_completed}/${c.passes}`, "passes completed"],
+    [c.touches, "touches"], attempts ? [`${c.passes_completed}/${c.passes}`, "passes completed"] : [c.passes_completed, "passes to a teammate"],
     [`${c.dribbles_won}/${c.dribbles}`, "duels won as carrier"], [`${c.tackles_won}/${c.tackles}`, "duels won as defender"],
     [`${fmt(p.running.on_min, 0)} <span style="font-size:13px;font-weight:400">(${fmt(p.observed_min, 0)})</span>`, "min on the pitch (observed)"], [p.distance.estimated_m !== null ? fmt(p.distance.estimated_m / 1000, 2) + " km" : "≥ " + fmt(p.distance.minimum_m / 1000, 2) + " km", p.distance.estimated_m !== null ? "estimated distance" : "distance, at least"],
     [p.distance.top_speed_mps !== null ? fmt(p.distance.top_speed_mps * 3.6, 1) : "–", "top speed, km/h"], [p.distance.sprints, "sprints"],
-  ] : [[c.touches, "touches"], [`${c.passes_completed}/${c.passes}`, "passes completed"], [c.shots, "shots"], [`${c.dribbles_won}/${c.dribbles}`, "duels won as carrier"]];
+  ] : [[c.touches, "touches"], attempts ? [`${c.passes_completed}/${c.passes}`, "passes completed"] : [c.passes_completed, "passes to a teammate"], [c.shots, "shots"], [`${c.dribbles_won}/${c.dribbles}`, "duels won as carrier"]];
   $("#tiles").innerHTML = tiles.map(([v, k]) => `<div class="tile"><div class="v">${v}</div><div class="k">${k}</div></div>`).join("");
   drawMoments(p);
 }
@@ -241,8 +243,10 @@ function drawMoments(p) {
 const E = D.eval, tr = [];
 if (E) {
   const by = E.checked_by ? Object.entries(E.checked_by).map(([k, v]) => `${k} (${v} min)`).join(", ") : "";
-  if (E.touches) tr.push(`<b>Touches</b>: ${pct(E.touches.precision)} of those found are real, ${pct(E.touches.recall)} of real ones found; team right ${pct(E.touches.team_right)} (${E.touches.labelled} labelled touches, checked by ${by}).`);
-  if (E.passes) tr.push(`<b>Passes</b>: ${pct(E.passes.precision)} real, ${pct(E.passes.recall)} found; completed or not right ${pct(E.passes.outcome_right)}.`);
+  if (E.touches && E.touches.searched !== false) tr.push(`<b>Touches</b>: ${pct(E.touches.precision)} of those found are real, ${pct(E.touches.recall)} of real ones found; team right ${pct(E.touches.team_right)} (${E.touches.labelled} labelled touches, checked by ${by}).`);
+  else if (E.touches) tr.push(`<b>Touches</b>: not scored (the checked minutes weren't searched for missed touches); team right ${pct(E.touches.team_right)}, player right ${pct(E.touches.player_right)}.`);
+  if (E.passes && E.passes.completed) tr.push(`<b>Passes to a teammate</b>: ${pct(E.passes.completed.precision)} real, ${pct(E.passes.completed.recall)} found (${E.passes.completed.labelled} in the checked minutes). A ball going to the other team counts as lost, not as a pass.`);
+  else if (E.passes) tr.push(`<b>Passes</b>: ${pct(E.passes.precision)} real, ${pct(E.passes.recall)} found; completed or not right ${pct(E.passes.outcome_right)}.`);
   if (E.shots) tr.push(`<b>Shots</b> in the checked minutes: ${E.shots.labelled} labelled (too few to judge).`);
 } else tr.push("<b>Touches and passes</b>: not scored on this match yet (no checked minutes).");
 tr.push("<b>Goals and shots</b>: most goals aren't recognised from the video yet; the score is the title's.");

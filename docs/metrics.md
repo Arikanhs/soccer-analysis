@@ -935,9 +935,11 @@ Labeled: 4 minutes, 138 touches, 26 passes, 2 shots.
 
 Labeled: 4 minutes, 139 touches, 25 passes, 6 shots, 1 goals.
 
-| Date | Model | Touch precision % | Touch recall % | Touch F1 % | Touch team right % | Touch player right % | Pass precision % | Pass recall % | Pass outcome right % | Shot precision % | Shot recall % | Goal precision % | Goal recall % | Possession error (points) | Notes |
-|---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|---|
-| 2026-12-28 | events stage (rules on the ball path, configs/events.yaml) | 86.8 | 66.2 | 75.1 | 96.7 | 81.6 | 65.7 | 92.0 | 88.9 | 100.0 | 33.3 | 100.0 | 100.0 | 3.8 | matched within 0.5 s (touches), 0.7 s (passes, shots); the labels started from the stage's own touches, which favours it a little |
+| Date | Model | Touch precision % | Touch recall % | Touch F1 % | Touch team right % | Touch player right % | Pass precision % | Pass recall % | Pass outcome right % | To a teammate: right % | To a teammate: found % | Shot precision % | Shot recall % | Goal precision % | Goal recall % | Possession error (points) | Notes |
+|---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|---|
+| 2026-12-28 | events stage (rules on the ball path, configs/events.yaml) | 86.8 | 66.2 | 75.1 | 96.7 | 81.6 | 65.7 | **92.0** | 88.9 | – | – | 100.0 | 33.3 | 100.0 | 100.0 | 3.8 | matched within 0.5 s (touches), 0.7 s (passes, shots); the labels started from the stage's own touches, which favours it a little |
+| 2026-12-28 | events stage (rules on the ball path, configs/events.yaml) | 86.8 | 66.2 | 75.1 | 96.7 | 81.6 | 65.7 | **92.0** | 88.9 | 71.4 | 83.3 | 100.0 | 33.3 | 100.0 | 100.0 | 3.8 | matched within 0.5 s (touches), 0.7 s (passes, shots); the labels started from the stage's own touches, which favours it a little |
+| 2026-12-28 | events stage (rules on the ball path, configs/events.yaml) | 86.8 | 66.2 | 75.1 | 96.7 | 81.6 | **87.5** | 84.0 | **93.8** | **79.0** | 83.3 | 100.0 | 33.3 | 100.0 | 100.0 | 3.8 | matched within 0.5 s (touches), 0.7 s (passes, shots); the labels started from the stage's own touches, which favours it a little |
 
 ## Labeling helpers
 

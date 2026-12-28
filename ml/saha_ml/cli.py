@@ -688,17 +688,20 @@ def render_coverage(
 def review(
     what: Annotated[
         str,
-        typer.Argument(help="What to review: identities, teach, clips, check, players or events"),
+        typer.Argument(
+            help="What to review: identities, teach, clips, check, players, events or passes"
+        ),
     ],
     match: Annotated[
-        str | None, typer.Argument(help="Match id (identities, events; check: only this match)")
+        str | None,
+        typer.Argument(help="Match id (identities, events, passes; check: only this match)"),
     ] = None,
     port: Annotated[
         int | None,
         typer.Option(
             "--port",
             help="Port on localhost (8765; teach 8766; clips 8767; check 8768; players 8770; "
-            "events 8771)",
+            "events 8771; passes 8772)",
         ),
     ] = None,
     no_open: Annotated[bool, typer.Option("--no-open", help="Don't open the browser")] = False,
@@ -723,12 +726,15 @@ def review(
     players: every photo of each of our players on every match (training, golden, test), least
     like them first; single photos moved where their label lives. events <match>: the events
     stage's touches in a few fixed minutes of the match, checked against the video (every change
-    saved to labels/events.json, the answer key of `saha events eval`)."""
-    if what == "events" and match:
+    saved to labels/events.json, the answer key of `saha events eval`). passes <match>: the
+    passes alone in the same minutes (from the touch check where there is one, else the stage's),
+    each with where it went (labels/passes.json, which `saha events eval` then scores passes on)."""
+    if what in ("events", "passes") and match:
         from saha_ml.review.events import serve as events
 
         try:
-            events(match, port=port or 8771, open_browser=not no_open, log=typer.echo)
+            events(match, port=port or (8772 if what == "passes" else 8771),
+                   open_browser=not no_open, log=typer.echo, passes=what == "passes")  # fmt: skip
         except RuntimeError as exc:
             typer.echo(f"error: {exc}", err=True)
             raise typer.Exit(1) from exc
