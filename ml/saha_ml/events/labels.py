@@ -4,8 +4,10 @@
     data/matches/<id>/labels/events.json
       windows: [{start_s, end_s, done}]     spread evenly over the match by time only
       items:   [{id, t, kind, team, player, action, source}]
-        kind    "touch" (someone touched the ball) or "out" (the ball left play)
-        team    "ours", "theirs" or "" (not sure); player: one of ours by name, else null
+        kind    "touch" (someone touched the ball), "out" (the ball left play) or "goal" (it
+                went into a goal)
+        team    "ours", "theirs" or "" (not sure): who touched it, or who scored; player: one of
+                ours by name (touches only), else null
         action  for a touch: "pass", "shot" or "other" (control, dribble, clearance, block...)
         source  "auto" (pre-filled from the events stage), "human" (added on the page) or
                 "claude" (added in Claude's first pass)
@@ -17,7 +19,8 @@
 A window opens pre-filled from the events stage's touches (each marked pass or shot where the
 stage made one) and its "out" ends, as every labelling task is. Times are seconds of the video.
 A pass's outcome follows from the next labelled item: a teammate's touch (complete), an
-opponent's (intercepted) or an "out" (out).
+opponent's (intercepted) or an "out" or a goal (out). A goal's shot is the last labelled touch
+before it.
 """
 
 from __future__ import annotations
@@ -32,7 +35,7 @@ import pyarrow.parquet as pq
 from saha_ml.events.config import EventsConfig
 from saha_ml.quality.run import match_dir
 
-TOUCH, OUT = "touch", "out"
+TOUCH, OUT, GOAL = "touch", "out", "goal"
 ACTIONS = ("pass", "shot", "other")
 TEAMS = ("ours", "theirs", "")
 CHECKERS = ("claude", "captain")
@@ -115,7 +118,7 @@ def check_items(items: list[dict[str, Any]], roster: set[str]) -> list[dict[str,
     out = []
     for it in items:
         kind = it.get("kind")
-        if kind not in (TOUCH, OUT):
+        if kind not in (TOUCH, OUT, GOAL):
             raise ValueError(f"unknown kind: {kind}")
         team = it.get("team") or ""
         if team not in TEAMS:
@@ -129,7 +132,8 @@ def check_items(items: list[dict[str, Any]], roster: set[str]) -> list[dict[str,
         source = it.get("source") if it.get("source") in ("human", "claude") else "auto"
         row = {
             "id": str(it["id"]), "t": round(float(it["t"]), 2), "kind": kind,
-            "team": team if kind == TOUCH else "", "player": player if kind == TOUCH else None,
+            "team": team if kind in (TOUCH, GOAL) else "",
+            "player": player if kind == TOUCH else None,
             "action": action, "source": source,
         }  # fmt: skip
         if it.get("by") in CHECKERS:

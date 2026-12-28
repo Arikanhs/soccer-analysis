@@ -845,7 +845,7 @@ def from_events_eval(path: Path) -> list[Entry]:
     """`saha events eval`: touches, passes and shots against the captain's touches."""
     r = json.loads(path.read_text())
     res = r["results"]
-    t, p, s = res["touches"], res["passes"], res["shots"]
+    t, p, s, g = res["touches"], res["passes"], res["shots"], res.get("goals") or {}
     tol = r.get("tolerance_s") or {}
     return [
         entry(
@@ -872,6 +872,8 @@ def from_events_eval(path: Path) -> list[Entry]:
                 "pass_outcome_right": p.get("outcome_right"),
                 "shot_precision": s.get("precision"),
                 "shot_recall": s.get("recall"),
+                "goal_precision": g.get("precision"),
+                "goal_recall": g.get("recall"),
                 "possession_error": res.get("possession", {}).get("error"),
             },
             labeled={
@@ -879,6 +881,7 @@ def from_events_eval(path: Path) -> list[Entry]:
                 "touches": t.get("labelled") or 0,
                 "passes": p.get("labelled") or 0,
                 "shots": s.get("labelled") or 0,
+                **({"goals": g["labelled"]} if g else {}),
             },
             notes=[
                 f"matched within {tol.get('touch')} s (touches), {tol.get('event')} s (passes, "
@@ -1017,6 +1020,8 @@ EVENTS_COLUMNS = [  # `saha events eval` on the captain's touches
     _pct("pass_outcome_right", "Pass outcome right %"),
     _pct("shot_precision", "Shot precision %"),
     _pct("shot_recall", "Shot recall %"),
+    _pct("goal_precision", "Goal precision %"),
+    _pct("goal_recall", "Goal recall %"),
     _pct("possession_error", "Possession error (points)", "low"),
 ]
 

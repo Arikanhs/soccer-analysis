@@ -186,6 +186,28 @@ def test_eval_pass_outcome_from_the_next_labelled_item() -> None:
     assert h == {"ours": 3.0, "theirs": 2.0}
 
 
+def test_eval_goal_scored_by_the_touch_before_it() -> None:
+    from saha_ml.events.evaluate import goal_kicks, outcomes
+    from saha_ml.events.labels import check_items
+
+    def it(t, kind="touch", team="theirs", action="other", window=0):
+        return {"id": t, "t": t, "kind": kind, "team": team, "action": action, "window": window}
+
+    items = [
+        it(1, action="pass"), it(2, action="shot"), it(3.5, kind="goal"),  # a shot goes in
+        it(5, team="ours", action="pass"), it(6, kind="goal", team="ours"),  # a pass goes in: out
+        it(7, kind="goal", window=1),  # no touch before it in its minute: not scored
+    ]  # fmt: skip
+    assert goal_kicks(items) == [2, 5]
+    assert outcomes(items)[3] == "out"
+    saved = check_items([{**i, "action": None} if i["kind"] == "goal" else i for i in items], set())
+    assert [(i["kind"], i["team"]) for i in saved if i["kind"] == "goal"] == [
+        ("goal", "theirs"),
+        ("goal", "ours"),
+        ("goal", "theirs"),
+    ]
+
+
 def test_no_touch_while_play_is_stopped() -> None:
     from saha_ml.events.config import StoppageSettings
     from saha_ml.events.detect import stopped

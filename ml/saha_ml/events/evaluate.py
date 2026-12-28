@@ -4,7 +4,8 @@ Only windows the captain marked done count. Predicted and labelled touches are m
 within `eval.touch_tolerance_s` (closest first); passes and shots by the kick's time within
 `eval.event_tolerance_s`. Reported: precision, recall and F1 of touches, passes and shots; on
 matched touches, the team and (for our named players) the player; on matched passes, the outcome
-(complete, intercepted, out: from the next labelled item); possession (from each touch to the
+(complete, intercepted, out: from the next labelled item); goals by their kick (the last labelled
+touch before a labelled goal, against the stage's shots called a goal); possession (from each touch to the
 next, capped, the same way on both sides); per-player count error. The labels start from the
 stage's own touches (pre-filled), which favours it a little.
 """
@@ -21,7 +22,7 @@ from typing import Any
 import pyarrow.parquet as pq
 
 from saha_ml.events.config import EventsConfig, load_events_config
-from saha_ml.events.labels import OUT, TOUCH, load_labels
+from saha_ml.events.labels import GOAL, TOUCH, load_labels
 from saha_ml.paths import data_dir, git_commit
 
 
@@ -65,12 +66,26 @@ def outcomes(items: list[dict[str, Any]]) -> dict[int, str | None]:
         nxt = next((n for n in items[k + 1 :] if n["window"] == it["window"]), None)
         if nxt is None:
             out[k] = None
-        elif nxt["kind"] == OUT:
+        elif nxt["kind"] != TOUCH:  # an out, or the ball went into a goal
             out[k] = "out"
         elif not nxt["team"] or not it["team"]:
             out[k] = None
         else:
             out[k] = "complete" if nxt["team"] == it["team"] else "intercepted"
+    return out
+
+
+def goal_kicks(items: list[dict[str, Any]]) -> list[float]:
+    """Per labelled goal, the time of its kick: the last labelled touch before it in its window
+    (whoever touched it: a deflection is the kick)."""
+    out = []
+    for k, it in enumerate(items):
+        if it["kind"] != GOAL:
+            continue
+        kick = next((p for p in reversed(items[:k])
+                     if p["kind"] == TOUCH and p["window"] == it["window"]), None)  # fmt: skip
+        if kick is not None:
+            out.append(kick["t"])
     return out
 
 
@@ -101,7 +116,9 @@ def score(match_id: str, cfg: EventsConfig | None = None) -> dict[str, Any]:
         raise RuntimeError(
             f"{match_id}: no labels; check its touches with `saha review events {match_id}`"
         )
-    windows = [(w["start_s"], w["end_s"]) for w in labels["windows"] if w.get("done")]
+    done = [w for w in labels["windows"] if w.get("done")]
+    windows = [(w["start_s"], w["end_s"]) for w in done]
+    by_captain = [(w.get("by") or "captain") == "captain" for w in done]
     if not windows:
         raise RuntimeError(f"{match_id}: no window is marked done on `saha review events`")
     win_of = lambda t: next((k for k, (a, b) in enumerate(windows) if a <= t < b), None)  # noqa: E731
@@ -121,10 +138,12 @@ def score(match_id: str, cfg: EventsConfig | None = None) -> dict[str, Any]:
     team_ok = [
         side(p_touch[i]["team"]) == l_touch[j]["team"] for i, j in pairs if l_touch[j]["team"]
     ]
-    player_ok = [  # names only where the captain checked the row (Claude's pass doesn't check names)
+    player_ok = [  # names only where the captain checked the row or its minute (Claude's pass
+        # doesn't check names)
         p_touch[i]["person"] == l_touch[j]["player"]
         for i, j in pairs
-        if l_touch[j]["player"] and l_touch[j].get("by") == "captain"
+        if l_touch[j]["player"]
+        and (l_touch[j].get("by") == "captain" or by_captain[l_touch[j]["window"]])
     ]
     result: dict[str, Any] = {
         "touches": {
@@ -149,6 +168,13 @@ def score(match_id: str, cfg: EventsConfig | None = None) -> dict[str, Any]:
             entry |= {"outcome_right": sum(ok) / len(ok) if ok else None, "outcome_checked": len(ok),
                       "labelled_outcomes": dict(Counter(v for v in outs.values() if v))}  # fmt: skip
         result[f"{kind}es" if kind == "pass" else f"{kind}s"] = entry
+    # goals, by the kick
+    p_goals = [e["t"] for e in p_events if e["type"] == "shot" and e["outcome"] == "goal"]
+    l_goals = goal_kicks(items)
+    result["goals"] = prf(
+        len(p_goals), len(l_goals),
+        len(match_times(p_goals, l_goals, cfg.eval.event_tolerance_s)),
+    )  # fmt: skip
     # possession, the same way on both sides
     cap = cfg.possession.max_hold_s
     seq_l = [(it["t"], it["team"] if it["kind"] == TOUCH else "out") for it in items]
@@ -210,13 +236,14 @@ def run_eval(match_id: str, *, log: Callable[[str], None] = print) -> Path:
         json.dumps(report, indent=1, ensure_ascii=False) + "\n", encoding="utf-8"
     )
     pct = lambda v: "n/a" if v is None else f"{100 * v:.1f}%"  # noqa: E731
-    t, p, s = result["touches"], result["passes"], result["shots"]
+    t, p, s, g = result["touches"], result["passes"], result["shots"], result["goals"]
     log(
         f"{match_id} ({result['windows']} windows, {result['seconds']:.0f} s): touches precision "
         f"{pct(t['precision'])}, recall {pct(t['recall'])} ({t['matched']} of {t['labelled']}); team "
         f"right {pct(t['team_right'])}, player right {pct(t['player_right'])}; passes precision "
         f"{pct(p['precision'])}, recall {pct(p['recall'])}, outcome right {pct(p.get('outcome_right'))}; "
         f"shots precision {pct(s['precision'])}, recall {pct(s['recall'])} ({s['labelled']} labelled); "
+        f"goals found {g['matched']} of {g['labelled']} ({g['predicted']} called); "
         f"possession ours {pct(result['possession']['ours_labelled'])} labelled vs "
         f"{pct(result['possession']['ours_predicted'])}"
     )

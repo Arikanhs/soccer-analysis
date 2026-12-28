@@ -808,7 +808,7 @@ A learning curve on the development data, scored as above (`2026-11-11` and `202
 - **Possession:** each team's time from its touch to the next touch, at most 8 s, stopped where the ball is lost.
 - **Heatmaps:** people's places every 6th frame in 1 m cells, turned so our team attacks the same way in both halves.
 
-**How it's measured:** `saha review events <match>` opens four fixed minutes of a match, spread by time only (never picked by the predictions), pre-filled with the stage's touches. The captain deletes the wrong ones, adds the missed ones and sets team, player and action (pass, shot, other), plus "out" where the ball leaves play (`labels/events.json`). `saha events eval <match>` matches touches within 0.5 s and passes and shots within 0.7 s by the kick, one to one: precision, recall, team and player right on the touches found, pass outcome right (from the captain's next item), and our possession share's error. Development: `2026-11-11` minutes 32–44, where the ball model ran. Golden: four minutes fixed on 2026-12-27 before any tuning, at 6:13, 16:40, 30:07 and 40:33 of the video.
+**How it's measured:** `saha review events <match>` opens four fixed minutes of a match, spread by time only (never picked by the predictions), pre-filled with the stage's touches. The captain deletes the wrong ones, adds the missed ones and sets team, player and action (pass, shot, other), plus "out" where the ball leaves play and "goal" where it goes in (`labels/events.json`). `saha events eval <match>` matches touches within 0.5 s and passes and shots within 0.7 s by the kick, one to one: precision, recall, team and player right on the touches found, pass outcome right (from the captain's next item), goals by their kick, and our possession share's error. Development: `2026-11-11` minutes 32–44, where the ball model ran. Golden: four minutes fixed on 2026-12-27 before any tuning, at 6:13, 16:40, 30:07 and 40:33 of the video.
 
 **Before any labels** (counts, not accuracy):
 
@@ -856,6 +856,21 @@ With tiers only (counts, not accuracy):
 | 2026-12-09 | 825 | 140 / 48 / 0 | 3 | 52.5% |
 
 **Goals are the big gap.** The video titles give the final scores: 46 goals over the five matches. The stage calls 1 shot a goal: most goals are in the air or at the far goal, where the ball is lost. Kickoffs after a goal (a still ball at the centre, both teams in their halves) found about 60% of them, too few to count. The arena's LED scoreboard is readable in wide shots and is the next idea; until then, the stats stage takes goals from the title.
+
+#### The captain's check of the development minutes (2026-12-27)
+
+The captain went through Claude's first pass on `2026-11-11`'s four minutes and marked all four done: 41 rows changed (team, player, action or time), 1 touch added, none deleted. The page had said to mark a goal as "out", so the labels gained a **goal** kind (`G` on the page, or Out/Goal on a selected out; the team that scored), and the captain's goal at 39:25 replaced Claude's "out". `saha events eval` now scores goals by their kick (the last labelled touch before the goal) against the stage's shots called a goal, and names on every row of a minute the captain marked done.
+
+| Development minutes, tiers only | Touches right | Found | F1 | Team right | Player right | Passes right | Found | Outcome right | Shots right | Found | Goals found | Possession error |
+|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| Claude's labels | 86.8% | 66.7% | 75.4% | 98.7% | | 68.6% | 92.3% | 71.4% (14) | 2 of 2 | 2 of 2 | | 2.3 points |
+| **The captain's** | **86.8%** | **66.2%** (92 of 139) | **75.1%** | **96.7%** (91) | **81.6%** (38) | **65.7%** | **92.0%** | **88.9%** (18) | **2 of 2** | **2 of 6** | **1 of 1** | **3.8 points** |
+
+- Touches barely moved: the captain's check agreed with Claude's still frames on which moments were touches.
+- **Names:** 7 of 38 named touches were wrong. 5 went to the right player under another player's name (the identity stage's naming as a new match gets it), 1 to an opponent in a tight spot, 1 to an unnamed piece. With the captain's saved identities for the match instead, 32 of 38 were right: they fix one player's three touches but leave other pieces unnamed.
+- **Shots:** the captain marked 6, the stage found 2 (both real). 3 of the 4 missed were kicked into the air, and the shot rule reads the ball's path on the turf only; the 4th kick wasn't found as a touch. Too few to tune on; shots in the air are the gap, with goals.
+- **The goal** was found, a shot aimed into the mouth whose ball reaches the goal line ("a goal to confirm").
+- The labels backup before the goal change: `labels/backup/events_captain_2026-12-27_before_goal.json`.
 
 ### Per-player and team numbers (the stats stage, M5, 2026-12-27)
 

@@ -62,9 +62,9 @@
 </header>
 <details><summary>How this page works</summary>
   <b>Claude's first pass:</b> where a minute shows a purple ✓, Claude went through it from still frames (5 frames around each moment): rows tagged <span style="color:#6941c6">Claude</span> were checked or added by Claude, with a note on what it saw, and the model's touches it deleted are listed struck through (click "restore" to bring one back). Still frames miss things: please check those minutes too, and tick "done" when you have (it turns green).<br>
-  Each tab is one minute of the match, chosen by time only. The model's touches are already marked: a dot on the timeline under the video, a row on the right, and a box on the player it gave the touch to at that moment. <b>Check every touch</b>: delete the wrong ones (the ball wasn't touched, or the referee touched it), add the ones it missed at the moment of contact, and set each one's <b>team</b>, our <b>player</b> (leave it blank if you're not sure) and <b>action</b>: <i>pass</i> (a kick meant for a teammate, whoever gets it), <i>shot</i> (at the goal), or <i>other</i> (receiving, dribbling, clearing, blocking). Mark <b>out</b> where the ball leaves play: over the boards, into the net from outside, or a goal.<br>
+  Each tab is one minute of the match, chosen by time only. The model's touches are already marked: a dot on the timeline under the video, a row on the right, and a box on the player it gave the touch to at that moment. <b>Check every touch</b>: delete the wrong ones (the ball wasn't touched, or the referee touched it), add the ones it missed at the moment of contact, and set each one's <b>team</b>, our <b>player</b> (leave it blank if you're not sure) and <b>action</b>: <i>pass</i> (a kick meant for a teammate, whoever gets it), <i>shot</i> (at the goal), or <i>other</i> (receiving, dribbling, clearing, blocking). Mark <b>out</b> where the ball leaves play (over the boards, into the net from outside) and <b>goal</b> where it goes in, with the team that scored; the goal's shot is the touch before it.<br>
   A touch is any time a player plays the ball: a kick, receiving it, a dribble touch, a header, a keeper's save. When one player dribbles, one touch per contact if you can tell them apart; a touch every second is fine if you can't. The ball hitting the boards is no touch.<br>
-  <b>Keys:</b> <kbd>Space</kbd> play/pause · <kbd>←</kbd> <kbd>→</kbd> 0.2 s (<kbd>Shift</kbd> 1 s) · <kbd>,</kbd> <kbd>.</kbd> one frame · <kbd>T</kbd> add a touch here · <kbd>O</kbd> add an out here · <kbd>1</kbd> ours · <kbd>2</kbd> theirs · <kbd>0</kbd> not sure · <kbd>P</kbd> pass · <kbd>S</kbd> shot · <kbd>X</kbd> other · <kbd>M</kbd> move the selected one to now · <kbd>Delete</kbd> delete it · <kbd>↑</kbd> <kbd>↓</kbd> previous / next (replays it) · <kbd>R</kbd> replay it. Every change saves at once. Tick "done" when a minute is fully checked: only done minutes are scored.
+  <b>Keys:</b> <kbd>Space</kbd> play/pause · <kbd>←</kbd> <kbd>→</kbd> 0.2 s (<kbd>Shift</kbd> 1 s) · <kbd>,</kbd> <kbd>.</kbd> one frame · <kbd>T</kbd> add a touch here · <kbd>O</kbd> add an out here · <kbd>G</kbd> add a goal here · <kbd>1</kbd> ours · <kbd>2</kbd> theirs · <kbd>0</kbd> not sure · <kbd>P</kbd> pass · <kbd>S</kbd> shot · <kbd>X</kbd> other · <kbd>M</kbd> move the selected one to now · <kbd>Delete</kbd> delete it · <kbd>↑</kbd> <kbd>↓</kbd> previous / next (replays it) · <kbd>R</kbd> replay it. Every change saves at once. Tick "done" when a minute is fully checked: only done minutes are scored.
 </details>
 <div class="wrap">
   <div class="left">
@@ -134,7 +134,7 @@ function list() {
   for (const it of [...its, ...gone].sort((a, b) => a.t - b.t)) {
     if (it.gone) {
       const d = document.createElement("div"); d.className = "it gone";
-      d.innerHTML = `<span class="t">${fmt(it.t)}</span><span class="dot" style="background:#d0d5dd"></span><span>${it.kind === "out" ? "out" : it.team || "team?"} ${it.action || ""}</span><span class="rs">restore</span>`;
+      d.innerHTML = `<span class="t">${fmt(it.t)}</span><span class="dot" style="background:#d0d5dd"></span><span>${it.kind === "touch" ? it.team || "team?" : it.kind} ${it.action || ""}</span><span class="rs">restore</span>`;
       d.title = (it.by === "claude" ? "deleted by Claude: " : "deleted: ") + (it.note || "");
       d.querySelector(".rs").onclick = (e) => { e.stopPropagation(); restore(it.id); };
       d.onclick = () => { v.currentTime = Math.max(W().start_s, it.t - 1.0); stopAt = Math.min(W().end_s, it.t + 0.8); v.play(); };
@@ -142,14 +142,15 @@ function list() {
     }
     const d = document.createElement("div");
     d.className = "it" + (it.id === selId ? " on" : "");
-    const who = it.kind === "out" ? "<b>out</b>" : it.player || (it.team === "ours" ? "ours" : it.team === "theirs" ? "theirs" : "<i>team?</i>");
-    d.innerHTML = `<span class="t">${fmt(it.t)}</span><span class="dot" style="background:${it.kind === "out" ? "#1d2230" : COL[it.team]}"></span><span>${who}${it.source === "human" ? ' <span class="h">added</span>' : ""}${it.by === "claude" ? ` <span class="c" title="${(it.note || "").replace(/"/g, "&quot;")}">Claude${it.source === "claude" ? " added" : ""}</span>` : ""}</span><span class="a ${it.action || ""}">${it.kind === "out" ? "" : it.action}</span>`;
+    const side = it.team === "ours" ? "ours" : it.team === "theirs" ? "theirs" : "<i>team?</i>";
+    const who = it.kind === "out" ? "<b>out</b>" : it.kind === "goal" ? `<b>goal</b> ${side}` : it.player || side;
+    d.innerHTML = `<span class="t">${fmt(it.t)}</span><span class="dot" style="background:${it.kind === "out" || (it.kind === "goal" && !it.team) ? "#1d2230" : COL[it.team]}"></span><span>${who}${it.source === "human" ? ' <span class="h">added</span>' : ""}${it.by === "claude" ? ` <span class="c" title="${(it.note || "").replace(/"/g, "&quot;")}">Claude${it.source === "claude" ? " added" : ""}</span>` : ""}</span><span class="a ${it.action || ""}">${it.kind === "touch" ? it.action : ""}</span>`;
     d.onclick = () => select(it.id, true);
     L.appendChild(d);
     if (it.id === selId) d.scrollIntoView({ block: "nearest" });
   }
   const n = (f) => its.filter(f).length;
-  $("counts").textContent = `this minute: ${n((i) => i.kind === "touch")} touches, ${n((i) => i.action === "pass")} passes, ${n((i) => i.action === "shot")} shots, ${n((i) => i.kind === "out")} outs`;
+  $("counts").textContent = `this minute: ${n((i) => i.kind === "touch")} touches, ${n((i) => i.action === "pass")} passes, ${n((i) => i.action === "shot")} shots, ${n((i) => i.kind === "out")} outs, ${n((i) => i.kind === "goal")} goals`;
 }
 
 function seg(options, value, on) {
@@ -166,9 +167,21 @@ function panel() {
   P.innerHTML = "";
   if (!it) { P.innerHTML = '<h3>Nothing selected</h3><div class="counts">Click a row or a dot, or press <kbd>T</kbd> to add a touch.</div>'; return; }
   const h = document.createElement("h3");
-  h.textContent = `${it.kind === "out" ? "Out" : "Touch"} at ${fmt(it.t)}${it.source === "human" ? " (added)" : " (the model's)"}`;
+  h.textContent = `${{ out: "Out", goal: "Goal", touch: "Touch" }[it.kind]} at ${fmt(it.t)}${it.source === "human" ? " (added)" : " (the model's)"}`;
   P.appendChild(h);
   if (it.by === "claude" && it.note) { const n = document.createElement("div"); n.className = "note"; n.textContent = "Claude: " + it.note; P.appendChild(n); }
+  if (it.kind !== "touch") {
+    const r0 = document.createElement("div"); r0.className = "row";
+    r0.innerHTML = '<span class="l">Ball</span>';
+    r0.appendChild(seg([["out", "Out"], ["goal", "Goal"]], it.kind, (k) => change({ kind: k, team: k === "goal" ? it.team : "" })));
+    P.appendChild(r0);
+  }
+  if (it.kind === "goal") {
+    const r1 = document.createElement("div"); r1.className = "row";
+    r1.innerHTML = '<span class="l">Scored by</span>';
+    r1.appendChild(seg([["ours", "Ours (1)"], ["theirs", "Theirs (2)"], ["", "Not sure (0)"]], it.team, (t) => change({ team: t })));
+    P.appendChild(r1);
+  }
   if (it.kind === "touch") {
     const r1 = document.createElement("div"); r1.className = "row";
     r1.innerHTML = '<span class="l">Team</span>';
@@ -208,7 +221,8 @@ function replay(it) {
 function change(patch) {
   const it = sel(); if (!it) return;
   Object.assign(it, patch, { by: "captain" });
-  if (it.kind === "touch" && it.team !== "ours") it.player = null;
+  if (it.kind !== "touch" || it.team !== "ours") it.player = null;
+  if (it.kind === "out") it.team = "";
   save(); render();
 }
 function add(kind) {
@@ -269,6 +283,9 @@ function draw() {
     const x = X(it.t);
     if (it.kind === "out") {
       c.fillStyle = "#1d2230"; c.fillRect(x - 1.5, 6, 3, H - 22);
+    } else if (it.kind === "goal") {
+      c.fillStyle = it.team ? COL[it.team] : "#1d2230"; c.fillRect(x - 2.5, 6, 5, H - 22);
+      c.font = "bold 10px sans-serif"; c.fillText("G", x + 4, 15);
     } else {
       const y = it.action === "shot" ? 14 : it.action === "pass" ? 22 : 32;
       c.beginPath(); c.arc(x, y, it.id === selId ? 7 : 5, 0, 7);
@@ -327,14 +344,15 @@ document.addEventListener("keydown", (e) => {
   else if (k === ".") nudge(1 / S.fps);
   else if (k === "t" || k === "T") add("touch");
   else if (k === "o" || k === "O") add("out");
+  else if (k === "g" || k === "G") add("goal");
   else if (k === "ArrowDown") step(1);
   else if (k === "ArrowUp") step(-1);
   else if ((k === "r" || k === "R") && it) replay(it);
   else if ((k === "Delete" || k === "Backspace") && it) remove();
   else if ((k === "m" || k === "M") && it) change({ t: round(v.currentTime) });
-  else if (it && it.kind === "touch" && k === "1") change({ team: "ours" });
-  else if (it && it.kind === "touch" && k === "2") change({ team: "theirs" });
-  else if (it && it.kind === "touch" && k === "0") change({ team: "" });
+  else if (it && it.kind !== "out" && k === "1") change({ team: "ours" });
+  else if (it && it.kind !== "out" && k === "2") change({ team: "theirs" });
+  else if (it && it.kind !== "out" && k === "0") change({ team: "" });
   else if (it && it.kind === "touch" && (k === "p" || k === "P")) change({ action: "pass" });
   else if (it && it.kind === "touch" && (k === "s" || k === "S")) change({ action: "shot" });
   else if (it && it.kind === "touch" && (k === "x" || k === "X")) change({ action: "other" });

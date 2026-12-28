@@ -10,11 +10,11 @@ Video analytics for our amateur 6v6 (halı saha) team. An offline ML pipeline (`
 - **Done when:** a real player's touch map shows up on their profile, and touch precision/recall is reported. The profile needs W3's publishing.
 - **Where it stands** (2026-12-27):
   - **Events:** the events stage runs on all five matches (`--stage events`, about 40 s each; docs/evaluation.md "Touches, passes and shots").
-  - **Claude's first pass:** Claude labelled `2026-11-11`'s four development minutes from still frames. Gentle dribble touches now count. Touches right 88.0% → 86.8%, found 58.7% → 66.7%; passes right 68.6%, found 92.3%. A stopped-play rule was tried and turned off (captain: hard to trust; F1 +1 point only).
+  - **Development minutes** (`2026-11-11`, four minutes): Claude's first pass from still frames, then the captain's check (2026-12-27, all four done). Gentle dribble touches count; a stopped-play rule was tried and turned off (captain: hard to trust). On the captain's labels: touches right 86.8%, found 66.2%; team right 96.7%, player right 81.6% (38; mostly naming errors on the right player); passes right 65.7%, found 92.0%, outcome right 88.9%; shots found 2 of 6 (3 missed were in the air); the goal found. The labels gained a goal kind (`G` on the page).
   - **Stats:** the stats stage (`--stage stats`, docs/evaluation.md "Per-player and team numbers") turns the events into the contract's `StatsDoc`: counts, duels, running, per 44 observed minutes. Each match gets a local page, `data/matches/<id>/review/stats.html`, with moments linked to YouTube. Nothing in it is checked yet.
   - **Goals:** the video's title gives the score. The stage recognises 1 of 46 goals, so the arena's scoreboard is the next idea. Shots are undercounted.
   - **Still to do:**
-    - the captain checks Claude's pass (`saha review events 2026-11-11`: purple rows; deleted rows can be restored) and labels golden's four minutes (`saha review events 2026-10-21`, pre-filled again with tiers on 2026-12-27), then `saha events eval`; golden is scored once;
+    - the captain labels golden's four minutes (`saha review events 2026-10-21`, in progress; its page was started before the goal kind, so a goal there is marked out and its time given to Claude), then `saha events eval 2026-10-21`, scored once;
     - set the sprint bar (6.5 m/s finds 0–6 a match);
     - W3's publishing.
 
