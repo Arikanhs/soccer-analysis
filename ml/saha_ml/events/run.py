@@ -2,7 +2,8 @@
 
 Reads the positions stage (people and the ball in meters), the teams stage (teams, keepers, the
 side each team defends per half) and the identity stage (look groups, named as a new match's
-would be: `suggest_names`, from the other matches only). Writes:
+would be: `suggest_names`, from the other matches only; with `names.checked`, the captain's saved
+names and teams where the match's identities were checked). Writes:
 
     data/matches/<id>/events/touches.parquet   one row per touch
     data/matches/<id>/events/events.parquet    passes and shots
@@ -47,7 +48,46 @@ def _cols(path: Path, names: list[str] | None = None) -> dict[str, np.ndarray]:
     return {c: t[c].to_numpy(zero_copy_only=False) for c in t.column_names}
 
 
-def load_match(match_id: str) -> dict[str, Any]:
+def checked_people(
+    match_id: str, track: np.ndarray, piece: np.ndarray, frame: np.ndarray
+) -> tuple[np.ndarray, np.ndarray] | None:
+    """Per identity box, the person and team the captain saved (labels/identities.json, with the
+    single photos moved in `saha review check`): our team's rows by name (rows with one name are
+    one player), every other row as itself; None where nobody can be said (a piece holding two
+    people, a photo moved to "not sure"). None for a match whose identities aren't checked."""
+    from saha_ml.identity.check import NOT_OURS, REMOVE, box_moves
+    from saha_ml.identity.evaluate import MIXED
+    from saha_ml.identity.roster import canonical, load_roster
+    from saha_ml.review.identities import labels_path
+
+    path = labels_path(match_id)
+    if not path.exists():
+        return None
+    labels = json.loads(path.read_text())
+    roster, ours = load_roster(), labels.get("ours")
+    who: dict[tuple[int, int], str | None] = {}
+    team_of: dict[tuple[int, int], str | None] = {}
+    for g in labels["groups"]:
+        mixed = g.get("team") == MIXED
+        name = canonical(g["name"], roster) if g.get("name") and g.get("team") == ours else None
+        for t, p in g["pieces"]:
+            who[(int(t), int(p))] = None if mixed else name or f"row {g['id']}"
+            team_of[(int(t), int(p))] = None if mixed else g.get("team")
+    keys = list(zip(track.tolist(), piece.tolist(), strict=True))
+    person = np.array([who.get(k) for k in keys], object)
+    team = np.array([team_of.get(k) for k in keys], object)
+    moved = box_moves(match_id, track, piece, frame)
+    for i in np.flatnonzero(moved != None):  # noqa: E711
+        if moved[i] == REMOVE:
+            person[i] = None
+        elif moved[i] == NOT_OURS:  # one of theirs or the referee: which isn't saved
+            person[i], team[i] = None, None
+        else:
+            person[i], team[i] = canonical(moved[i], roster), ours
+    return person, team
+
+
+def load_match(match_id: str, cfg: EventsConfig | None = None) -> dict[str, Any]:
     """Everything the rules need for one match, as arrays."""
     from saha_ml.identity.crops import identity_dir
     from saha_ml.identity.gallery import suggest_names
@@ -74,20 +114,42 @@ def load_match(match_id: str) -> dict[str, Any]:
         ["frame", "track_id", "piece", "x_m", "y_m", "speed_mps", "kept"],
     )
     teams = _cols(base / "teams" / "boxes.parquet", ["team", "role"])
-    groups = _cols(identity_dir(match_id) / BOXES, ["group"])["group"]
+    ident = _cols(identity_dir(match_id) / BOXES, ["frame", "track_id", "piece", "group"])
+    groups = ident["group"]
     ours = our_letter(match_id)
-    names = {g: s["name"] for g, s in suggest_names(match_id).items() if s.get("name")}
+    cfg = cfg or load_events_config()
+    checked = (
+        checked_people(match_id, ident["track_id"], ident["piece"], ident["frame"])
+        if cfg.names.checked
+        else None
+    )
+    if checked is None:
+        names = {g: s["name"] for g, s in suggest_names(match_id).items() if s.get("name")}
+    else:  # the captain's: a saved row's team replaces the teams stage's
+        names = {}
+        teams = {k: v.astype(object) for k, v in teams.items()}
+        for i in np.flatnonzero(checked[1] != None):  # noqa: E711
+            teams["team"][i] = checked[1][i]
+            if checked[1][i] == "referee":
+                teams["role"][i] = "referee"
+            elif teams["role"][i] == "referee":
+                teams["role"][i] = "player"
     keep = p["kept"].astype(bool) & np.isfinite(p["x_m"])
     rows = np.flatnonzero(keep)
     team = np.array([t if t else "" for t in teams["team"][rows]], object)
     role = np.array([r if r else "player" for r in teams["role"][rows]], object)
+    saved = checked[0][rows] if checked is not None else np.full(len(rows), None, object)
     person = np.array(
         [
-            names.get(g) or (g if g else f"piece {int(tr)}:{int(pc)}")
-            for g, tr, pc in zip(groups[rows], p["track_id"][rows], p["piece"][rows], strict=True)
+            s or names.get(g) or (g if g else f"piece {int(tr)}:{int(pc)}")
+            for s, g, tr, pc in zip(
+                saved, groups[rows], p["track_id"][rows], p["piece"][rows], strict=True
+            )
         ],
         object,
     )
+    if checked is not None:
+        names = {n: n for n in checked[0][rows][team == ours] if n and not n.startswith("row ")}
     order = np.argsort(p["frame"][rows], kind="stable")
     people = People(
         frame=p["frame"][rows][order], x=p["x_m"][rows][order].astype(float),
@@ -103,6 +165,7 @@ def load_match(match_id: str) -> dict[str, Any]:
     return {
         "fps": fps, "ball": ball, "people": people, "sides": sides, "geo": geo, "pitch": pitch,
         "ours": ours, "named": set(names.values()),
+        "names": "suggested" if checked is None else "checked",
     }  # fmt: skip
 
 
@@ -210,6 +273,7 @@ def run_events(match_id: str, *, log: Callable[[str], None] = print) -> Path:
     summary = {
         "match_id": match_id,
         "ours": m["ours"],
+        "names": m["names"],
         **summarize(touches, events, held, m),
         "touches": len(touches),
         "touch_kinds": dict(Counter(t.kind for t in touches)),

@@ -855,6 +855,8 @@ def from_events_eval(path: Path) -> list[Entry]:
                                          " (touches checked for team and name only)")  # fmt: skip
     else:
         what = "the captain's touches"
+    if (r.get("stage") or {}).get("names") == "checked":
+        what += ", the stage given the captain's names"
     return [
         entry(
             area="golden" if r["golden"] else "events",

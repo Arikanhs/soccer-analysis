@@ -911,6 +911,19 @@ The first save read the page's "teammate" and "opponent" from our side on the op
 - **The 5 wrong passes** were all touches the captain's touch check marked as not passes: two of the opponents' touches 0.3 s apart at the minute's end, one just before their shot, one of ours after a pass that left the picture, one with the team unset.
 - **Bias:** the labels started from the stage's touches and none were added. That favours the stage a little, as golden's boxes did the detector.
 
+#### The captain's names on checked matches (2026-12-27)
+
+The website should show the names the captain checked (their request). With `names.checked` (`configs/events.yaml`), a match whose identities the captain saved (golden, `2026-11-11`, `2026-11-26`) takes their names and teams per piece, with single photos they moved; the other matches keep the names a new match gets. `events.json` and the eval report say which (`names`), and the history marks a score made with the captain's names.
+
+| `2026-11-11` (development), four minutes | Touches right | Found | Team right | Player right | Passes right | Found | To a teammate: right | Found |
+|---|--:|--:|--:|--:|--:|--:|--:|--:|
+| Names as a new match gets them | 86.8% | 66.2% | 96.7% | 81.6% (38) | 87.5% | 84.0% | 78.9% | 83.3% |
+| The captain's names and teams | 86.0% | 66.2% | 97.8% | 84.2% (38) | 83.3% | 80.0% | 78.9% | 83.3% |
+
+- **Player right** moves little: most touches given to the wrong player of the right team are the rules choosing the wrong one of two players near the ball, not a wrong name.
+- **Passes** change by one: the captain's teams moved a few pieces between the teams, and a pass needs both ends on one team.
+- Golden isn't scored again with these names (it is scored once).
+
 ### Per-player and team numbers (the stats stage, M5, 2026-12-27)
 
 `saha run-match <id> --stage stats` (`configs/stats.yaml`, `saha_ml/stats/`; a few seconds a match) turns the events stage's touches, passes and shots, the positions stage's people and the identity stage's names into the data contract's `StatsDoc` (`stats/stats.json`). It also writes the moments behind each number (`details.json`), the duels (`duels.parquet`) and a local page, `review/stats.html` (it names players, so never in git). Opponents aren't identified: team totals only.

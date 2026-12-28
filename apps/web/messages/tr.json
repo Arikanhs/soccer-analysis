@@ -90,7 +90,7 @@
     "less": "daha az zaman",
     "more": "daha çok (bir hücrede %{value})",
     "noPositions": "Bu maç için konum verisi yayımlanmadı.",
-    "distanceNote": "Mesafe: en az kameranın gördüğü kadar, artı 30 sn'ye kadar boşluklarda düz çizgiler. Tahmin yalnızca zamanının %60'ı veya fazlasında görüntüde olan oyuncular için verilir. Saha ölçüleri metreyle değil adımla ölçüldü; buradaki her metre tahminidir.",
+    "distanceNote": "Kameradaki mesafe: kameranın her oyuncuyu koşarken gördüğü kadar, artı 30 sn'ye kadar boşluklarda düz çizgiler; kamera dışındaki süre eksik, yani toplam mesafe daha fazla. Tahmin yalnızca zamanının %60'ı veya fazlasında görüntüde olan oyuncular için verilir. Saha ölçüleri metreyle değil adımla ölçüldü; buradaki her metre tahminidir.",
     "running": "Koşu"
   },
   "players": {
@@ -113,7 +113,7 @@
     "visualsSoon": "Öncelikli istatistik kartı, radar ve pas haritası",
     "notFound": "Bu oyuncu bulunamadı.",
     "running": "Koşu",
-    "distanceTotal": "Mesafe (en az, tüm maçlar)",
+    "distanceTotal": "Kameradaki mesafe (tüm maçlar)",
     "maps": "Isı haritası ve topla buluşmalar",
     "heatmap": "Isı haritası",
     "touchMap": "Topla buluştuğu yerler",
@@ -140,7 +140,7 @@
     "dribblesShort": "Çalım (başarılı/deneme)",
     "tacklesShort": "Müdahale (başarılı/deneme)",
     "minutes": "Dk",
-    "distanceMin": "Mesafe (en az)",
+    "distanceMin": "Kameradaki mesafe",
     "distanceEst": "Mesafe (tahmin)",
     "topSpeed": "En yüksek hız",
     "sprints": "Sprint",

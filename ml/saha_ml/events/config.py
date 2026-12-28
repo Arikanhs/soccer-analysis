@@ -82,6 +82,12 @@ class EvalSettings(ConfigModel):
     event_tolerance_s: float = Field(gt=0)
 
 
+class NamesSettings(ConfigModel):
+    # On a match whose identities the captain checked, their saved names and teams; else (and
+    # with false) names as a new match gets them, from the other matches only
+    checked: bool = False
+
+
 class EventsConfig(ConfigModel):
     ball: BallSettings
     touch: TouchSettings
@@ -92,6 +98,7 @@ class EventsConfig(ConfigModel):
     shot: ShotSettings
     possession: PossessionSettings
     heatmap: HeatmapSettings
+    names: NamesSettings = Field(default_factory=NamesSettings)
     review: ReviewSettings
     eval: EvalSettings
 

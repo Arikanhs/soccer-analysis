@@ -259,7 +259,12 @@ def run_eval(match_id: str, *, log: Callable[[str], None] = print) -> Path:
             "passes_saved_at": plabels.get("saved_at"),
             "passes": len(plabels.get("items", [])),
         },
-        "stage": {"created_at": stage.get("created_at"), "git_commit": stage.get("git_commit")},
+        "stage": {
+            "created_at": stage.get("created_at"),
+            "git_commit": stage.get("git_commit"),
+            # "checked": the captain's names, so player right measures the rules alone
+            "names": stage.get("names", "suggested"),
+        },
         "tolerance_s": {"touch": cfg.eval.touch_tolerance_s, "event": cfg.eval.event_tolerance_s},
         "results": result,
         "created_at": stamp.isoformat(timespec="seconds"),

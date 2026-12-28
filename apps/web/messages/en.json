@@ -90,7 +90,7 @@
     "less": "less time",
     "more": "more ({value}% in a cell)",
     "noPositions": "No positions were published for this match.",
-    "distanceNote": "Distance: at least what the camera saw, plus straight lines across gaps of up to 30 s. The estimate is given only for players in view 60% of their time or more. The pitch size was paced, not measured, so every meter here is an estimate.",
+    "distanceNote": "Distance on camera: what the camera saw each player run, plus straight lines across gaps of up to 30 s; time off camera is missing, so the full distance is more. The estimate is given only for players in view 60% of their time or more. The pitch size was paced, not measured, so every meter here is an estimate.",
     "running": "Running"
   },
   "players": {
@@ -113,7 +113,7 @@
     "visualsSoon": "Priority stats card, radar and pass map",
     "notFound": "This player was not found.",
     "running": "Running",
-    "distanceTotal": "Distance (at least, all matches)",
+    "distanceTotal": "Distance on camera (all matches)",
     "maps": "Heatmap and touches",
     "heatmap": "Heatmap",
     "touchMap": "Touch map",
@@ -140,7 +140,7 @@
     "dribblesShort": "Dribbles (won/attempted)",
     "tacklesShort": "Tackles (won/attempted)",
     "minutes": "Min",
-    "distanceMin": "Distance (at least)",
+    "distanceMin": "Distance on camera",
     "distanceEst": "Distance (estimate)",
     "topSpeed": "Top speed",
     "sprints": "Sprints",

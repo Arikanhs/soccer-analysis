@@ -70,6 +70,13 @@ heatmap:
   cell_m: 1.0
   every_n_frames: 6 # 5 a second at 30 fps
 
+# Names (2026-12-27, the captain: the website should show the names they checked). On a match whose
+# identities the captain checked (labels/identities.json: golden, 2026-11-11, 2026-11-26), their
+# saved names and teams; elsewhere names as a new match gets them (from the other matches only).
+# `saha events eval` then scores the rules' player alone there (the report's stage.names).
+names:
+  checked: true
+
 # `saha review events <match>`: the captain checks the stage's touches in a few windows (pre-filled
 # from the stage, as every labelling task is), and `saha events eval <match>` scores the stage on
 # them. Windows are spread evenly over the match by time only, never picked by the predictions.
