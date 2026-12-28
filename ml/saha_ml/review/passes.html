@@ -62,8 +62,8 @@
 </header>
 <details open><summary>How this page works</summary>
   Each tab is one minute of the match, chosen by time only. Only <b>passes</b> are marked here: a pass is a kick meant for a teammate, whoever gets it. Each pass is a row on the right, a dot on the timeline at the moment of the kick, and a box on the passer where the model had one. They start from <span id="from">the model's passes</span>.<br>
-  For each minute: <b>delete</b> what isn't a pass (a dribble, a tackle, a clearance, a shot), <b>add</b> the passes that are missing (press <kbd>P</kbd> at the kick), and set <b>where it went</b>: <i>teammate</i> (a teammate got it), <i>opponent</i> (an opponent cut it out or got it first) or <i>out</i> (over the boards, into the net from outside). Set the passer's <b>team</b>, and our <b>player</b> if you're sure (optional). Tick "done" when the minute is checked: only done minutes are scored.<br>
-  <b>Keys:</b> <kbd>Space</kbd> play/pause · <kbd>←</kbd> <kbd>→</kbd> 0.2 s (<kbd>Shift</kbd> 1 s) · <kbd>,</kbd> <kbd>.</kbd> one frame · <kbd>P</kbd> add a pass here · <kbd>C</kbd> to a teammate · <kbd>I</kbd> to an opponent · <kbd>O</kbd> out · <kbd>1</kbd> ours · <kbd>2</kbd> theirs · <kbd>0</kbd> team not sure · <kbd>M</kbd> move the selected one to now · <kbd>Delete</kbd> delete it · <kbd>↑</kbd> <kbd>↓</kbd> previous / next (replays it) · <kbd>R</kbd> replay it. Every change saves at once.
+  For each minute: <b>delete</b> what isn't a pass (a dribble, a tackle, a clearance, a shot), <b>add</b> the passes that are missing (press <kbd>P</kbd> at the kick), and set <b>who got it first</b>: <i>the passer's team</i> (<kbd>C</kbd>: a teammate of the passer touched it first, even if a bad touch then loses it), <i>the other team</i> (<kbd>I</kbd>: an opponent of the passer cut it out or got it first) or <i>out</i> (<kbd>O</kbd>: over the boards, into the net from outside). The buttons say it from our side: on <b>their</b> passes <kbd>C</kbd> is "one of them" and <kbd>I</kbd> is "one of us". Set the passer's <b>team</b>, and our <b>player</b> if you're sure (optional). Tick "done" when the minute is checked: only done minutes are scored.<br>
+  <b>Keys:</b> <kbd>Space</kbd> play/pause · <kbd>←</kbd> <kbd>→</kbd> 0.2 s (<kbd>Shift</kbd> 1 s) · <kbd>,</kbd> <kbd>.</kbd> one frame · <kbd>P</kbd> add a pass here · <kbd>C</kbd> to the passer's team · <kbd>I</kbd> to the other team · <kbd>O</kbd> out · <kbd>1</kbd> ours · <kbd>2</kbd> theirs · <kbd>0</kbd> team not sure · <kbd>M</kbd> move the selected one to now · <kbd>Delete</kbd> delete it · <kbd>↑</kbd> <kbd>↓</kbd> previous / next (replays it) · <kbd>R</kbd> replay it. Every change saves at once.
 </details>
 <div class="wrap">
   <div class="left">
@@ -88,7 +88,8 @@ const $ = (id) => document.getElementById(id);
 const v = $("v"), tl = $("tl"), over = $("over");
 let S = null, win = 0, selId = null, stopAt = null, saveTimer = null;
 const COL = { ours: getCss("--ours"), theirs: getCss("--theirs"), "": getCss("--none") };
-const WENT = { complete: "→ teammate", intercepted: "→ opponent", out: "→ out", "": "where?" };
+const WHO = { ours: ["one of us", "one of them"], theirs: ["one of them", "one of us"], "": ["passer's team", "other team"] };
+const went = (it) => ({ complete: "→ " + WHO[it.team || ""][0], intercepted: "→ " + WHO[it.team || ""][1], out: "→ out", "": "where?" })[it.outcome || ""];
 function getCss(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
 const fmt = (t) => { const m = Math.floor(t / 60), s = t - 60 * m; return `${m}:${s.toFixed(2).padStart(5, "0")}`; };
 
@@ -144,13 +145,13 @@ function list() {
       L.appendChild(d); continue;
     }
     d.className = "it" + (it.id === selId ? " on" : "");
-    d.innerHTML = `<span class="t">${fmt(it.t)}</span><span class="dot" style="background:${COL[it.team]}"></span><span>${who}${it.source === "human" ? ' <span class="h">added</span>' : ""}</span><span class="a ${it.outcome || "none"}">${WENT[it.outcome || ""]}</span>`;
+    d.innerHTML = `<span class="t">${fmt(it.t)}</span><span class="dot" style="background:${COL[it.team]}"></span><span>${who}${it.source === "human" ? ' <span class="h">added</span>' : ""}</span><span class="a ${it.outcome || "none"}">${went(it)}</span>`;
     d.onclick = () => select(it.id, true);
     L.appendChild(d);
     if (it.id === selId) d.scrollIntoView({ block: "nearest" });
   }
   const n = (o) => its.filter((i) => i.outcome === o).length;
-  $("counts").textContent = `this minute: ${its.length} passes: ${n("complete")} to a teammate, ${n("intercepted")} to an opponent, ${n("out")} out, ${n("")} not set`;
+  $("counts").textContent = `this minute: ${its.length} passes: ${n("complete")} to the passer's team, ${n("intercepted")} to the other team, ${n("out")} out, ${n("")} not set`;
 }
 
 function seg(options, value, on) {
@@ -170,8 +171,9 @@ function panel() {
   h.textContent = `Pass at ${fmt(it.t)}${it.source === "human" ? " (added)" : it.source === "touches" ? " (from your touch check)" : " (the model's)"}`;
   P.appendChild(h);
   const r0 = document.createElement("div"); r0.className = "row";
-  r0.innerHTML = '<span class="l">Went to</span>';
-  r0.appendChild(seg([["complete", "Teammate (C)"], ["intercepted", "Opponent (I)"], ["out", "Out (O)"]], it.outcome, (o) => change({ outcome: o })));
+  r0.innerHTML = '<span class="l">Got it first</span>';
+  const who = WHO[it.team || ""];
+  r0.appendChild(seg([["complete", `${who[0][0].toUpperCase() + who[0].slice(1)} (C)`], ["intercepted", `${who[1][0].toUpperCase() + who[1].slice(1)} (I)`], ["out", "Out (O)"]], it.outcome, (o) => change({ outcome: o })));
   P.appendChild(r0);
   const r1 = document.createElement("div"); r1.className = "row";
   r1.innerHTML = '<span class="l">Team</span>';

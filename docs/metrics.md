@@ -74,11 +74,10 @@ Labeled: 426 keypoints, 48 frames.
 
 ### 2026-10-21: the captain's passes (touches checked for team and name only)
 
-Labeled: 4 minutes, 117 touches, 28 passes, 0 shots.
-
-| Date | Model | Touch team right % | Touch player right % | Pass precision % | Pass recall % | Pass outcome right % | To a teammate: right % | To a teammate: found % | Notes |
-|---|---|--:|--:|--:|--:|--:|--:|--:|---|
-| 2026-12-28 | events stage (rules on the ball path, configs/events.yaml) | 96.5 | 93.8 | 75.0 | 53.6 | 60.0 | 45.0 | 75.0 | matched within 0.5 s (touches), 0.7 s (passes, shots); the labels started from the stage's own touches, which favours it a little |
+| Date | Model | Labeled | Touch team right % | Touch player right % | Pass precision % | Pass recall % | Pass outcome right % | To a teammate: right % | To a teammate: found % | Notes |
+|---|---|---|--:|--:|--:|--:|--:|--:|--:|---|
+| 2026-12-28 | events stage (rules on the ball path, configs/events.yaml) | 4 minutes, 117 touches, 28 passes, 0 shots | 96.5 | 93.8 | 75.0 | 53.6 | 60.0 | 45.0 | 75.0 | matched within 0.5 s (touches), 0.7 s (passes, shots); the labels started from the stage's own touches, which favours it a little |
+| 2026-12-28 | events stage (rules on the ball path, configs/events.yaml) | 4 minutes, 117 touches, 27 passes, 0 shots | 96.5 | 93.8 | 75.0 | **55.6** | **100.0** | **75.0** | **93.8** | matched within 0.5 s (touches), 0.7 s (passes, shots); the labels started from the stage's own touches, which favours it a little |
 
 ## Detector
 

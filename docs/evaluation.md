@@ -891,6 +891,26 @@ Passes per match now (to a teammate, plus out): `2026-10-21` 190, `2026-11-11` 2
 
 **The pass check:** `saha review passes <match>` (port 8772) shows only passes in the same four minutes, one row each with the passer's team, our player and where it went (teammate, opponent, out), saved to `labels/passes.json`. It starts from the passes in the captain's touch check where there is one (their fixes kept), else from the stage's. `saha events eval` scores passes on it once a minute is done. Golden's starts with 29 passes (20 to a teammate, 7 to an opponent, 2 unset), from the captain's touch check.
 
+#### Golden's passes (2026-12-27)
+
+The captain checked golden's four minutes on the pass page: 29 passes from their touch check, outcomes set, none added. Their notes, put into `labels/passes.json` (copies of each state in `labels/backup/`):
+
+- A ball handed to the referee and an opponent's foot put on the ball while our player had it: not passes, deleted.
+- Two passes that left the picture: where they went can't be seen, so they count as passes but not in where-it-went.
+- **Who got it first decides**, a bad first touch included: a pass that reached the passer's teammate, who then lost it with a bad control, went to the passer's team; a pass that hit an opponent first went to the other team, even if the passer's team got it back.
+
+The first save read the page's "teammate" and "opponent" from our side on the opponents' passes. On all 15 of our passes the outcome agreed with the team of the next touch in the captain's touch check; on 9 of their 11 it was the opposite. The captain confirmed it, and their 10 outcomes were flipped and checked again on the page, which now says it from our side ("one of us", "one of them", whoever passed). The first score is kept in the accuracy history; the answer key fixed is the one that counts.
+
+| `2026-10-21` (golden), four minutes | Passes right | Found | To a teammate: right | Found | Where it went right |
+|---|--:|--:|--:|--:|--:|
+| First save (their passes read from our side) | 75.0% | 53.6% (15 of 28) | 45.0% | 75.0% (9 of 12) | 60.0% |
+| **Answer key fixed** | **75.0%** | **55.6%** (15 of 27) | **75.0%** | **93.8%** (15 of 16) | **100%** (15) |
+| For comparison: `2026-11-11` (development) | 87.5% | 84.0% (21 of 25) | 78.9% | 83.3% (15 of 18) | 93.8% |
+
+- **Passes found** are low by design. Of the 12 not found, 7 went to the other team (lost balls, not passes, for the stage), 4 went where can't be seen (out of the picture, or the passer's team unset), and 1 reached a teammate.
+- **The 5 wrong passes** were all touches the captain's touch check marked as not passes: two of the opponents' touches 0.3 s apart at the minute's end, one just before their shot, one of ours after a pass that left the picture, one with the team unset.
+- **Bias:** the labels started from the stage's touches and none were added. That favours the stage a little, as golden's boxes did the detector.
+
 ### Per-player and team numbers (the stats stage, M5, 2026-12-27)
 
 `saha run-match <id> --stage stats` (`configs/stats.yaml`, `saha_ml/stats/`; a few seconds a match) turns the events stage's touches, passes and shots, the positions stage's people and the identity stage's names into the data contract's `StatsDoc` (`stats/stats.json`). It also writes the moments behind each number (`details.json`), the duels (`duels.parquet`) and a local page, `review/stats.html` (it names players, so never in git). Opponents aren't identified: team totals only.
