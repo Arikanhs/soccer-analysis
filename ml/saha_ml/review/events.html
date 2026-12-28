@@ -43,7 +43,11 @@
   .dot { width:12px; height:12px; border-radius:50% }
   .it .a { font-size:11px; color:var(--muted); text-align:right }
   .it .a.pass { color:var(--ink); font-weight:600 } .it .a.shot { color:var(--flag); font-weight:700 }
-  .it .h { color:var(--ok); font-size:11px }
+  .it .h { color:var(--ok); font-size:11px } .it .c { color:#6941c6; font-size:11px }
+  .it.gone { opacity:.55 } .it.gone span:nth-child(3) { text-decoration:line-through }
+  .it .rs { color:var(--accent); font-size:11px; cursor:pointer; text-decoration:underline }
+  .note { font-size:12px; color:#6941c6; margin:2px 0 4px }
+  .tabs button .dc { color:#6941c6; font-weight:700 }
   .done { display:flex; gap:6px; align-items:center; padding:6px 2px 2px; border-top:1px solid var(--line); margin-top:6px; font-weight:600 }
   details { font-size:13px; color:var(--muted); padding:0 14px 6px } details summary { cursor:pointer; color:var(--ink) }
   kbd { background:#fff; border:1px solid var(--line); border-bottom-width:2px; border-radius:4px; padding:0 4px; font-size:12px; color:var(--ink) }
@@ -57,6 +61,7 @@
   <span class="status" id="status">Loading…</span>
 </header>
 <details><summary>How this page works</summary>
+  <b>Claude's first pass:</b> where a minute shows a purple ✓, Claude went through it from still frames (5 frames around each moment): rows tagged <span style="color:#6941c6">Claude</span> were checked or added by Claude, with a note on what it saw, and the model's touches it deleted are listed struck through (click "restore" to bring one back). Still frames miss things: please check those minutes too, and tick "done" when you have (it turns green).<br>
   Each tab is one minute of the match, chosen by time only. The model's touches are already marked: a dot on the timeline under the video, a row on the right, and a box on the player it gave the touch to at that moment. <b>Check every touch</b>: delete the wrong ones (the ball wasn't touched, or the referee touched it), add the ones it missed at the moment of contact, and set each one's <b>team</b>, our <b>player</b> (leave it blank if you're not sure) and <b>action</b>: <i>pass</i> (a kick meant for a teammate, whoever gets it), <i>shot</i> (at the goal), or <i>other</i> (receiving, dribbling, clearing, blocking). Mark <b>out</b> where the ball leaves play: over the boards, into the net from outside, or a goal.<br>
   A touch is any time a player plays the ball: a kick, receiving it, a dribble touch, a header, a keeper's save. When one player dribbles, one touch per contact if you can tell them apart; a touch every second is fine if you can't. The ball hitting the boards is no touch.<br>
   <b>Keys:</b> <kbd>Space</kbd> play/pause · <kbd>←</kbd> <kbd>→</kbd> 0.2 s (<kbd>Shift</kbd> 1 s) · <kbd>,</kbd> <kbd>.</kbd> one frame · <kbd>T</kbd> add a touch here · <kbd>O</kbd> add an out here · <kbd>1</kbd> ours · <kbd>2</kbd> theirs · <kbd>0</kbd> not sure · <kbd>P</kbd> pass · <kbd>S</kbd> shot · <kbd>X</kbd> other · <kbd>M</kbd> move the selected one to now · <kbd>Delete</kbd> delete it · <kbd>↑</kbd> <kbd>↓</kbd> previous / next (replays it) · <kbd>R</kbd> replay it. Every change saves at once. Tick "done" when a minute is fully checked: only done minutes are scored.
@@ -106,7 +111,7 @@ function sel() { return S.items.find((i) => i.id === selId) || null; }
 function goWindow(k) {
   win = k; selId = null; stopAt = null;
   v.pause(); v.currentTime = W().start_s;
-  $("done").checked = !!W().done;
+  $("done").checked = !!W().done && W().by !== "claude";
   render();
 }
 function tabs() {
@@ -114,7 +119,7 @@ function tabs() {
   S.windows.forEach((w, k) => {
     const b = document.createElement("button");
     b.className = k === win ? "on" : "";
-    b.innerHTML = `${fmt(w.start_s).slice(0, -3)} ${w.done ? '<span class="d">✓</span>' : ""}`;
+    b.innerHTML = `${fmt(w.start_s).slice(0, -3)} ${w.done ? (w.by === "claude" ? '<span class="dc" title="checked by Claude from still frames">✓</span>' : '<span class="d">✓</span>') : ""}`;
     b.title = `minute ${k + 1} of ${S.windows.length}: ${fmt(w.start_s)} – ${fmt(w.end_s)}`;
     b.onclick = () => goWindow(k);
     $("tabs").appendChild(b);
@@ -125,11 +130,20 @@ function render() { tabs(); list(); panel(); draw(); }
 function list() {
   const L = $("list"); L.innerHTML = "";
   const its = items();
-  for (const it of its) {
+  const gone = (S.removed || []).filter(inWin).map((r) => ({ ...r, gone: true }));
+  for (const it of [...its, ...gone].sort((a, b) => a.t - b.t)) {
+    if (it.gone) {
+      const d = document.createElement("div"); d.className = "it gone";
+      d.innerHTML = `<span class="t">${fmt(it.t)}</span><span class="dot" style="background:#d0d5dd"></span><span>${it.kind === "out" ? "out" : it.team || "team?"} ${it.action || ""}</span><span class="rs">restore</span>`;
+      d.title = (it.by === "claude" ? "deleted by Claude: " : "deleted: ") + (it.note || "");
+      d.querySelector(".rs").onclick = (e) => { e.stopPropagation(); restore(it.id); };
+      d.onclick = () => { v.currentTime = Math.max(W().start_s, it.t - 1.0); stopAt = Math.min(W().end_s, it.t + 0.8); v.play(); };
+      L.appendChild(d); continue;
+    }
     const d = document.createElement("div");
     d.className = "it" + (it.id === selId ? " on" : "");
     const who = it.kind === "out" ? "<b>out</b>" : it.player || (it.team === "ours" ? "ours" : it.team === "theirs" ? "theirs" : "<i>team?</i>");
-    d.innerHTML = `<span class="t">${fmt(it.t)}</span><span class="dot" style="background:${it.kind === "out" ? "#1d2230" : COL[it.team]}"></span><span>${who}${it.source === "human" ? ' <span class="h">added</span>' : ""}</span><span class="a ${it.action || ""}">${it.kind === "out" ? "" : it.action}</span>`;
+    d.innerHTML = `<span class="t">${fmt(it.t)}</span><span class="dot" style="background:${it.kind === "out" ? "#1d2230" : COL[it.team]}"></span><span>${who}${it.source === "human" ? ' <span class="h">added</span>' : ""}${it.by === "claude" ? ` <span class="c" title="${(it.note || "").replace(/"/g, "&quot;")}">Claude${it.source === "claude" ? " added" : ""}</span>` : ""}</span><span class="a ${it.action || ""}">${it.kind === "out" ? "" : it.action}</span>`;
     d.onclick = () => select(it.id, true);
     L.appendChild(d);
     if (it.id === selId) d.scrollIntoView({ block: "nearest" });
@@ -154,6 +168,7 @@ function panel() {
   const h = document.createElement("h3");
   h.textContent = `${it.kind === "out" ? "Out" : "Touch"} at ${fmt(it.t)}${it.source === "human" ? " (added)" : " (the model's)"}`;
   P.appendChild(h);
+  if (it.by === "claude" && it.note) { const n = document.createElement("div"); n.className = "note"; n.textContent = "Claude: " + it.note; P.appendChild(n); }
   if (it.kind === "touch") {
     const r1 = document.createElement("div"); r1.className = "row";
     r1.innerHTML = '<span class="l">Team</span>';
@@ -192,22 +207,29 @@ function replay(it) {
 }
 function change(patch) {
   const it = sel(); if (!it) return;
-  Object.assign(it, patch);
+  Object.assign(it, patch, { by: "captain" });
   if (it.kind === "touch" && it.team !== "ours") it.player = null;
   save(); render();
 }
 function add(kind) {
   const t = round(v.currentTime);
   if (t < W().start_s || t >= W().end_s) { status("outside this minute", true); return; }
-  const it = { id: "h" + Date.now(), t, kind, team: "", player: null, action: kind === "touch" ? "other" : null, source: "human" };
+  const it = { id: "h" + Date.now(), t, kind, team: "", player: null, action: kind === "touch" ? "other" : null, source: "human", by: "captain" };
   S.items.push(it); selId = it.id; v.pause(); save(); render();
 }
 function remove() {
   const its = items(), k = its.findIndex((i) => i.id === selId);
   if (k < 0) return;
+  const gone = S.items.find((i) => i.id === selId);
+  if (gone.source !== "human") (S.removed = S.removed || []).push({ ...gone, by: "captain" });
   S.items = S.items.filter((i) => i.id !== selId);
   selId = (its[k + 1] || its[k - 1] || {}).id || null;
   save(); render();
+}
+function restore(id) {
+  const r = S.removed.find((i) => i.id === id); if (!r) return;
+  S.removed = S.removed.filter((i) => i.id !== id);
+  S.items.push({ ...r, by: "captain" }); selId = id; save(); render();
 }
 function step(dir) {
   const its = items();
@@ -222,7 +244,7 @@ function save() {
   status("saving…");
   saveTimer = setTimeout(async () => {
     try {
-      const r = await fetch("/api/save", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items: S.items, done: S.windows.map((w) => !!w.done) }) });
+      const r = await fetch("/api/save", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items: S.items, removed: S.removed || [], done: S.windows.map((w) => !!w.done), by: S.windows.map((w) => w.by || null) }) });
       if (!r.ok) throw new Error(await r.text());
       const j = await r.json(); status(`saved ${j.saved_at.slice(11, 19)} UTC`);
     } catch (e) { status("NOT SAVED: " + e.message, true); }
@@ -293,7 +315,7 @@ tl.onclick = (e) => {
 };
 $("play").onclick = () => { stopAt = null; v.paused ? v.play() : v.pause(); };
 $("speed").onchange = () => { v.playbackRate = +$("speed").value; $("speed").blur(); };
-$("done").onchange = () => { W().done = $("done").checked; save(); tabs(); };
+$("done").onchange = () => { W().done = $("done").checked; W().by = W().done ? "captain" : null; save(); tabs(); };
 document.addEventListener("keydown", (e) => {
   if (!S || e.target.tagName === "SELECT" || e.metaKey || e.ctrlKey) return;
   const k = e.key, it = sel();

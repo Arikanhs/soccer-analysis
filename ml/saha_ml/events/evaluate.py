@@ -121,8 +121,10 @@ def score(match_id: str, cfg: EventsConfig | None = None) -> dict[str, Any]:
     team_ok = [
         side(p_touch[i]["team"]) == l_touch[j]["team"] for i, j in pairs if l_touch[j]["team"]
     ]
-    player_ok = [
-        p_touch[i]["person"] == l_touch[j]["player"] for i, j in pairs if l_touch[j]["player"]
+    player_ok = [  # names only where the captain checked the row (Claude's pass doesn't check names)
+        p_touch[i]["person"] == l_touch[j]["player"]
+        for i, j in pairs
+        if l_touch[j]["player"] and l_touch[j].get("by") == "captain"
     ]
     result: dict[str, Any] = {
         "touches": {
@@ -175,6 +177,9 @@ def score(match_id: str, cfg: EventsConfig | None = None) -> dict[str, Any]:
         result["player_pass_count_error"] = sum(
             abs(a - b) for a, b in (c["passes"] for c in counts.values())
         ) / len(counts)
+    result["checked_by"] = dict(
+        Counter(w.get("by") or "captain" for w in labels["windows"] if w.get("done"))
+    )
     result["windows"] = len(windows)
     result["seconds"] = sum(b - a for a, b in windows)
     return result

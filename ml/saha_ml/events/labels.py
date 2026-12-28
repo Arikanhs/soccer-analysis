@@ -7,7 +7,12 @@
         kind    "touch" (someone touched the ball) or "out" (the ball left play)
         team    "ours", "theirs" or "" (not sure); player: one of ours by name, else null
         action  for a touch: "pass", "shot" or "other" (control, dribble, clearance, block...)
-        source  "auto" (pre-filled from the events stage) or "human" (added by the captain)
+        source  "auto" (pre-filled from the events stage), "human" (added on the page) or
+                "claude" (added in Claude's first pass)
+        by      who last checked it: "claude" (a first pass from still frames, for the captain
+                to check) or "captain"; note: why, in a few words (optional)
+      removed: [{..., by, note}]            pre-filled items deleted, kept to be restored
+      windows[].by: who marked a window done
 
 A window opens pre-filled from the events stage's touches (each marked pass or shot where the
 stage made one) and its "out" ends, as every labelling task is. Times are seconds of the video.
@@ -30,6 +35,7 @@ from saha_ml.quality.run import match_dir
 TOUCH, OUT = "touch", "out"
 ACTIONS = ("pass", "shot", "other")
 TEAMS = ("ours", "theirs", "")
+CHECKERS = ("claude", "captain")
 
 
 def labels_path(match_id: str) -> Path:
@@ -120,11 +126,17 @@ def check_items(items: list[dict[str, Any]], roster: set[str]) -> list[dict[str,
         action = it.get("action") if kind == TOUCH else None
         if kind == TOUCH and action not in ACTIONS:
             raise ValueError(f"unknown action: {action}")
-        out.append({
+        source = it.get("source") if it.get("source") in ("human", "claude") else "auto"
+        row = {
             "id": str(it["id"]), "t": round(float(it["t"]), 2), "kind": kind,
             "team": team if kind == TOUCH else "", "player": player if kind == TOUCH else None,
-            "action": action, "source": "human" if it.get("source") == "human" else "auto",
-        })  # fmt: skip
+            "action": action, "source": source,
+        }  # fmt: skip
+        if it.get("by") in CHECKERS:
+            row["by"] = it["by"]
+        if it.get("note"):
+            row["note"] = str(it["note"])[:200]
+        out.append(row)
     return sorted(out, key=lambda i: i["t"])
 
 

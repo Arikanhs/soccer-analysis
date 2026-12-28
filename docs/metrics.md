@@ -921,7 +921,14 @@ Labeled: 36039 boxes, 24 groups.
 
 `saha events eval` against the captain's touches in a few fixed minutes of a match (`saha review events`), where the events settings are chosen (configs/events.yaml): a guide, not a test. A touch is found if the stage has one within the tolerance; passes and shots by the kick's time; team and player on the touches found; a pass's outcome from the captain's next touch or out. Possession error: our share of the labelled minutes, the stage's against the captain's, in points.
 
-Nothing measured yet.
+### 2026-11-11: Claude's first pass at the touches (still frames)
+
+Labeled: 4 minutes, 138 touches, 26 passes, 2 shots.
+
+| Date | Model | Touch precision % | Touch recall % | Touch F1 % | Touch team right % | Pass precision % | Pass recall % | Pass outcome right % | Shot precision % | Shot recall % | Possession error (points) | Notes |
+|---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|---|
+| 2026-12-28 | events stage (rules on the ball path, configs/events.yaml) | 88.0 | 58.7 | 70.4 | 98.5 | 70.6 | **92.3** | **71.4** | 100.0 | 100.0 | **2.4** | matched within 0.5 s (touches), 0.7 s (passes, shots); the labels started from the stage's own touches, which favours it a little |
+| 2026-12-28 | events stage (rules on the ball path, configs/events.yaml) | **95.7** | **63.8** | **76.5** | **98.6** | **73.3** | 84.6 | 69.2 | 100.0 | 100.0 | 8.0 | matched within 0.5 s (touches), 0.7 s (passes, shots); the labels started from the stage's own touches, which favours it a little |
 
 ## Labeling helpers
 

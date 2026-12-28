@@ -16,10 +16,20 @@ class BallSettings(ConfigModel):
 
 class TouchSettings(ConfigModel):
     reach_m: float = Field(gt=0)
+    # More (min change m/s, reach m) pairs: a gentler change counts with the feet closer, a
+    # sharper one with them further (placement errors grow with distance from the camera)
+    tiers: list[tuple[float, float]] = Field(default_factory=list)
     ambiguous_m: float = Field(ge=0)
     merge_s: float = Field(ge=0)
     control_reach_m: float = Field(gt=0)
     control_s: float = Field(gt=0)
+
+
+class StoppageSettings(ConfigModel):
+    crowd_speed_mps: float = Field(gt=0)
+    window_s: float = Field(gt=0)
+    min_s: float = Field(ge=0)
+    end_trim_s: float = Field(default=0.0, ge=0)  # play restarts before the crowd speeds up
 
 
 class BoardsSettings(ConfigModel):
@@ -71,6 +81,7 @@ class EventsConfig(ConfigModel):
     ball: BallSettings
     touch: TouchSettings
     boards: BoardsSettings
+    stoppage: StoppageSettings | None = None
     chains: ChainSettings
     pass_: PassSettings = Field(alias="pass")
     shot: ShotSettings

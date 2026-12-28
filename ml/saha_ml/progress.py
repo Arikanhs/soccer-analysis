@@ -851,7 +851,12 @@ def from_events_eval(path: Path) -> list[Entry]:
         entry(
             area="golden" if r["golden"] else "events",
             kind="test" if r["golden"] else "development",
-            benchmark=f"{r['match_id']}: the captain's touches",
+            benchmark=f"{r['match_id']}: "
+            + (
+                "Claude's first pass at the touches (still frames)"
+                if "claude" in (res.get("checked_by") or {})
+                else "the captain's touches"
+            ),
             subject="events stage (rules on the ball path, configs/events.yaml)",
             date=r["created_at"],
             source=_source(path),

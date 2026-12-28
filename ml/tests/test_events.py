@@ -184,3 +184,24 @@ def test_eval_pass_outcome_from_the_next_labelled_item() -> None:
     assert outcomes(items) == {0: "complete", 2: "intercepted", 4: "out", 6: None}
     h = held([(1, "ours"), (4, "theirs"), (6, "out")], [(0.0, 10.0)], 8.0)
     assert h == {"ours": 3.0, "theirs": 2.0}
+
+
+def test_no_touch_while_play_is_stopped() -> None:
+    from saha_ml.events.config import StoppageSettings
+    from saha_ml.events.detect import stopped
+
+    n = 600
+    frames = np.repeat(np.arange(n), 4)
+    speed = np.where(frames < 300, 0.4, 3.0)  # everyone walking for 10 s, then running
+    people = People(
+        frame=frames, x=np.zeros(len(frames)), y=np.zeros(len(frames)),
+        person=np.array(["p"] * len(frames), object), team=np.array(["A"] * len(frames), object),
+        role=np.array(["player"] * len(frames), object), row=np.arange(len(frames)), speed=speed,
+    )  # fmt: skip
+    cfg = CFG.model_copy(
+        update={
+            "stoppage": StoppageSettings(crowd_speed_mps=1.1, window_s=1, min_s=6, end_trim_s=1)
+        }
+    )
+    halt = stopped(people, n, cfg, FPS)
+    assert halt[30:200].all() and not halt[280:].any()  # trimmed a second before play restarts

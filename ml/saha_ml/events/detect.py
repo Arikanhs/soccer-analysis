@@ -42,6 +42,7 @@ class People:
     team: np.ndarray
     role: np.ndarray
     row: np.ndarray
+    speed: np.ndarray | None = None  # m/s per row, where known
 
     def at(self, frame: int) -> slice:
         a = int(np.searchsorted(self.frame, frame, side="left"))
@@ -187,6 +188,38 @@ def merge(touches: list[Touch], window: int) -> list[Touch]:
     return out
 
 
+def stopped(people: People, n: int, cfg: EventsConfig, fps: float) -> np.ndarray:
+    """Frames where play looks stopped: everyone but the referee moving slowly (the mean over
+    `window_s` of each frame's median speed under `crowd_speed_mps`) for `min_s` or longer. All
+    false where the settings or the speeds are missing."""
+    out = np.zeros(n, bool)
+    st = cfg.stoppage
+    if st is None or people.speed is None or not n:
+        return out
+    ok = (people.team != REFEREE) & np.isfinite(people.speed) & (people.frame < n)
+    med = np.full(n, np.nan)
+    fr, sp = people.frame[ok], people.speed[ok]
+    if len(fr):
+        bounds = np.flatnonzero(np.diff(fr)) + 1
+        starts = np.r_[0, bounds]
+        stops = np.r_[bounds, len(fr)]
+        for a, b in zip(starts, stops, strict=True):
+            med[fr[a]] = np.median(sp[a:b])
+    w = max(1, round(st.window_s * fps))
+    have = np.isfinite(med)
+    kernel = np.ones(w)
+    total = np.convolve(np.where(have, med, 0.0), kernel, mode="same")
+    count = np.convolve(have.astype(float), kernel, mode="same")
+    mean = np.where(count > 0, total / np.maximum(count, 1), np.nan)
+    slow = np.isfinite(mean) & (mean < st.crowd_speed_mps)
+    need = round(st.min_s * fps)
+    edges = np.flatnonzero(np.diff(np.r_[0, slow.astype(int), 0]))
+    for a, b in zip(edges[::2], edges[1::2], strict=True):
+        if b - a >= need:
+            out[a : max(a, b - round(st.end_trim_s * fps))] = True
+    return out
+
+
 def detect_touches(
     ball: Ball, people: People, cfg: EventsConfig, fps: float, is_near_boards
 ) -> tuple[list[Touch], list[Rebound]]:
@@ -194,16 +227,20 @@ def detect_touches(
     is within `margin` meters of the boards."""
     vx, vy = velocity(ball, cfg.ball.velocity_half_window, fps)
     dv = velocity_change(vx, vy, cfg.ball.change_half_window)
+    tiers = sorted([(cfg.ball.min_change_mps, cfg.touch.reach_m), *cfg.touch.tiers])
+    halt = stopped(people, len(ball.x), cfg, fps)
     kicks: list[Touch] = []
     rebounds: list[Rebound] = []
-    for f in peaks(dv, cfg.ball.min_change_mps, cfg.ball.peak_half_window):
-        if not ball.valid[f]:
+    for f in peaks(dv, tiers[0][0], cfg.ball.peak_half_window):
+        if not ball.valid[f] or halt[f]:
             continue
         x, y = float(ball.x[f]), float(ball.y[f])
         k, d, second = nearest(people, int(f), x, y)
-        if k >= 0 and d <= cfg.touch.reach_m:
+        reach = max(r for c, r in tiers if dv[f] >= c)
+        if k >= 0 and d <= reach:
             kicks.append(_touch(people, k, int(f), ball, d, second, float(dv[f]), "kick"))
-        elif is_near_boards(x, y, cfg.boards.rebound_margin_m):
+        elif dv[f] >= cfg.ball.min_change_mps and is_near_boards(x, y, cfg.boards.rebound_margin_m):
             rebounds.append(Rebound(frame=int(f), x=x, y=y, change=float(dv[f])))
-    touches = merge(kicks + control_touches(ball, people, cfg, fps), round(cfg.touch.merge_s * fps))
+    controls = [t for t in control_touches(ball, people, cfg, fps) if not halt[t.frame]]
+    touches = merge(kicks + controls, round(cfg.touch.merge_s * fps))
     return touches, rebounds

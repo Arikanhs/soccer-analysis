@@ -144,6 +144,7 @@ def serve(match_id: str, *, port: int = 8771, open_browser: bool = True,
                         "match_id": match_id, "golden": golden, "fps": ing.video.fps_value,
                         "width": ing.video.width, "height": ing.video.height, "roster": roster,
                         "windows": doc["windows"], "items": doc["items"], "boxes": boxes,
+                        "removed": doc.get("removed", []),
                         "saved_at": doc.get("saved_at"),
                     })  # fmt: skip
             elif self.path == "/video.mp4":
@@ -158,13 +159,20 @@ def serve(match_id: str, *, port: int = 8771, open_browser: bool = True,
             try:
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
                 items = check_items(body["items"], set(roster))
+                removed = check_items(body.get("removed", []), set(roster))
                 done = [bool(d) for d in body["done"]]
+                by = list(body.get("by") or [None] * len(done))
                 with lock:
-                    if len(done) != len(doc["windows"]):
+                    if len(done) != len(doc["windows"]) or len(by) != len(done):
                         raise ValueError("windows changed")
-                    for w, d in zip(doc["windows"], done, strict=True):
+                    for w, d, b in zip(doc["windows"], done, by, strict=True):
                         w["done"] = d
+                        if b in ("claude", "captain") and d:
+                            w["by"] = b
+                        else:
+                            w.pop("by", None)
                     doc["items"] = items
+                    doc["removed"] = removed
                     doc["saved_at"] = save_labels(match_id, doc)
                 self._json({"saved_at": doc["saved_at"]})
             except (ValueError, KeyError, TypeError, OSError) as exc:

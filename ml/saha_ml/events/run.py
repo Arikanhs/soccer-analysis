@@ -70,7 +70,8 @@ def load_match(match_id: str) -> dict[str, Any]:
     ball = Ball(x=x, y=y, valid=valid, known=known)
 
     p = _cols(
-        base / "positions" / "people.parquet", ["frame", "track_id", "piece", "x_m", "y_m", "kept"]
+        base / "positions" / "people.parquet",
+        ["frame", "track_id", "piece", "x_m", "y_m", "speed_mps", "kept"],
     )
     teams = _cols(base / "teams" / "boxes.parquet", ["team", "role"])
     groups = _cols(identity_dir(match_id) / BOXES, ["group"])["group"]
@@ -91,7 +92,7 @@ def load_match(match_id: str) -> dict[str, Any]:
     people = People(
         frame=p["frame"][rows][order], x=p["x_m"][rows][order].astype(float),
         y=p["y_m"][rows][order].astype(float), person=person[order], team=team[order],
-        role=role[order], row=rows[order],
+        role=role[order], row=rows[order], speed=p["speed_mps"][rows][order].astype(float),
     )  # fmt: skip
     sides_doc = json.loads((base / "teams" / "teams.json").read_text())["sides"]
     sides = Sides(
