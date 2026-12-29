@@ -18,6 +18,7 @@ Video analytics for our amateur 6v6 (halı saha) team. An offline ML pipeline (`
     - **`2026-11-26`'s pass check is ready:** `saha review passes 2026-11-26`, pre-filled with Claude's first pass (30 rows, 6 marked unsure, 6 added by Claude), waiting for the captain.
     - **The ball model on every match** (2026-12-28/29): `--stage track --ball-only` rebuilds the ball path and keeps the people's tracks (so the names), then positions, events, stats and publish. `2026-11-26`: ball's place known 68% → 72%, passes to a teammate 187 → 196; `2026-11-11`: 71% → 74%, 208 → 220 (its checked minutes already had the dots: unchanged). `2026-12-02` and `2026-12-09` running.
   - **Stats:** the stats stage (`--stage stats`, docs/evaluation.md "Per-player and team numbers") turns the events into the contract's `StatsDoc`: counts, duels, running, per 44 observed minutes. Each match gets a local page, `data/matches/<id>/review/stats.html`, with moments linked to YouTube. Nothing in it is checked yet.
+  - **Sprints:** the bar is 5.5 m/s (the captain, 2026-12-29; was 6.5, which found 0–6 a match): 9–26 of our players' sprints a match.
   - **Goals:** the video's title gives the score. The stage recognises 1 of 46 goals. Shots are undercounted.
     - **The arena's scoreboard** (a first look, 2026-12-29; nothing built): in view 27% (`2026-11-26`) and 36% (`2026-11-11`) of the time. A scratch prototype (the zero-shot number reader, then a non-decreasing fit) got both final scores right (4–7, 8–3). Goal times aren't checked yet.
   - **Website (W3's publishing, 2026-12-27, the captain's request):** `saha publish <match>...` turns a processed match into the contract's files (`data/matches/<id>/publish/`, checked with `check_bundle`) and sends them to the local site (`make dev`). All five matches are published, so the site is in real mode.
@@ -31,7 +32,7 @@ Video analytics for our amateur 6v6 (halı saha) team. An offline ML pipeline (`
     - **What goes in:** the captain's checked names on golden, `2026-11-11` and `2026-11-26` (`names.checked` in `events.yaml`; 11-11's touches go to the right player 84.2%, was 81.6%), names as a new match gets them on `2026-12-02` and `2026-12-09`; distance is labelled "on camera" (the captain's wording); coverage is where the ball's place is known (51–71% a match), and the 8–18 events a match in lost footage are left out; opponents aren't named; the score from the title, unconfirmed.
     - The demo roster's players are hidden once real matches exist (a `synthetic` column on the site's players, migration 0001).
   - **Still to do:**
-    - set the sprint bar: 6.5 m/s finds 0–6 a match. Claude proposes 5.5 m/s (all 12 sampled sprints at 5.0–7.9 m/s were real runs); the captain decides.
+    - a long ball counts as a pass where it is seen reaching a teammate (the captain, 2026-12-29). The landing check (`pass.long_ball`, off) is right 75.0% → 78.9% on `2026-11-11` and drops 3–11 passes a match; it needs more checked long balls.
 
 - **Needed from the captain (open since M4):**
   - golden: about 6 small rows under "Maybe ours" on `saha review identities 2026-10-21` (the keeper's colour among them), then `saha identity eval 2026-10-21`;

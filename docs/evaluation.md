@@ -1031,17 +1031,26 @@ The settings were chosen on `2026-11-11` and `2026-11-26`, never on golden.
 
 **Off by default.** Off, the stage gives exactly what it gave before (checked on `2026-11-26`). To try it, set `keeper_release.enabled: true`, run the events stage and `saha events eval`. Golden isn't scored with it: whether to keep it is decided on `2026-11-26`'s check.
 
-#### Long balls (2026-12-29; off until the captain decides)
+#### Long balls (2026-12-29; off for now)
 
-On `2026-11-11`'s checked minutes the captain didn't count two long kicks upfield as passes, a clearance at 39:18 and the keeper's kick at 39:36. They are 2 of the stage's 5 wrong passes to a teammate there.
-- From the kick to the teammate's touch they took 4.2 s and 4.8 s (29 m and 22 m).
-- No real pass there took over 3.6 s.
+On `2026-11-11`'s checked minutes the captain didn't count two long kicks as passes, at 39:18 and 39:36. They are 2 of the stage's 5 wrong passes to a teammate there.
 
-`pass.max_s` in `events.yaml` caps that time. A ball taking longer is a long ball, not a pass. At 4 s:
-- Right goes from 75.0% to 83.3% on those minutes, and none is lost from those found.
-- It drops 2–8% of a match's passes (3–13 a match).
+**The captain's rule** (2026-12-29): a long ball counts as a pass if it is seen reaching a teammate, but "sometimes it is hard to see as they go out of frame". The two cases differ:
+- **39:18, a clearance upfield:** it took 4.2 s to arrive. The ball was seen in 7% of the last second before the teammate's touch, and the teammate's box is cut by the picture's edge. The landing isn't seen.
+- **39:36, our keeper's kick:** the ball rolls back to the centre circle while players walk, and an opponent takes it there. A restart after their goal, not a pass: the scoreboard reader puts their fourth goal between 39:18 and 40:00. The rule below doesn't touch it.
 
-It stays off (`null`) until the captain says whether long balls count as passes. `2026-11-26`'s pre-fill counts their keeper's long ball at about 5:54 as a pass, and that row would change with it.
+**A first try, a flat 4 s cap** (`max_s`, replaced): it dropped both, at the cost of every long ball, seen or not.
+
+**The landing check** (`pass.long_ball` in `events.yaml`): a ball taking over 3 s from the kick to the next touch is a pass only where its landing is seen. That means the ball seen, not filled in, in half or more of the second before the touch, and the receiver's box inside the picture.
+
+| `2026-11-11`, checked minutes | Off | On |
+|---|--:|--:|
+| To a teammate right | 75.0% | 78.9% |
+| To a teammate found | 78.9% (15 of 19) | 78.9% (15 of 19) |
+
+- **Over whole matches** it drops 11 of 220 passes on `2026-11-11` and 3 of 196 on `2026-11-26`. None is inside `2026-11-26`'s check minutes.
+- Claude looked at 6 of the drops in small frames and couldn't tell whether the landing could be seen.
+- The bars are set by reasoning on one example. It stays off until more long balls are checked.
 
 #### The ball model over every match (2026-12-28 and 29)
 
@@ -1129,7 +1138,7 @@ At 0.8 or more:
 - **Sprints are rare** at the brief's 6.5 m/s (0–6 a match for the whole team). Either amateurs on a 56 m pitch rarely hold that speed for a second, or the speeds read low. The bar is in `stats.yaml`, to set with the captain.
 - **The sprint bar, looked at** (2026-12-29; the development matches, not golden). Here are our team's sprints at other bars: the 0.5 s average speed held at the bar or more for 1 s or more.
 
-  | Match | Seen (player-minutes) | 5.0 m/s | 5.5 | 6.0 | 6.5 (now) | 7.0 |
+  | Match | Seen (player-minutes) | 5.0 m/s | 5.5 (now) | 6.0 | 6.5 (before) | 7.0 |
   |---|--:|--:|--:|--:|--:|--:|
   | 2026-11-11 | 172 | 29 | 10 | 5 | 2 | 0 |
   | 2026-11-26 | 160 | 40 | 18 | 8 | 1 | 0 |
@@ -1139,7 +1148,7 @@ At 0.8 or more:
   - **What they show:** Claude looked at 12 against the video: 9 at 5.5 m/s or more, 3 between 5.0 and 5.5. Each was a player running hard, none a tracking glitch: chasing a ball, a counter, a run past a defender.
   - **The speeds don't read low;** if anything, the top ones read high. A run toward the camera at the near boards read 7.9 m/s.
   - **What it means:** amateurs rarely hold 6.5 m/s for a second. 5.5 m/s (19.8 km/h) gives 9–26 sprints a match, and every one looked at was a real one.
-  - The bar stays at 6.5 until the captain chooses.
+  - **The captain set 5.5 m/s** (2026-12-29; `sprint_speed_mps` in `stats.yaml`), and all five matches were published again. Golden at the new bar: 15 sprints of our players.
 - **Distances are on the paced pitch** (estimated scale), and players are in view only 26–79% of their time on the pitch, so the estimate is often withheld.
 
 ## Test matches

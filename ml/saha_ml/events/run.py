@@ -97,7 +97,8 @@ def load_match(match_id: str, cfg: EventsConfig | None = None) -> dict[str, Any]
     from saha_ml.team.check import our_letter
 
     base = match_dir(match_id)
-    fps = load_ingested(match_id).video.fps_value
+    video = load_ingested(match_id).video
+    fps = video.fps_value
     b = _cols(base / "positions" / "ball.parquet")
     n = int(b["frame"].max()) + 1
     x, y = np.full(n, np.nan), np.full(n, np.nan)
@@ -162,8 +163,11 @@ def load_match(match_id: str, cfg: EventsConfig | None = None) -> dict[str, Any]
     )  # type: ignore[arg-type]
     pitch = load_pitch_geometry()
     geo = Geometry(pitch.length, pitch.width, pitch.dims["goal_width_m"])
-    release = cfg.keeper_release
-    picture = load_picture(match_id, n) if release is not None and release.enabled else None
+    release, long_ball = cfg.keeper_release, cfg.pass_.long_ball
+    wanted = (release is not None and release.enabled) or (
+        long_ball is not None and long_ball.enabled
+    )
+    picture = load_picture(match_id, n, (video.width, video.height)) if wanted else None
     return {
         "fps": fps, "ball": ball, "people": people, "sides": sides, "geo": geo, "pitch": pitch,
         "ours": ours, "named": set(names.values()),
@@ -171,7 +175,7 @@ def load_match(match_id: str, cfg: EventsConfig | None = None) -> dict[str, Any]
     }  # fmt: skip
 
 
-def load_picture(match_id: str, n: int) -> Picture:
+def load_picture(match_id: str, n: int, size: tuple[int, int] = (1920, 1080)) -> Picture:
     """The track stage's ball in pixels where it was seen (not filled in), and every person's
     box, row for row with the positions stage's people table."""
     base = match_dir(match_id)
@@ -187,7 +191,7 @@ def load_picture(match_id: str, n: int) -> Picture:
         raise RuntimeError(f"{match_id}: the positions stage's people aren't row for row the "
                            "track stage's boxes: run the positions stage again")  # fmt: skip
     boxes = np.column_stack([np.asarray(t[c], float) for c in ("x1", "y1", "x2", "y2")])
-    return Picture(ball_x=bx, ball_y=by, boxes=boxes)
+    return Picture(ball_x=bx, ball_y=by, boxes=boxes, width=size[0], height=size[1])
 
 
 def our_frame(x: np.ndarray, y: np.ndarray, frame: np.ndarray, sides: Sides, ours: str,
@@ -270,7 +274,10 @@ def run_events(match_id: str, *, log: Callable[[str], None] = print) -> Path:
     touches, rebounds = detect_touches(
         m["ball"], m["people"], cfg, fps, near_boards, picture=m.get("picture")
     )
-    events = build_events(touches, rebounds, m["ball"], m["sides"], m["geo"], cfg, fps, near_boards)
+    events = build_events(
+        touches, rebounds, m["ball"], m["sides"], m["geo"], cfg, fps, near_boards,
+        picture=m.get("picture"),
+    )  # fmt: skip
     held = possession(touches, m["ball"], cfg, fps)
     out = events_dir(match_id)
     out.mkdir(parents=True, exist_ok=True)

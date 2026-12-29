@@ -98,6 +98,8 @@ class Picture:
     ball_x: np.ndarray
     ball_y: np.ndarray
     boxes: np.ndarray
+    width: int = 1920  # the video's size in pixels
+    height: int = 1080
 
 
 def keeper_releases(picture: Picture, people: People, touches: list[Touch], cfg: EventsConfig,

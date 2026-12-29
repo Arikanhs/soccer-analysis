@@ -53,13 +53,24 @@ class ChainSettings(ConfigModel):
     max_lost_s: float = Field(ge=0)
 
 
+class LongBallSettings(ConfigModel):
+    """A long ball (longer than `min_s` from the kick to the next touch) is a pass only where its
+    landing is seen in the picture: the ball seen (not filled in) in `seen_share` or more of the
+    `landing_s` before that touch, and the toucher's box at least `edge_px` inside the picture."""
+
+    enabled: bool = False
+    min_s: float = Field(gt=0)
+    landing_s: float = Field(gt=0)
+    seen_share: float = Field(ge=0, le=1)
+    edge_px: float = Field(ge=0)
+
+
 class PassSettings(ConfigModel):
     min_travel_m: float = Field(ge=0)
     # The ball's mean speed from the kick to the next player's touch (straight line / time)
     min_speed_mps: float = Field(default=0.0, ge=0)
-    # A ball taking longer than this from the kick to the teammate's touch is a long ball, not a
-    # pass (None: no cap)
-    max_s: float | None = Field(default=None, gt=0)
+    # A long ball counts as a pass only where its landing is seen (None: every long ball counts)
+    long_ball: LongBallSettings | None = None
     # The ball going from one team to the other counts as an intercepted pass; else it is a lost
     # ball (no pass): one camera can't tell a pass cut out from a dribble taken
     intercepted: bool = True

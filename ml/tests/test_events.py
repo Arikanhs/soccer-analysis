@@ -16,7 +16,7 @@ from saha_ml.events.chains import (
     build_events,
     possession,
 )
-from saha_ml.events.config import load_events_config
+from saha_ml.events.config import LongBallSettings, load_events_config
 from saha_ml.events.detect import RELEASE, Ball, People, Picture, detect_touches, keeper_releases
 
 FPS = 30.0
@@ -102,18 +102,39 @@ def test_ball_crawling_to_a_teammate_is_no_pass() -> None:
     assert len([e for e in events if e.type == "pass"]) == 1
 
 
-def test_long_ball_is_no_pass_only_with_a_cap() -> None:
-    # about 25 m in 5 s (5 m/s, kicked): a long ball upfield
+def test_long_ball_is_a_pass_only_where_its_landing_is_seen() -> None:
+    # about 25 m in 5 s (5 m/s, kicked): a long ball upfield to a teammate
     n = 60 + int(5 * FPS)
-    ball = ball_path([(0, 10.3, 12), (30, 10.3, 12), (30 + int(5 * FPS), 35.0, 12)], n)
+    land = 30 + int(5 * FPS)
+    ball = ball_path([(0, 10.3, 12), (30, 10.3, 12), (land, 35.0, 12)], n)
     people = standing([("p1", "A", "player", 10, 12), ("p2", "A", "player", 35.3, 12)], n)
-    touches, _, events = run(ball, people)
+    touches, rebounds, events = run(ball, people)
     assert [t.person for t in touches][-2:] == ["p1", "p2"]
-    assert CFG.pass_.max_s is None and len([e for e in events if e.type == "pass"]) == 1
-    _, _, events = run(ball, people, with_pass(max_s=4.0))
-    assert not [e for e in events if e.type == "pass"]
-    _, _, events = run(ball, people, with_pass(max_s=6.0))
-    assert len([e for e in events if e.type == "pass"]) == 1
+    assert len([e for e in events if e.type == "pass"]) == 1  # off by default: a pass
+    boxes = np.tile([800.0, 300, 840, 400], (len(people.row), 1))
+    bx, by = np.full(n, np.nan), np.full(n, np.nan)
+    bx[: land - int(0.2 * FPS)] = 900.0  # in the picture until 0.2 s before the landing
+    by[: land - int(0.2 * FPS)] = 400.0
+    on = CFG.model_copy(update={"pass_": CFG.pass_.model_copy(update={
+        "long_ball": LongBallSettings(enabled=True, min_s=3.0, landing_s=1.0, seen_share=0.5,
+                                      edge_px=2)})})  # fmt: skip
+    seen = Picture(ball_x=bx, ball_y=by, boxes=boxes)
+
+    def passes(picture: Picture, cfg=on) -> int:
+        ev = build_events(
+            touches, rebounds, ball, SIDES, GEO, cfg, FPS, near_boards, picture=picture
+        )
+        return len([e for e in ev if e.type == "pass"])
+
+    assert passes(seen) == 1  # seen in 80% of its last second
+    unseen = Picture(ball_x=np.where(np.arange(n) < land - FPS, bx, np.nan), ball_y=by, boxes=boxes)
+    assert passes(unseen) == 0  # lost in its last second: not known to reach them
+    cut = boxes.copy()
+    cut[people.row[people.person == "p2"]] = [0.0, 300, 40, 400]  # the teammate at the edge
+    assert passes(Picture(ball_x=bx, ball_y=by, boxes=cut)) == 0
+    short = on.model_copy(update={"pass_": on.pass_.model_copy(update={
+        "long_ball": on.pass_.long_ball.model_copy(update={"min_s": 6.0})})})  # fmt: skip
+    assert passes(unseen, short) == 1  # not a long ball under a 6 s bar
 
 
 def test_one_players_touches_are_no_pass() -> None:

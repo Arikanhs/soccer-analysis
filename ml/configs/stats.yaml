@@ -35,5 +35,7 @@ distance:
   speed_window_s: 0.5
   top_speed_window_s: 1.0
   speed_cap_mps: 10.0
-  sprint_speed_mps: 6.5 # the brief's starting point; amateurs may need less (tune with the captain)
+  # The brief's 6.5 found 0-6 sprints a match; Claude looked at 12 runs of 5.0-7.9 m/s on the
+  # training matches, all real sprints; the captain set 5.5 (2026-12-29)
+  sprint_speed_mps: 5.5
   sprint_min_s: 1.0

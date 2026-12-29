@@ -14,8 +14,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from saha_ml.events.config import EventsConfig
-from saha_ml.events.detect import REFEREE, RELEASE, Ball, Rebound, Touch
+from saha_ml.events.config import EventsConfig, LongBallSettings
+from saha_ml.events.detect import REFEREE, RELEASE, Ball, Picture, Rebound, Touch
 
 COMPLETE, INTERCEPTED, OUT = "complete", "intercepted", "out"
 GOAL, SAVED, BLOCKED, OFF_TARGET = "goal", "saved", "blocked", "off_target"
@@ -122,9 +122,15 @@ def shot_of(ball: Ball, t: Touch, sides: Sides, geo: Geometry, cfg: EventsConfig
 
 def build_events(
     touches: list[Touch], rebounds: list[Rebound], ball: Ball, sides: Sides, geo: Geometry,
-    cfg: EventsConfig, fps: float, near_boards,
+    cfg: EventsConfig, fps: float, near_boards, picture: Picture | None = None,
 ) -> list[Event]:  # fmt: skip
-    """Passes and shots, in time order."""
+    """Passes and shots, in time order. With `pass.long_ball` on, a long ball is a pass only
+    where its landing is seen in `picture`."""
+    long_ball = cfg.pass_.long_ball
+    if long_ball is not None and long_ball.enabled and picture is None:
+        raise ValueError(
+            "pass.long_ball is on: the picture (the ball and boxes in pixels) is needed"
+        )
     events: list[Event] = []
     rebound_frames = np.asarray([r.frame for r in rebounds], int)
     n = len(touches)
@@ -160,8 +166,10 @@ def build_events(
                 continue  # a lost ball: a pass cut out or a dribble taken, not told apart
             if travel / max((nxt.frame - t.frame) / fps, 1 / fps) < cfg.pass_.min_speed_mps:
                 continue  # the ball crawled or was lost on the way: not kicked to them
-            if cfg.pass_.max_s is not None and (nxt.frame - t.frame) / fps > cfg.pass_.max_s:
-                continue  # a long ball (a clearance or a punt upfield), not a pass
+            if (long_ball is not None and long_ball.enabled and picture is not None
+                    and (nxt.frame - t.frame) / fps > long_ball.min_s
+                    and not landing_seen(picture, nxt, long_ball, fps)):  # fmt: skip
+                continue  # a long ball whose landing isn't seen: not known to reach them
             wall = bool(((rebound_frames > t.frame) & (rebound_frames < nxt.frame)).any())
             events.append(Event(
                 type="pass", frame=t.frame, frame_end=nxt.frame, team=t.team, person=t.person,
@@ -180,6 +188,17 @@ def build_events(
                     outcome=OUT, confidence=round(t.confidence * 0.8, 3), touches=[i],
                 ))  # fmt: skip
     return events
+
+
+def landing_seen(picture: Picture, touch: Touch, lb: LongBallSettings, fps: float) -> bool:
+    """Where a long ball lands on `touch`: the ball seen in the picture in lb.seen_share or more
+    of the lb.landing_s before it, and the toucher's box lb.edge_px or more inside the picture."""
+    a = max(0, touch.frame - round(lb.landing_s * fps))
+    seen = np.isfinite(picture.ball_x[a : touch.frame])
+    if not len(seen) or seen.mean() < lb.seen_share:
+        return False
+    x1, y1, x2, y2 = picture.boxes[touch.row]
+    return bool(min(x1, y1, picture.width - x2, picture.height - y2) >= lb.edge_px)
 
 
 def reaches_goal(ball: Ball, t: Touch, aim: tuple[float, float], geo: Geometry,
