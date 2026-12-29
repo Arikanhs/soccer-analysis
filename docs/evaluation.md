@@ -924,6 +924,23 @@ The website should show the names the captain checked (their request). With `nam
 - **Passes** change by one: the captain's teams moved a few pieces between the teams, and a pass needs both ends on one team.
 - Golden isn't scored again with these names (it is scored once).
 
+#### Who passed (2026-12-28)
+
+The site counts passes per player, so `saha events eval` now also scores the passer: our labelled passes with a name, found, credited to that player (`pass_player_right`). On the two checked matches (four minutes each; the stage given the captain's names, `names.checked`):
+
+| Our team, passes to a teammate | `2026-10-21` (golden) | `2026-11-11` (development) | Both |
+|---|--:|--:|--:|
+| Real (the captain's) | 9 | 7 | 16 |
+| Shown by the stage | 11 | 7 | 18 |
+| Found | 9 | 5 | 14 (88%) |
+| Found and credited to the right player | 9 | 4 | 13 (81%) |
+| Shown that are real | 9 of 11 | 5 of 7 | 14 of 18 (78%) |
+
+- Over all our named passes (lost balls and outs too, which the stage doesn't call passes): golden 9 found of 15, all 9 to the right player; `2026-11-11` 9 found of 12, 8 to the right player (one went to a row without a name).
+- What goes wrong: 4 passes shown that the captain didn't call passes, 2 missed (5 s apart on `2026-11-11`), 1 credited to an unnamed row.
+- **Small:** 16 passes. A share of 16 can be 15–20 points off; a longer check on a match nobody has looked at would say more.
+- The site's counts cover only the footage where the ball's place is known (51–71% of each match), so a match's real total is higher than the count shown.
+
 ### Per-player and team numbers (the stats stage, M5, 2026-12-27)
 
 `saha run-match <id> --stage stats` (`configs/stats.yaml`, `saha_ml/stats/`; a few seconds a match) turns the events stage's touches, passes and shots, the positions stage's people and the identity stage's names into the data contract's `StatsDoc` (`stats/stats.json`). It also writes the moments behind each number (`details.json`), the duels (`duels.parquet`) and a local page, `review/stats.html` (it names players, so never in git). Opponents aren't identified: team totals only.

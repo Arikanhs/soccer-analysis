@@ -183,6 +183,17 @@ def score(match_id: str, cfg: EventsConfig | None = None) -> dict[str, Any]:
         "windows": len(pwindows or windows),
         "seconds": sum(b - a for a, b in (pwindows or windows)),
     }
+    # who passed: our labelled passes with a name, found, credited to that player (the site's
+    # per-player pass counts rest on it)
+    l_items = p_items if pdone else [items[k] for k in sorted(outs)]
+    named = [it for it in l_items if it["team"] == "ours" and it.get("player")]
+    pp = match_times([e["t"] for e in pe], [it["t"] for it in named], cfg.eval.event_tolerance_s)
+    ok = [pe[i]["person"] == named[j]["player"] for i, j in pp]
+    result["passes"] |= {
+        "player_right": sum(ok) / len(ok) if ok else None,
+        "player_checked": len(ok),
+        "ours_named": len(named),
+    }
     if done and searched:
         # shots, by the kick
         pe = [e for e in p_events if e["type"] == "shot"]
@@ -279,7 +290,8 @@ def run_eval(match_id: str, *, log: Callable[[str], None] = print) -> Path:
              f"found {pct(p['recall'])} ({p['matched']} of {p['labelled']}), outcome right "
              f"{pct(p.get('outcome_right'))}; to a teammate right {pct(p['completed']['precision'])}, "
              f"found {pct(p['completed']['recall'])} ({p['completed']['matched']} of "
-             f"{p['completed']['labelled']})"]  # fmt: skip
+             f"{p['completed']['labelled']}); our passes found credited to the right player "
+             f"{pct(p.get('player_right'))} ({p.get('player_checked')})"]  # fmt: skip
     if "touches" in result:
         t = result["touches"]
         parts.append(
