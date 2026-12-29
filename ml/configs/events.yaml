@@ -119,7 +119,7 @@ review:
   window_s: 60
   edge_s: 60 # never within this of the start, the end or halftime
   ranges_min: # where windows may go, per match (default: the whole match)
-    "2026-11-11": [32, 44] # the ball model ran here, as it did over all of golden
+    "2026-11-11": [32, 44] # the ball model ran here first, as over all of golden (every match since 2026-12-29)
 eval:
   touch_tolerance_s: 0.5 # a predicted touch matches a labelled one this close in time
   event_tolerance_s: 0.7 # passes and shots, by the kick's time

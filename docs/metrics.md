@@ -380,6 +380,7 @@ Processed: 91928 frames.
 | 2026-12-14 | rfdetr-l-1280-ft | 3157 | 4 | 8 | 55.4 | 60.0 | – | – | ball with wasb-1024/2026-12-13_v3's dots on 21600 of 91928 frames |
 | 2026-12-14 | rfdetr-l-1280-ft | 1969 | 7.3 | 8 | 55.4 | 60.0 | 0.38 | 1.83 | BoT-SORT with camera-motion compensation; ball with wasb-1024/2026-12-13_v3's dots on 21600 of 91928 frames |
 | 2026-12-23 | rfdetr-l-1280-ft | 1969 | 7.3 | 8 | 57.8 | 62.5 | 0.38 | 1.83 | BoT-SORT with camera-motion compensation; ball with wasb-1024/2026-12-13_v3's dots on 21600 of 91928 frames |
+| 2026-12-29 | rfdetr-l-1280-ft | 1969 | 7.3 | 8 | 61.0 | 65.5 | 0.38 | 1.83 | BoT-SORT with camera-motion compensation; ball path rebuilt on the people tracked 2026-12-23T20:58:21+00:00; ball with wasb-1024/2026-12-13_v3's dots |
 
 ### 2026-11-26
 
@@ -390,6 +391,7 @@ Processed: 78067 frames.
 | 2026-12-08 | rfdetr-l-1280-ft | 2034 | 6.3 | 9 | 53.4 | 61.8 | – | – |  |
 | 2026-12-14 | rfdetr-l-1280-ft | 1369 | 10.6 | 9 | 53.4 | 61.8 | 0.39 | 1.93 | BoT-SORT with camera-motion compensation |
 | 2026-12-23 | rfdetr-l-1280-ft | 1369 | 10.6 | 9 | 54.7 | 62.9 | 0.39 | 1.93 | BoT-SORT with camera-motion compensation |
+| 2026-12-29 | rfdetr-l-1280-ft | 1369 | 10.6 | 9 | 63.1 | 67.3 | 0.39 | 1.93 | BoT-SORT with camera-motion compensation; ball path rebuilt on the people tracked 2026-12-23T21:01:00+00:00; ball with wasb-1024/2026-12-13_v3's dots |
 
 ### 2026-10-21
 
@@ -424,7 +426,7 @@ Processed: 91928 frames.
 | Date | Model | Players seen % | Players seen, good camera % | Pitch in the picture % | Least seen zone % | People kept on the turf % | Frames flagged % | Notes |
 |---|---|--:|--:|--:|--:|--:|--:|---|
 | 2026-12-22 | positions stage | 58.8 | 58.5 | 41.8 | 17.4 | 99.4 | 0.6 | least seen: the right third, near half; the same 3 times |
-| 2026-12-23 | positions stage | 58.8 | 58.5 | 42.3 | 18.0 | 99.4 | 0.6 | least seen: the right third, near half; the same 6 times |
+| 2026-12-23 | positions stage | 58.8 | 58.5 | 42.3 | 18.0 | 99.4 | 0.6 | least seen: the right third, near half; the same 7 times |
 
 ### 2026-12-02
 
@@ -443,7 +445,7 @@ Processed: 78067 frames.
 | Date | Model | Players seen % | Players seen, good camera % | Pitch in the picture % | Least seen zone % | People kept on the turf % | Frames flagged % | Notes |
 |---|---|--:|--:|--:|--:|--:|--:|---|
 | 2026-12-22 | positions stage | 66.1 | 66.1 | 45.6 | 23.7 | 99.5 | 0.0 | least seen: the left third, near half; the same 3 times |
-| 2026-12-23 | positions stage | 66.1 | 66.1 | 46.2 | 24.3 | 99.4 | 0.0 | least seen: the left third, near half; the same 6 times |
+| 2026-12-23 | positions stage | 66.1 | 66.1 | 46.2 | 24.3 | 99.4 | 0.0 | least seen: the left third, near half; the same 7 times |
 
 ### 2026-10-21
 
@@ -969,7 +971,7 @@ Labeled: 4 minutes, 139 touches, 25 passes, 6 shots, 1 goals.
 |---|---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|---|
 | 2026-12-28 | events stage (rules on the ball path, configs/events.yaml) | 4 minutes, 139 touches, 25 passes, 6 shots, 1 goals | 86.0 | 66.2 | 74.8 | **97.8** | 84.2 | **83.3** | **80.0** | 100.0 | – | **79.0** | **83.3** | 100.0 | 33.3 | 100.0 | 100.0 | **3.6** | matched within 0.5 s (touches), 0.7 s (passes, shots); the labels started from the stage's own touches, which favours it a little |
 | 2026-12-29 | events stage (rules on the ball path, configs/events.yaml) | 4 minutes, 139 touches, 25 passes, 6 shots, 1 goals | 86.0 | 66.2 | 74.8 | **97.8** | 84.2 | **83.3** | **80.0** | 100.0 | 88.9 | **79.0** | **83.3** | 100.0 | 33.3 | 100.0 | 100.0 | **3.6** | matched within 0.5 s (touches), 0.7 s (passes, shots); the labels started from the stage's own touches, which favours it a little |
-| 2026-12-29 | events stage (rules on the ball path, configs/events.yaml) | 4 minutes, 139 touches, 26 passes, 6 shots, 1 goals | 86.0 | 66.2 | 74.8 | 96.7 | **87.8** | 79.2 | 73.1 | 100.0 | 88.9 | 75.0 | 79.0 | 100.0 | 33.3 | 100.0 | 100.0 | 4.5 | matched within 0.5 s (touches), 0.7 s (passes, shots); the labels started from the stage's own touches, which favours it a little |
+| 2026-12-29 | events stage (rules on the ball path, configs/events.yaml) | 4 minutes, 139 touches, 26 passes, 6 shots, 1 goals | 86.0 | 66.2 | 74.8 | 96.7 | **87.8** | 79.2 | 73.1 | 100.0 | 88.9 | 75.0 | 79.0 | 100.0 | 33.3 | 100.0 | 100.0 | 4.5 | matched within 0.5 s (touches), 0.7 s (passes, shots); the labels started from the stage's own touches, which favours it a little; the same 2 times |
 
 ### 2026-11-11: the captain's checked minutes, each left out in turn
 

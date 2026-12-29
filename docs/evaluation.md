@@ -855,7 +855,7 @@ With tiers only (counts, not accuracy):
 | 2026-12-02 | 868 | 175 / 69 / 0 | 9 | 55.0% |
 | 2026-12-09 | 825 | 140 / 48 / 0 | 3 | 52.5% |
 
-**Goals are the big gap.** The video titles give the final scores: 46 goals over the five matches. The stage calls 1 shot a goal: most goals are in the air or at the far goal, where the ball is lost. Kickoffs after a goal (a still ball at the centre, both teams in their halves) found about 60% of them, too few to count. The arena's LED scoreboard is readable in wide shots and is the next idea; until then, the stats stage takes goals from the title.
+**Goals are the big gap.** The video titles give the final scores: 46 goals over the five matches. The stage calls 1 shot a goal: most goals are in the air or at the far goal, where the ball is lost. Kickoffs after a goal (a still ball at the centre, both teams in their halves) found about 60% of them, too few to count. The arena's LED scoreboard is readable in wide shots and is the next idea (a first look below, under "Goals from the arena's scoreboard"); until then, the stats stage takes goals from the title.
 
 #### The captain's check of the development minutes (2026-12-27)
 
@@ -1030,6 +1030,56 @@ The settings were chosen on `2026-11-11` and `2026-11-26`, never on golden.
 - A 1 s guard around other players' touches, instead of 0.5 s, dropped 2 more wrong ones: a save, and a ball played across the keeper.
 
 **Off by default.** Off, the stage gives exactly what it gave before (checked on `2026-11-26`). To try it, set `keeper_release.enabled: true`, run the events stage and `saha events eval`. Golden isn't scored with it: whether to keep it is decided on `2026-11-26`'s check.
+
+#### The ball model over every match (2026-12-28 and 29)
+
+Until now the ball model's dots covered golden and two excerpts, `2026-11-11` minutes 32–44 and `2026-12-09` minutes 0–14. Elsewhere the ball path came from the detector alone. The ball model (`wasb-1024/2026-12-13_v3`) has now run over all of the four training matches, about 2 min of the Mac's GPU per match minute.
+- `saha run-match <id> --stage track --ball-only` then rebuilds only the ball path. The people's tracks, and so the names saved on them, are kept.
+- Then the positions, events, stats and publish stages run. A script checked that the people placed on the pitch came out the same, value for value.
+
+| Match | Ball seen | Ball's place known (coverage) | Touches | Passes to a teammate | Shots |
+|---|--:|--:|--:|--:|--:|
+| 2026-11-26 | 55% → 63% | 68% → 72% | 1,019 → 1,076 | 187 → 196 | 9 → 7 |
+| 2026-11-11 | 58% → 61% | 71% → 74% | 1,128 → 1,197 | 208 → 220 | 7 → 8 |
+| 2026-12-02 | running | | | | |
+| 2026-12-09 | to run | | | | |
+"Ball seen" is the share of frames with the ball on the track stage's path. Coverage is the share of frames where its place on the pitch is known, seen or bridged.
+
+**`2026-11-11`'s checked minutes don't change** (to a teammate right 75.0%, found 78.9%), since the ball model already ran there. The gain is elsewhere in the match, where no minute is checked yet. `2026-11-26`'s pass check will be the first score with the dots over a whole match.
+
+#### Goals from the arena's scoreboard: a first look (2026-12-29; nothing built)
+
+The arena's LED scoreboard shows both scores in red digits, plus the clock and the period. On the flags pitch it hangs at the top right of the picture; on the other pitch it sits at the top centre-left.
+
+**How often it's in view on `2026-11-26`.** Claude matched a picture of the board against one proxy frame every 3 s (868 frames), at several sizes. Claude looked at 25 of those frames:
+- at a match score of 0.8 or more, all 5 were the board;
+- between 0.75 and 0.8, 3 of 4;
+- below 0.75, the wall.
+
+At 0.8 or more:
+- The board is in view 27.1% of the time.
+- The median gap between sightings is 3 s and the 90th percentile 26 s. The longest gap is 5.3 min, and three are over 2 min.
+
+**Legible?** In the full video the digits are about 15 px tall. In the two frames Claude read closely, one on each pitch (`2026-11-26` and `2026-11-11`), the score, the clock and the period could be read by eye. When the camera pans fast the digits blur.
+
+**On `2026-11-11`**, the other pitch, the board is in view 36.2% of the time (match score 0.7 or more). All 20 frames Claude looked at above that bar were the board, and all 5 below 0.7 were the wall.
+
+**A prototype reader** (scratch code, not in the repo):
+1. Each sighting's two scores are cut out where they sit on the board.
+2. The zero-shot shirt-number reader (PARSeq) reads them.
+3. Per side, the score's course is fitted: the non-decreasing steps that disagree least with the reads.
+
+| Match | Sightings read | Reads off the course | Final score from the board | Title |
+|---|--:|--:|--:|--:|
+| 2026-11-11 | 370 | 48 | 4–7 | 4–7 |
+| 2026-11-26 | 235 | 40 | 8–3 | 8–3 |
+
+- Both final scores match the titles, all 22 goals counted, and our side is the board's left on both.
+- 11 of the 22 score changes fall in a 3 s window between two sightings. The longest window is 5.3 min.
+- The zero-shot reader's slips: 7 read as 1, 4 as 9, 0 as 1, and many digits left unread.
+- **Not checked yet:** when each goal happened. The board changes some seconds after the goal; looking at two changes by eye from small frames didn't settle it.
+
+**The idea:** a small reader for the red seven-segment digits, the board's place per pitch in a config, and each goal pinned to the moment before the board changes (the events stage's shot or the kickoff after it). Goals would then carry a time, and a scorer where the shot is seen. Not built; a next step if goals matter more than passes.
 
 ### Per-player and team numbers (the stats stage, M5, 2026-12-27)
 
