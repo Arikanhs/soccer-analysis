@@ -33,6 +33,28 @@ touch:
 #   stoppage: {crowd_speed_mps: 1.1, window_s: 4, min_s: 6, end_trim_s: 1.0}
 # (everyone but the referee under that speed, averaged over window_s, for min_s or more).
 
+# A keeper's release (2026-12-29, Claude; off until the captain's pass check on 2026-11-26 says
+# whether to keep it). A keeper's pass often starts in the hands or the air, where the touch rule
+# (a change of a ball on the turf) sees nothing: none of our keeper's 3 passes in 2026-11-11's
+# checked minutes was found. In the picture: the ball within near_box_heights of the centre of a
+# keeper's box (in box heights), then seen moving away to away_box_heights within within_s
+# without coming back, is a touch by the keeper ("release") at the last frame it was near; not
+# where the keeper has a touch within own_touch_s, nor anyone else within other_touch_s (a ball
+# kicked past in front of the keeper). A release links to the next touch with the ball lost up
+# to max_lost_s (a throw or a punt). On 2026-11-11's checked minutes: passes to a teammate found
+# 78.9% -> 84.2%, right 75.0% -> 76.2% (one keeper pass more, nothing extra). Over a whole match
+# it adds about 11 keeper passes (2026-11-11, 2026-11-26); of 10 Claude looked at, 8 were or
+# were likely a keeper's pass, 2 not (a ball kicked past in front of the keeper; one that went
+# to an opponent). Chosen on those two matches, never on golden.
+keeper_release:
+  enabled: false
+  near_box_heights: 1.0
+  away_box_heights: 3.0
+  within_s: 2.0
+  own_touch_s: 1.0
+  other_touch_s: 1.0
+  max_lost_s: 4.0
+
 boards:
   rebound_margin_m: 1.2 # a velocity change with nobody in reach this close to the boards: a rebound
 

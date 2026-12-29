@@ -86,6 +86,77 @@ class Rebound:
     change: float
 
 
+RELEASE = "release"  # a keeper letting the ball go from the hands or the air (keeper_release)
+
+
+@dataclass(frozen=True)
+class Picture:
+    """The ball and the people in the video's pixels: the ball per frame (index = frame; nan
+    where the track stage didn't see it), and each person's box per row of the positions stage's
+    people table (x1, y1, x2, y2; `People.row` indexes it)."""
+
+    ball_x: np.ndarray
+    ball_y: np.ndarray
+    boxes: np.ndarray
+
+
+def keeper_releases(picture: Picture, people: People, touches: list[Touch], cfg: EventsConfig,
+                    fps: float) -> list[Touch]:  # fmt: skip
+    """Touches by a keeper where, in the picture, the ball was near them and then left: within
+    near_box_heights of their box's centre, then seen at away_box_heights or more within
+    within_s without coming back near; at the last frame it was near. None where that keeper has
+    a touch within own_touch_s or anyone else within other_touch_s. The touch is placed at the
+    keeper's feet (the ball in the hands or the air has no place on the turf)."""
+    st = cfg.keeper_release
+    if st is None or not st.enabled:
+        return []
+    n = len(picture.ball_x)
+    t_frame = np.asarray([t.frame for t in touches], int)
+    t_person = np.asarray([t.person for t in touches], object)
+    window = round(st.within_s * fps)
+    out: list[Touch] = []
+    keepers = np.flatnonzero(people.role == "goalkeeper")
+    for who in np.unique(people.person[keepers]):
+        rows = keepers[people.person[keepers] == who]
+        rows = rows[np.argsort(people.frame[rows], kind="stable")]
+        f = people.frame[rows]
+        inside = f < n
+        rows, f = rows[inside], f[inside]
+        seen = np.isfinite(picture.ball_x[f]) & np.isfinite(picture.ball_y[f])
+        rows, f = rows[seen], f[seen]
+        if not len(f):
+            continue
+        b = picture.boxes[people.row[rows]]
+        h = np.maximum(b[:, 3] - b[:, 1], 1.0)
+        d = np.hypot(picture.ball_x[f] - (b[:, 0] + b[:, 2]) / 2,
+                     picture.ball_y[f] - (b[:, 1] + b[:, 3]) / 2) / h  # fmt: skip
+        near = d < st.near_box_heights
+        for i in np.flatnonzero(near):
+            if i + 1 < len(f) and near[i + 1]:
+                continue  # not the last sighting near them
+            j, gone = i + 1, False
+            while j < len(f) and f[j] - f[i] <= window and not near[j]:
+                if d[j] >= st.away_box_heights:
+                    gone = True
+                    break
+                j += 1
+            if not gone:
+                continue
+            fr = int(f[i])
+            close = np.abs(t_frame - fr)
+            own = (t_person == who) & (close <= st.own_touch_s * fps)
+            other = (t_person != who) & (close <= st.other_touch_s * fps)
+            if own.any() or other.any():
+                continue
+            r = rows[i]
+            out.append(Touch(
+                frame=fr, x=float(people.x[r]), y=float(people.y[r]), row=int(people.row[r]),
+                person=str(who), team=str(people.team[r]), role=str(people.role[r]), dist=0.0,
+                second=float("inf"), change=0.0, kind=RELEASE,
+            ))  # fmt: skip
+    return out
+
+
 def velocity(ball: Ball, half: int, fps: float) -> tuple[np.ndarray, np.ndarray]:
     """The ball's velocity (m/s) per frame, from `half` frames each side; nan unless both ends
     are valid."""
@@ -221,10 +292,12 @@ def stopped(people: People, n: int, cfg: EventsConfig, fps: float) -> np.ndarray
 
 
 def detect_touches(
-    ball: Ball, people: People, cfg: EventsConfig, fps: float, is_near_boards
-) -> tuple[list[Touch], list[Rebound]]:
+    ball: Ball, people: People, cfg: EventsConfig, fps: float, is_near_boards,
+    picture: Picture | None = None,
+) -> tuple[list[Touch], list[Rebound]]:  # fmt: skip
     """Touches and rebounds over a match. `is_near_boards(x, y, margin)` tells whether a point
-    is within `margin` meters of the boards."""
+    is within `margin` meters of the boards. With `picture` and keeper_release enabled, keepers'
+    releases are touches too."""
     vx, vy = velocity(ball, cfg.ball.velocity_half_window, fps)
     dv = velocity_change(vx, vy, cfg.ball.change_half_window)
     tiers = sorted([(cfg.ball.min_change_mps, cfg.touch.reach_m), *cfg.touch.tiers])
@@ -243,4 +316,8 @@ def detect_touches(
             rebounds.append(Rebound(frame=int(f), x=x, y=y, change=float(dv[f])))
     controls = [t for t in control_touches(ball, people, cfg, fps) if not halt[t.frame]]
     touches = merge(kicks + controls, round(cfg.touch.merge_s * fps))
+    if picture is not None:
+        released = [t for t in keeper_releases(picture, people, touches, cfg, fps)
+                    if not halt[t.frame]]  # fmt: skip
+        touches = sorted(touches + released, key=lambda t: t.frame)
     return touches, rebounds

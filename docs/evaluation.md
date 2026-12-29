@@ -963,6 +963,74 @@ Trained on `2026-11-11`'s four checked minutes (each left out in turn to check),
 
 **Balls in the air and passes** (the same minutes): 16 of 52 labelled passes had the ball in the air or unseen for 30%+ of the 1.5 s after the kick. On `2026-11-11` 7 of the 20 found went through the air: the stage bridges the ball from the kick to the next touch (up to 4 s), which is enough for a pass. Of golden's passes to a teammate one was missed. Shots are different: 6 of the 8 labelled shots went into the air or out of sight right after the kick, and 3 of 8 were found.
 
+#### The development minutes re-checked, and what is left (2026-12-29)
+
+The captain asked how passes could reach 90%. Before changing anything, they went over `2026-11-11`'s four minutes again (Claude's first-pass notes there are from still frames) and corrected them. On the corrected labels: passes to a teammate right 78.9% → **75.0%**, found 83.3% → **78.9%** (15 of 19); touches named right 84.2% → 87.8% (41). A stricter answer key, the same stage.
+
+What is left, every case looked at on the labels and the video:
+
+| | Cases |
+|---|---|
+| **Shown, not a pass** (5) | an opponent's dribble given to two of their rows; touches that aren't there; a long kick upfield the captain calls not a pass; a dead ball sent back to the centre after a goal; a loose ball rolling out of a duel |
+| **Missed** (4) | our keeper's three passes (a high ball never seen; a lofted kick out of the far goal; the ball in the keeper's hands, not on the turf); a receiver's touch at the near boards |
+
+- **No rule change.** Each extra has its own cause, and no bar on what the stage measures (travel, time, speed, the kick's distance to the feet, the next nearest player, the share of the ball seen) separates the five from the 15 right ones: any bar that drops one is fitted to 19 passes. Golden is not used to choose rules, so the earlier ideas taken from golden's misses (two touches 0.3 s apart, a pass after the ball left the picture, a team not known) were dropped: none of them touches a `2026-11-11` error.
+- **Keepers are the one pattern.** All three of our keeper's passes were missed, against 19–20 of the other 23 passes found. The touch rule reads changes of a ball on the turf, and a keeper's pass usually starts in the air (a kick from the hands, a throw, a lofted ball). The stage finds 21–37 keeper touches a match, both keepers together (3% of touches). A keeper *holding* the ball (its picture inside the keeper's box for 0.4 s+, then gone) was counted without labels: 9 times on `2026-11-11`, 6 with a keeper touch already and none of the three missed, so holds are not what is lost; the ball in the air is.
+- **What it needs:** a longer check on a match nobody has tuned on (the pass page on `2026-11-26`), to see whether keepers' passes and the other cases repeat before a rule is written for them.
+
+#### `2026-11-26`'s pass check, pre-filled (2026-12-29)
+
+The pass page on `2026-11-26` (`saha review passes 2026-11-26`) is ready for the captain. It is pre-filled with the stage's passes, after the ball model ran over the whole match, and with Claude's first pass from still frames, as on the touch page:
+
+- **The stage's 24 passes** in the four minutes each carry a note. None is plainly wrong; 4 are marked unsure:
+  - a kick time;
+  - who got the ball first;
+  - a pass, or a loose ball out of a duel;
+  - in a scramble at our goal, the keeper or a defender.
+- **6 passes the stage missed** were added, 2 of them marked unsure. Claude looked frame by frame at every stretch with no stage touch. The 4 sure ones are all a keeper's pass:
+  - their keeper's long ball out of their goal;
+  - their keeper rolling it out;
+  - our keeper rolling it out;
+  - their keeper's pass from halfway.
+- Nothing here is scored: these are Claude's notes, and only minutes the captain ticks count.
+
+Keepers again: 4 of the 6 misses are a keeper's pass, as all 3 were on `2026-11-11`.
+
+#### A keeper's release (2026-12-29; off until `2026-11-26` is checked)
+
+A keeper's pass often starts in the hands or in the air. The touch rule reads a ball on the turf, so it sees nothing there. In the picture, though, the ball sits within about one box height of the keeper, then moves steadily away. This was the case at every keeper pass looked at (box heights are measured from the centre of the keeper's box).
+
+**The rule** (`keeper_release` in `events.yaml`, `saha_ml/events/detect.py`):
+
+- **A release** is the ball within 1 box height of the keeper, then seen 3 box heights away within 2 s, without coming back. It counts as a touch by the keeper at the last frame the ball was near, placed at the keeper's feet.
+- **Not a release:** within 1 s of the keeper's own touch, or of anyone else's (a ball kicked past in front of the keeper).
+- **The link to the next touch** allows the ball to be lost up to 4 s (a throw or a punt) instead of 1 s.
+
+The settings were chosen on `2026-11-11` and `2026-11-26`, never on golden.
+
+| `2026-11-11`'s checked minutes | Passes to a teammate right | found |
+|---|--:|--:|
+| The rules | 75.0% | 78.9% (15 of 19) |
+| With releases | 76.2% | 84.2% (16 of 19) |
+
+**On `2026-11-11`:**
+- It finds our keeper's lofted kick at 38:56. That is one of the three keeper passes missed there, and it adds no wrong pass in those minutes.
+- **Still missed:**
+  - a high ball at 36:14: the ball was last near the keeper 0.9 s before the labelled kick, too far apart to match;
+  - the ball in the keeper's hands at 42:13: it stays within 1–2 box heights for 5 s.
+
+**On `2026-11-26`'s minutes** (against Claude's notes, which the captain hasn't checked):
+- **Found:** our keeper rolling it out (6:07) and their keeper rolling it out (6:33). Claude had missed the second and added it after looking.
+- **Not found:** their keeper's long ball (5:53).
+- **Wrong:** one release isn't a pass (36:48). The ball went to an opponent, and the stage gave it to one of ours.
+- **Changed timing:** in a scramble at our goal, it puts the kick 1.1 s after the stage's time, when Claude saw the ball come out (37:02).
+
+**Over a whole match** it adds 11 keeper passes on each of the two matches.
+- Claude looked at 10 of them: 5 clearly a keeper's pass, 3 likely, 2 not. The 2 were a ball kicked past in front of the keeper, and the ball going to an opponent.
+- A 1 s guard around other players' touches, instead of 0.5 s, dropped 2 more wrong ones: a save, and a ball played across the keeper.
+
+**Off by default.** Off, the stage gives exactly what it gave before (checked on `2026-11-26`). To try it, set `keeper_release.enabled: true`, run the events stage and `saha events eval`. Golden isn't scored with it: whether to keep it is decided on `2026-11-26`'s check.
+
 ### Per-player and team numbers (the stats stage, M5, 2026-12-27)
 
 `saha run-match <id> --stage stats` (`configs/stats.yaml`, `saha_ml/stats/`; a few seconds a match) turns the events stage's touches, passes and shots, the positions stage's people and the identity stage's names into the data contract's `StatsDoc` (`stats/stats.json`). It also writes the moments behind each number (`details.json`), the duels (`duels.parquet`) and a local page, `review/stats.html` (it names players, so never in git). Opponents aren't identified: team totals only.
@@ -997,6 +1065,19 @@ Trained on `2026-11-11`'s four checked minutes (each left out in turn to check),
 
 - None of these numbers is checked against labels yet: they are counts from the rules, for the captain to judge on the page.
 - **Sprints are rare** at the brief's 6.5 m/s (0–6 a match for the whole team). Either amateurs on a 56 m pitch rarely hold that speed for a second, or the speeds read low. The bar is in `stats.yaml`, to set with the captain.
+- **The sprint bar, looked at** (2026-12-29; the development matches, not golden). Here are our team's sprints at other bars: the 0.5 s average speed held at the bar or more for 1 s or more.
+
+  | Match | Seen (player-minutes) | 5.0 m/s | 5.5 | 6.0 | 6.5 (now) | 7.0 |
+  |---|--:|--:|--:|--:|--:|--:|
+  | 2026-11-11 | 172 | 29 | 10 | 5 | 2 | 0 |
+  | 2026-11-26 | 160 | 40 | 18 | 8 | 1 | 0 |
+  | 2026-12-02 | 149 | 41 | 26 | 11 | 6 | 0 |
+  | 2026-12-09 | 103 | 20 | 9 | 2 | 0 | 0 |
+
+  - **What they show:** Claude looked at 12 against the video: 9 at 5.5 m/s or more, 3 between 5.0 and 5.5. Each was a player running hard, none a tracking glitch: chasing a ball, a counter, a run past a defender.
+  - **The speeds don't read low;** if anything, the top ones read high. A run toward the camera at the near boards read 7.9 m/s.
+  - **What it means:** amateurs rarely hold 6.5 m/s for a second. 5.5 m/s (19.8 km/h) gives 9–26 sprints a match, and every one looked at was a real one.
+  - The bar stays at 6.5 until the captain chooses.
 - **Distances are on the paced pitch** (estimated scale), and players are in view only 26–79% of their time on the pitch, so the estimate is often withheld.
 
 ## Test matches

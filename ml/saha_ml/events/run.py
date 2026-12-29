@@ -30,7 +30,7 @@ import pyarrow.parquet as pq
 
 from saha_ml.events.chains import Event, Geometry, Sides, build_events, possession
 from saha_ml.events.config import EventsConfig, load_events_config
-from saha_ml.events.detect import Ball, People, Rebound, Touch, detect_touches
+from saha_ml.events.detect import Ball, People, Picture, Rebound, Touch, detect_touches
 from saha_ml.paths import git_commit
 from saha_ml.quality.run import match_dir
 
@@ -162,11 +162,32 @@ def load_match(match_id: str, cfg: EventsConfig | None = None) -> dict[str, Any]
     )  # type: ignore[arg-type]
     pitch = load_pitch_geometry()
     geo = Geometry(pitch.length, pitch.width, pitch.dims["goal_width_m"])
+    release = cfg.keeper_release
+    picture = load_picture(match_id, n) if release is not None and release.enabled else None
     return {
         "fps": fps, "ball": ball, "people": people, "sides": sides, "geo": geo, "pitch": pitch,
         "ours": ours, "named": set(names.values()),
-        "names": "suggested" if checked is None else "checked",
+        "names": "suggested" if checked is None else "checked", "picture": picture,
     }  # fmt: skip
+
+
+def load_picture(match_id: str, n: int) -> Picture:
+    """The track stage's ball in pixels where it was seen (not filled in), and every person's
+    box, row for row with the positions stage's people table."""
+    base = match_dir(match_id)
+    b = _cols(base / "track" / "ball.parquet", ["frame", "img_x", "img_y", "conf"])
+    conf = np.asarray(b["conf"], float)
+    bx_all, by_all = np.asarray(b["img_x"], float), np.asarray(b["img_y"], float)
+    seen = np.isfinite(conf) & np.isfinite(bx_all) & np.isfinite(by_all) & (b["frame"] < n)
+    bx, by = np.full(n, np.nan), np.full(n, np.nan)
+    bx[b["frame"][seen]], by[b["frame"][seen]] = bx_all[seen], by_all[seen]
+    t = _cols(base / "track" / "tracks.parquet", ["frame", "x1", "y1", "x2", "y2"])
+    p = _cols(base / "positions" / "people.parquet", ["frame"])
+    if len(t["frame"]) != len(p["frame"]) or not np.array_equal(t["frame"], p["frame"]):
+        raise RuntimeError(f"{match_id}: the positions stage's people aren't row for row the "
+                           "track stage's boxes: run the positions stage again")  # fmt: skip
+    boxes = np.column_stack([np.asarray(t[c], float) for c in ("x1", "y1", "x2", "y2")])
+    return Picture(ball_x=bx, ball_y=by, boxes=boxes)
 
 
 def our_frame(x: np.ndarray, y: np.ndarray, frame: np.ndarray, sides: Sides, ours: str,
@@ -246,7 +267,9 @@ def run_events(match_id: str, *, log: Callable[[str], None] = print) -> Path:
     def near_boards(x: float, y: float, margin: float) -> bool:
         return bool(pitch.past_boards(x, y) > -margin)
 
-    touches, rebounds = detect_touches(m["ball"], m["people"], cfg, fps, near_boards)
+    touches, rebounds = detect_touches(
+        m["ball"], m["people"], cfg, fps, near_boards, picture=m.get("picture")
+    )
     events = build_events(touches, rebounds, m["ball"], m["sides"], m["geo"], cfg, fps, near_boards)
     held = possession(touches, m["ball"], cfg, fps)
     out = events_dir(match_id)

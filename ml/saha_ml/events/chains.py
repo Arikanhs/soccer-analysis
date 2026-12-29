@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from saha_ml.events.config import EventsConfig
-from saha_ml.events.detect import REFEREE, Ball, Rebound, Touch
+from saha_ml.events.detect import REFEREE, RELEASE, Ball, Rebound, Touch
 
 COMPLETE, INTERCEPTED, OUT = "complete", "intercepted", "out"
 GOAL, SAVED, BLOCKED, OFF_TARGET = "goal", "saved", "blocked", "off_target"
@@ -62,11 +62,15 @@ class Event:
 
 
 def linked(ball: Ball, a: Touch, b: Touch, cfg: EventsConfig, fps: float) -> bool:
-    """Two consecutive touches belong to one passage of play: close in time, ball not lost."""
+    """Two consecutive touches belong to one passage of play: close in time, ball not lost (after
+    a keeper's release, lost up to keeper_release.max_lost_s: a throw or a punt)."""
     if (b.frame - a.frame) / fps > cfg.chains.max_link_s:
         return False
     lost = ~ball.known[a.frame : b.frame + 1]
-    return longest_run(lost) / fps <= cfg.chains.max_lost_s
+    max_lost = cfg.chains.max_lost_s
+    if a.kind == RELEASE and cfg.keeper_release is not None:
+        max_lost = max(max_lost, cfg.keeper_release.max_lost_s)
+    return longest_run(lost) / fps <= max_lost
 
 
 def longest_run(mask: np.ndarray) -> int:

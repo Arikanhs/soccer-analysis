@@ -32,6 +32,18 @@ class StoppageSettings(ConfigModel):
     end_trim_s: float = Field(default=0.0, ge=0)  # play restarts before the crowd speeds up
 
 
+class KeeperReleaseSettings(ConfigModel):
+    # A keeper letting the ball go from the hands or the air, read in the picture (box heights
+    # from the centre of the keeper's box): near, then away within `within_s` without coming back
+    enabled: bool = False
+    near_box_heights: float = Field(gt=0)
+    away_box_heights: float = Field(gt=0)
+    within_s: float = Field(gt=0)
+    own_touch_s: float = Field(ge=0)  # not where the keeper has a touch this close
+    other_touch_s: float = Field(ge=0)  # nor anyone else (a ball kicked past in front of them)
+    max_lost_s: float = Field(ge=0)  # linked to the next touch with the ball lost this long
+
+
 class BoardsSettings(ConfigModel):
     rebound_margin_m: float = Field(ge=0)
 
@@ -102,6 +114,7 @@ class EventsConfig(ConfigModel):
     touch: TouchSettings
     boards: BoardsSettings
     stoppage: StoppageSettings | None = None
+    keeper_release: KeeperReleaseSettings | None = None
     chains: ChainSettings
     pass_: PassSettings = Field(alias="pass")
     shot: ShotSettings

@@ -17,7 +17,7 @@ from saha_ml.events.chains import (
     possession,
 )
 from saha_ml.events.config import load_events_config
-from saha_ml.events.detect import Ball, People, detect_touches
+from saha_ml.events.detect import RELEASE, Ball, People, Picture, detect_touches, keeper_releases
 
 FPS = 30.0
 GEO = Geometry(length=56.0, width=25.0, goal_width=4.4)
@@ -151,6 +151,61 @@ def test_referee_nearest_the_ball_is_no_touch() -> None:
     )
     touches, _, _ = run(ball, people)
     assert not [t for t in touches if t.person == "p1" and t.frame < 40]
+
+
+def with_release(**kw):
+    return CFG.model_copy(
+        update={"keeper_release": CFG.keeper_release.model_copy(update={"enabled": True, **kw})}
+    )
+
+
+def keeper_throw(n: int = 150) -> tuple[Ball, People, Picture]:
+    """Keeper k (team A) holds the ball for 1 s (in the picture inside their box, nowhere on
+    the turf), throws it at frame 30 (in the picture it flies away), and it lands 2 s later and
+    rolls 5 m into teammate p2, 30 m from the keeper, who stops it."""
+    people = standing([("k", "A", "goalkeeper", 5.0, 12), ("p2", "A", "player", 35.3, 12),
+                       ("q1", "B", "player", 20, 3)], n)  # fmt: skip
+    x, y = np.full(n, np.nan), np.full(n, np.nan)
+    x[90:106], y[90:106] = np.linspace(30.0, 35.3, 16), 12.0
+    x[106:], y[106:] = 35.3, 12.0
+    known = np.isfinite(x)
+    ball = Ball(x=x, y=y, valid=known.copy(), known=known)
+    boxes = np.tile([100.0, 100, 140, 200], (len(people.row), 1))  # 160 px tall at the keeper
+    boxes[people.row[people.person == "k"]] = [900.0, 400, 960, 560]
+    bx, by = np.full(n, np.nan), np.full(n, np.nan)
+    bx[:31], by[:31] = 930.0, 470.0  # in the hands
+    bx[31:61], by[31:61] = 930 + np.linspace(170, 900, 30), 470.0  # thrown: leaving the box
+    return ball, people, Picture(ball_x=bx, ball_y=by, boxes=boxes)
+
+
+def test_keeper_release_is_a_touch_and_a_pass_only_when_enabled() -> None:
+    ball, people, picture = keeper_throw()
+    touches, _ = detect_touches(ball, people, CFG, FPS, near_boards, picture=picture)
+    assert {t.person for t in touches} == {"p2"}  # off by default: the throw isn't seen
+    cfg = with_release()
+    touches, rebounds = detect_touches(ball, people, cfg, FPS, near_boards, picture=picture)
+    assert (touches[0].person, touches[0].kind) == ("k", RELEASE)
+    assert touches[0].frame == 30 and (touches[0].x, touches[0].y) == (5.0, 12.0)
+    events = build_events(touches, rebounds, ball, SIDES, GEO, cfg, FPS, near_boards)
+    passes = [e for e in events if e.type == "pass"]
+    assert len(passes) == 1 and passes[0].person == "k" and passes[0].recipient == "p2"
+    assert passes[0].outcome == COMPLETE
+    # the ball lost longer than keeper_release.max_lost_s: not linked, no pass
+    events = build_events(touches, rebounds, ball, SIDES, GEO, with_release(max_lost_s=1.0), FPS,
+                          near_boards)  # fmt: skip
+    assert not [e for e in events if e.type == "pass"]
+
+
+def test_no_keeper_release_next_to_a_touch() -> None:
+    from saha_ml.events.detect import Touch
+
+    _, people, picture = keeper_throw()
+    cfg = with_release()
+    assert [t.frame for t in keeper_releases(picture, people, [], cfg, FPS)] == [30]
+    kick = Touch(20, 6.0, 12.0, 0, "p3", "A", "player", 0.3, 5.0, 9.0, "kick")
+    assert not keeper_releases(picture, people, [kick], cfg, FPS)  # kicked past the keeper
+    own = Touch(45, 5.0, 12.0, 0, "k", "A", "goalkeeper", 0.3, 5.0, 9.0, "kick")
+    assert not keeper_releases(picture, people, [own], cfg, FPS)  # the touch rule saw it already
 
 
 def test_possession_runs_to_the_other_teams_touch() -> None:
