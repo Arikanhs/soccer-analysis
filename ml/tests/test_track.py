@@ -175,6 +175,18 @@ def test_detect_runs_by_chunk_resumes_and_tracks(
     monkeypatch.setattr(
         ball_model, "_resolve", lambda run: (run, 0.4, {"run": run, "threshold": 0.4})
     )
+    # The ball alone first (new dots on a tracked match): the people's tracks stay untouched.
+    people_before = (folder / "tracks.parquet").read_bytes()
+    tracked_at = summary["created_at"]
+    tracking.run_ball_path("m-one", config=with_model, log=lambda _: None)
+    rebuilt = json.loads((folder / "track.json").read_text())
+    assert (folder / "tracks.parquet").read_bytes() == people_before
+    assert rebuilt["ball"]["model"] == "fake" and rebuilt["ball"]["model_frames"] == 60
+    assert rebuilt["tracklets"] == 1 and rebuilt["people_tracked_at"] == tracked_at
+    assert rebuilt["settings"]["ball_model"]["run"] == "fake" and "ball_rebuilt" in rebuilt
+    balls = pq.read_table(folder / "ball.parquet").to_pydict()
+    assert set(zip(balls["img_x"], balls["img_y"], strict=True)) == {(200.0, 150.0)}
+
     folder = tracking.run_track("m-one", config=with_model, log=lambda _: None)
     summary = json.loads((folder / "track.json").read_text())
     assert summary["ball"]["model"] == "fake" and summary["ball"]["model_frames"] == 60

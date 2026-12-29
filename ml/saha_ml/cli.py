@@ -514,6 +514,14 @@ def run_match(
             "end)",
         ),
     ] = None,
+    ball_only: Annotated[
+        bool,
+        typer.Option(
+            "--ball-only",
+            help="track: rebuild only the ball path (new ball-model dots), keeping the people's "
+            "tracks and so the names and teams saved on them",
+        ),
+    ] = False,
 ) -> None:
     """Run the pipeline stages on an ingested match. Each stage reuses cached inputs; detect,
     ball-model and pitch-keypoints save their work per minute, so a stopped run picks up where
@@ -550,9 +558,9 @@ def run_match(
                     match, start_s=start, duration_s=duration, force=force, log=typer.echo
                 )
             elif name == "track":
-                from saha_ml.track.tracking import run_track
+                from saha_ml.track.tracking import run_ball_path, run_track
 
-                run_track(match, log=typer.echo)
+                (run_ball_path if ball_only else run_track)(match, log=typer.echo)
             elif name == "pitch-keypoints":
                 from saha_ml.pitch.config import load_keypoints_config
                 from saha_ml.pitch.keypoints import run_pitch_keypoints

@@ -12,6 +12,10 @@ data/matches/<match_id>/track/
                         (the ball-model stage, track/ball_model.py)
     track.json          settings, counts and tracklet lengths
 
+`saha run-match <id> --stage track --ball-only` (run_ball_path) rebuilds only ball.parquet, for
+new ball-model dots on a match already tracked: the people's tracks, and so the names and teams
+saved on their track ids, stay as they are.
+
 Camera-motion compensation (track/camera.py) keeps most tracks through a pan. Tracklets still
 break when a player leaves the view or is hidden for over `lost_buffer_s`; putting them back
 together is identity's job (brief 7.4, Phase M4). Where detection has a gap (a chunk not done yet), the
@@ -256,23 +260,7 @@ def run_track(
     )
     tls = tracklets(rows)
     by_camera = new_tracks_by_camera(tls, dets, camera, cfg.camera.report_bins_px)
-    dots, model_name, model_frames = None, None, 0
-    if cfg.ball_model.run is not None:
-        from saha_ml.track.ball_model import load_ball_dots
-
-        saved = load_ball_dots(match_id, cfg.ball_model.run)
-        if saved is None:
-            raise RuntimeError(
-                f"{match_id}: no ball-model dots yet: run `saha run-match {match_id} --stage "
-                "ball-model`, or set ball_model.run to null for the detector alone"
-            )
-        model_name, model_frames = saved.model, saved.covered(dets.frames)
-        if model_frames < len(dets.frames):
-            log(
-                f"  {model_name}'s dots cover {model_frames} of {len(dets.frames)} frames; "
-                "the rest have the detector's balls only"
-            )
-        dots = model_dots(saved, cfg.ball)
+    dots, model_name, model_frames = _ball_dots(match_id, cfg, dets, log)
     balls, linked, chosen = ball_path(dets, cfg.ball, dots)
 
     out = track_dir(match_id)
@@ -324,17 +312,7 @@ def run_track(
         if dets.frames
         else None,
         "new_tracks_by_camera": by_camera,
-        "ball": {
-            "model": model_name,  # whose dots were candidates too; None: the detector alone
-            "model_frames": model_frames,  # processed frames the model's dots cover
-            "frames_seen": n_seen,
-            "frames_filled": n_filled,
-            "frames_in_gap": len(balls) - n_seen - n_filled,
-            "tracks": len(linked),
-            "tracks_kept": len(chosen.tracks),
-            "tracks_dropped_short": chosen.dropped_short,
-            "tracks_off_path": chosen.dropped_off_path,
-        },
+        "ball": _ball_summary(balls, linked, chosen, model_name, model_frames),
         "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "git_commit": git_commit(),
     }
@@ -346,6 +324,88 @@ def run_track(
     )
     rates = ", ".join(f"{b['px_per_frame']}: {b['new_per_s']}" for b in by_camera)
     log(f"  new tracks a second, by camera speed (video px a frame): {rates}")
+    return out
+
+
+def _ball_dots(
+    match_id: str, cfg: TrackConfig, dets: MatchDetections, log: Callable[[str], None]
+) -> tuple[ball.ModelDots | None, str | None, int]:
+    """The ball model's saved dots as candidates (None: the detector alone), its name and the
+    processed frames they cover."""
+    if cfg.ball_model.run is None:
+        return None, None, 0
+    from saha_ml.track.ball_model import load_ball_dots
+
+    saved = load_ball_dots(match_id, cfg.ball_model.run)
+    if saved is None:
+        raise RuntimeError(
+            f"{match_id}: no ball-model dots yet: run `saha run-match {match_id} --stage "
+            "ball-model`, or set ball_model.run to null for the detector alone"
+        )
+    covered = saved.covered(dets.frames)
+    if covered < len(dets.frames):
+        log(
+            f"  {saved.model}'s dots cover {covered} of {len(dets.frames)} frames; "
+            "the rest have the detector's balls only"
+        )
+    return model_dots(saved, cfg.ball), saved.model, covered
+
+
+def _ball_summary(
+    balls: list[dict[str, Any]],
+    linked: list[ball.BallTrack],
+    chosen: ball.Chosen,
+    model_name: str | None,
+    model_frames: int,
+) -> dict[str, Any]:
+    n_seen = sum(1 for r in balls if r["conf"] is not None)
+    n_filled = sum(1 for r in balls if r["interpolated"])
+    return {
+        "model": model_name,  # whose dots were candidates too; None: the detector alone
+        "model_frames": model_frames,  # processed frames the model's dots cover
+        "frames_seen": n_seen,
+        "frames_filled": n_filled,
+        "frames_in_gap": len(balls) - n_seen - n_filled,
+        "tracks": len(linked),
+        "tracks_kept": len(chosen.tracks),
+        "tracks_dropped_short": chosen.dropped_short,
+        "tracks_off_path": chosen.dropped_off_path,
+    }
+
+
+def run_ball_path(
+    match_id: str, *, config: TrackConfig | None = None, log: Callable[[str], None] = print
+) -> Path:
+    """The ball step alone on the saved detections and the ball model's dots: rewrites
+    ball.parquet and the ball's part of track.json, and leaves the people's tracks as they are,
+    so the track ids (and the names and teams saved on them) stay valid. For new dots on a
+    match already tracked."""
+    cfg = config or load_track_config()
+    out = track_dir(match_id)
+    info_path = out / "track.json"
+    if not info_path.exists() or not (out / "tracks.parquet").exists():
+        raise RuntimeError(f"{match_id}: no tracks yet; run the track stage")
+    dets = load_detections(match_id)
+    dots, model_name, model_frames = _ball_dots(match_id, cfg, dets, log)
+    balls, linked, chosen = ball_path(dets, cfg.ball, dots)
+    tmp = out / "ball.parquet.tmp"
+    pq.write_table(pa.Table.from_pylist(balls, schema=BALL_SCHEMA), tmp)
+    tmp.replace(out / "ball.parquet")
+    info = json.loads(info_path.read_text())
+    settings = cfg.model_dump(mode="json")
+    info["settings"] |= {"ball": settings["ball"], "ball_model": settings["ball_model"]}
+    info["ball"] = _ball_summary(balls, linked, chosen, model_name, model_frames)
+    now = datetime.now(UTC).isoformat(timespec="seconds")
+    info["people_tracked_at"] = info.get("people_tracked_at") or info["created_at"]
+    info["ball_rebuilt"] = {"created_at": now, "git_commit": git_commit()}
+    info["created_at"] = now
+    info_path.write_text(json.dumps(info, indent=1) + "\n")
+    b = info["ball"]
+    log(
+        f"{match_id}: ball path rebuilt (people's tracks kept): seen in {b['frames_seen']} of "
+        f"{len(balls)} frames, filled in {b['frames_filled']}; {model_name or 'detector alone'}"
+        f"{f' on {model_frames} frames' if model_name else ''}: {out / 'ball.parquet'}"
+    )
     return out
 
 
