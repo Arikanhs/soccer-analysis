@@ -369,6 +369,7 @@ Processed: 81855 frames.
 | 2026-12-07 | rfdetr-l-1280-ft | 1988 | 6.7 | 9 | 41.8 | 49.3 | – | – |  |
 | 2026-12-14 | rfdetr-l-1280-ft | 1403 | 9.5 | 8 | 41.8 | 49.3 | 0.36 | 1.78 | BoT-SORT with camera-motion compensation |
 | 2026-12-23 | rfdetr-l-1280-ft | 1403 | 9.5 | 8 | 42.6 | 50.3 | 0.36 | 1.78 | BoT-SORT with camera-motion compensation |
+| 2026-12-29 | rfdetr-l-1280-ft | 1403 | 9.5 | 8 | 52.3 | 56.7 | 0.36 | 1.78 | BoT-SORT with camera-motion compensation; ball path rebuilt on the people tracked 2026-12-23T21:01:36+00:00; ball with wasb-1024/2026-12-13_v3's dots |
 
 ### 2026-11-11
 
@@ -436,7 +437,7 @@ Processed: 81855 frames.
 |---|---|--:|--:|--:|--:|--:|--:|---|
 | 2026-12-22 | positions stage | 62.9 | 62.9 | 46.9 | 27.3 | 99.4 | 0.0 | least seen: the right third, near half |
 | 2026-12-22 | positions stage | 62.9 | 62.9 | 46.8 | 27.2 | 99.4 | 0.0 | least seen: the right third, near half; the same 3 times |
-| 2026-12-23 | positions stage | 62.9 | 62.9 | 47.3 | 28.1 | 99.4 | 0.0 | least seen: the right third, near half; the same 6 times |
+| 2026-12-23 | positions stage | 62.9 | 62.9 | 47.3 | 28.1 | 99.4 | 0.0 | least seen: the right third, near half; the same 7 times |
 
 ### 2026-11-26
 
