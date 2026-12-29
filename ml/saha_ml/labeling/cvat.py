@@ -566,6 +566,7 @@ def pull(
                     "stage": str(getattr(job.stage, "value", job.stage)),
                     "state": str(getattr(job.state, "value", job.state)),
                     "updated": str(job.updated_date),
+                    "frames": [job.start_frame, job.stop_frame],
                 }
             )
         out = export_path(dataset, video=clips)

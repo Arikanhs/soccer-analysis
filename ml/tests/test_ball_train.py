@@ -298,3 +298,55 @@ def test_resuming_refuses_what_it_cannot_continue(tiny: Path) -> None:
         bt.train("tiny", from_epoch=3, log=lambda _: None)
     with pytest.raises(FileNotFoundError):
         bt.train("tiny", resume="tiny/2026-01-01_nothing", log=lambda _: None)
+
+
+def test_going_on_from_a_finished_run_keeps_its_validation_clips() -> None:
+    def clip(match: str, i: int) -> bt.LabeledClip:
+        return bt.LabeledClip("d", f"{match}_c{i:06d}", match, "open", (), ())
+
+    old = [clip("a", i) for i in range(6)]
+    new = [clip("a", 10 + i) for i in range(4)] + [clip("b", i) for i in range(3)]
+    src = {"train_clips": [c.id for c in old[:4]], "valid_clips": [c.id for c in old[4:]]}
+    train, valid = bt.split_from(old + new, src, 0.2, seed=1)
+    assert {c.id for c in old[4:]} <= {c.id for c in valid}  # it never learned from them
+    assert {c.id for c in old[:4]} <= {c.id for c in train}
+    assert sorted(c.match_id for c in valid if c in new) == ["a", "b"]  # new clips split alone
+    assert len(train) + len(valid) == 13 and not {c.id for c in train} & {c.id for c in valid}
+
+
+def test_clips_whose_cvat_job_was_never_saved_are_left_out(tmp_path: Path) -> None:
+    from saha_ml.ball.clips import DATASET_KIND
+
+    ds = tmp_path / "air"
+    (ds / "labels").mkdir(parents=True)
+    clips = [{"id": f"m_c{s:06d}", "match_id": "m", "start": s, "end": s + 3} for s in (10, 50)]
+    (ds / "dataset.json").write_text(json.dumps({"kind": DATASET_KIND, "clips": clips}))
+    names = [f"m_f{f:06d}.jpg" for s in (10, 50) for f in range(s, s + 3)]
+    (ds / "labels" / "frames.json").write_text(json.dumps(names))
+    export = ds / "labels" / "cvat-video-1.1_2026-12-29T000000Z.zip"
+    export.write_bytes(b"")
+    assert bt.unchecked_clips(ds) == set()  # pulled before job states were kept
+    jobs = [{"id": 1, "state": "new"}, {"id": 2, "state": "in progress"}]
+    export.with_suffix(".jobs.json").write_text(json.dumps({"jobs": jobs}))
+    with pytest.raises(RuntimeError, match="pull it again"):
+        bt.unchecked_clips(ds)
+    jobs[0]["frames"], jobs[1]["frames"] = [0, 2], [3, 5]
+    export.with_suffix(".jobs.json").write_text(json.dumps({"jobs": jobs}))
+    assert bt.unchecked_clips(ds) == {"m_c000010"}
+
+
+def test_a_finished_run_goes_on_with_more_data_in_a_new_folder(tiny: Path) -> None:
+    one = ["d"]  # the fixture gives the same clips for every dataset
+    old = bt.train("tiny", tag="old", epochs=2, datasets=one, log=lambda _: None)
+    with pytest.raises(RuntimeError, match="needs --from-epoch"):
+        bt.train("tiny", tag="more", start_from=f"tiny/{old.name}", log=lambda _: None)
+    with pytest.raises(RuntimeError, match="not both"):
+        bt.train("tiny", start_from=f"tiny/{old.name}", resume="x", from_epoch=3)
+    more = bt.train(
+        "tiny", tag="more", start_from=f"tiny/{old.name}", from_epoch=3, datasets=one, log=print
+    )
+    info = json.loads((more / bt.TRAIN_INFO).read_text())
+    before = json.loads((old / bt.TRAIN_INFO).read_text())
+    assert info["valid_clips"] == before["valid_clips"]
+    assert info["resumed_from"]["finished_run"] and info["resumed_from"]["first_epoch"] == 3
+    assert [r["epoch"] for r in info["history"]] == [before["best_epoch"], 3, 4]

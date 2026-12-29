@@ -11,6 +11,12 @@ The labeled clips of `train.datasets` (configs/ball.yaml) are split per match in
 learn from and whole clips to watch training on (`val_share`, seeded): after each epoch the
 model finds the ball in every frame of those, and the epoch with the best F1 is kept.
 Held-out and golden datasets are refused: they test the model, so it must never see them.
+Clips whose CVAT job nobody had saved when it was pulled hold the pre-fill alone, so they are
+left out (`unchecked_clips`).
+
+`--start-from` goes on from a finished run's best.pt with more data, at an epoch of the run's
+learning-rate schedule (`--from-epoch`): its validation clips stay validation and only clips
+new to it are split (`split_from`), so the weights it starts from are scored fairly.
 
 The result goes to models/<run>/<YYYY-MM-DD>_<tag>/: best.pt (WASB's checkpoint layout, so
 WASBBallDetector loads it), last.pt (everything needed to go on after the latest epoch, should
@@ -43,6 +49,7 @@ from saha_ml.detect.wasb import (
     input_size,
     to_planes,
 )
+from saha_ml.labeling.cvat import jobs_path
 from saha_ml.paths import data_dir, git_commit, models_dir
 
 TRAIN_INFO = "train.json"
@@ -114,6 +121,47 @@ def split_clips(
         valid += cs[:n]
         train += cs[n:]
     return train, valid
+
+
+def split_from(
+    clips: list[LabeledClip], src_info: dict[str, Any], val_share: float, seed: int
+) -> tuple[list[LabeledClip], list[LabeledClip]]:
+    """(train, valid) for a run going on from a finished one (its train.json): the clips it
+    watched stay validation, since it never learned from them, so the weights it starts from
+    are scored fairly; the clips it learned from stay training; only clips new to it are split
+    (`split_clips`)."""
+    old_valid = set(src_info.get("valid_clips") or [])
+    old_train = set(src_info.get("train_clips") or [])
+    new_train, new_valid = split_clips(
+        [c for c in clips if c.id not in old_valid | old_train], val_share, seed
+    )
+    train = [c for c in clips if c.id in old_train] + new_train
+    valid = [c for c in clips if c.id in old_valid] + new_valid
+    return sorted(train, key=lambda c: c.id), sorted(valid, key=lambda c: c.id)
+
+
+def unchecked_clips(dataset: Path) -> set[str]:
+    """Clips of a dataset whose CVAT job nobody had saved when it was last pulled (still
+    `new`): their labels are the pre-fill alone, so they are not trained on. Datasets pulled
+    before job states were recorded have none."""
+    jobs_file = jobs_path(latest_clips_export(dataset))
+    if not jobs_file.exists():
+        return set()
+    new = [j for j in json.loads(jobs_file.read_text())["jobs"] if j["state"] == "new"]
+    if not new:
+        return set()
+    if any("frames" not in j for j in new):
+        raise RuntimeError(
+            f"{dataset.name}: pull it again (`saha cvat pull`) to know which clips its unsaved "
+            "jobs hold"
+        )
+    names = json.loads((dataset / "labels" / "frames.json").read_text())
+    unsaved = {names[f] for j in new for f in range(j["frames"][0], j["frames"][1] + 1)}
+    return {
+        c["id"]
+        for c in load_clips_info(dataset)["clips"]
+        if any(f"{c['match_id']}_f{f:06d}.jpg" in unsaved for f in range(c["start"], c["end"]))
+    }
 
 
 def disc(wh: tuple[int, int], centre: Point, radius: float) -> np.ndarray:
@@ -358,6 +406,7 @@ def train(
     datasets: Sequence[str] | None = None,
     resume: str | None = None,
     from_epoch: int | None = None,
+    start_from: str | None = None,
     log: Callable[[str], None] = print,
 ) -> Path:
     """Train one configured run. `epochs` and `limit` (clips) override the config for quick
@@ -368,7 +417,11 @@ def train(
     epoch) goes on in its own folder after its last epoch, with the same clips, optimizer and
     schedule, so it ends as if it had never stopped. One with only best.pt (runs from before
     last.pt) starts a new `tag` folder from those weights at `from_epoch` (default: the next),
-    with a fresh optimizer; train.json records where it came from."""
+    with a fresh optimizer; train.json records where it came from.
+
+    `start_from` goes on from a finished run's best.pt ("<run>/<folder>") in a new `tag`
+    folder, at `from_epoch` of the run's schedule, with a fresh optimizer, on today's datasets
+    (`split_from`)."""
     import torch
     from torch.utils.data import DataLoader
 
@@ -384,7 +437,20 @@ def train(
         raise RuntimeError(f"unknown run {run_name!r}; configured: {[r.name for r in tc.runs]}")
     state: dict[str, Any] | None = None  # the stopped run's last.pt, to go on in its folder
     start: dict[str, Any] | None = None  # its best.pt, to go on from in a new folder
-    if resume:
+    src_info: dict[str, Any] | None = None  # a finished run's train.json (start_from)
+    if start_from:
+        if resume:
+            raise RuntimeError("--start-from or --resume, not both")
+        if from_epoch is None:
+            raise RuntimeError("--start-from needs --from-epoch: where in the schedule to go on")
+        src = find_run_folder(start_from)
+        if src.parent.name != run.name:
+            raise RuntimeError(f"{src} is not a {run.name} run")
+        if not (src / TRAIN_INFO).exists():
+            raise RuntimeError(f"{src} hasn't finished: --resume it instead")
+        src_info = json.loads((src / TRAIN_INFO).read_text())
+        start = torch.load(src / WEIGHTS, map_location="cpu", weights_only=True)
+    elif resume:
         src = find_run_folder(resume)
         if src.parent.name != run.name:
             raise RuntimeError(f"{src} is not a {run.name} run")
@@ -399,7 +465,7 @@ def train(
         else:
             raise RuntimeError(f"{src} has neither {CHECKPOINT} nor {WEIGHTS}")
     elif from_epoch is not None:
-        raise RuntimeError("--from-epoch goes with --resume")
+        raise RuntimeError("--from-epoch goes with --resume or --start-from")
     if state is not None:
         out = src
         limit = state["limit"] if limit is None else limit
@@ -410,15 +476,24 @@ def train(
 
     clips: list[LabeledClip] = []
     sources = {}
+    unchecked: dict[str, list[str]] = {}
     for name in datasets or tc.datasets:
         dataset = data_dir() / "datasets" / name
         check_trainable(dataset)
-        clips += load_labeled_clips(dataset, forbidden_matches=untrainable_matches())
+        skip = unchecked_clips(dataset)
+        if skip:
+            unchecked[name] = sorted(skip)
+            log(f"{name}: {len(skip)} clips left out, their CVAT jobs never saved: {sorted(skip)}")
+        found = load_labeled_clips(dataset, forbidden_matches=untrainable_matches())
+        clips += [c for c in found if c.id not in skip]
         sources[name] = latest_clips_export(dataset).name
     clips.sort(key=lambda c: c.id)
     if limit:
         clips = clips[:limit]
-    train_c, valid_c = split_clips(clips, tc.val_share, tc.seed)
+    if src_info is not None:
+        train_c, valid_c = split_from(clips, src_info, tc.val_share, tc.seed)
+    else:
+        train_c, valid_c = split_clips(clips, tc.val_share, tc.seed)
     clip_ids = {"train_clips": [c.id for c in train_c], "valid_clips": [c.id for c in valid_c]}
     if state is not None and any(state[k] != v for k, v in clip_ids.items()):
         raise RuntimeError(f"{src} was trained on other clips: the datasets or the split changed")
@@ -429,7 +504,7 @@ def train(
         first = int(state["epoch"]) + 1
     elif start is not None:
         first = from_epoch or int(start["epoch"]) + 1
-        if first <= int(start["epoch"]):
+        if src_info is None and first <= int(start["epoch"]):
             raise RuntimeError(f"{src / WEIGHTS} is from epoch {start['epoch']}: go on after it")
     if first > n_epochs:
         raise RuntimeError(f"nothing to do: epoch {first} is past the run's {n_epochs}")
@@ -477,6 +552,7 @@ def train(
             "epoch": int(start["epoch"]),
             "optimizer": "fresh",
             "first_epoch": first,
+            "finished_run": src_info is not None,  # start_from: more data, same schedule
         }
         # The weights it starts from are the best so far, until an epoch beats them.
         best = {"epoch": int(start["epoch"]), "loaded": resumed_from["weights"]}
@@ -575,6 +651,8 @@ def train(
         info["resumed_from"] = resumed_from
     if resumed_at:  # stopped, and continued from last.pt at these epochs
         info["resumed_at"] = resumed_at
+    if unchecked:  # dataset -> clips left out: their CVAT jobs were never saved
+        info["unchecked_clips"] = unchecked
     (out / TRAIN_INFO).write_text(json.dumps(info, indent=1) + "\n")
     log(f"done in {minutes:.1f} min: best epoch {best['epoch']}, {out / WEIGHTS}")
     return out

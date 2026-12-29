@@ -1127,7 +1127,16 @@ def ball_train(
         typer.Option(
             "--from-epoch",
             help="With --resume of a run that has only best.pt: the epoch to go on at "
-            "(default: the one after best.pt's)",
+            "(default: the one after best.pt's); with --start-from, required",
+        ),
+    ] = None,
+    start_from: Annotated[
+        str | None,
+        typer.Option(
+            "--start-from",
+            help="Go on from a finished run's best.pt, <run>/<folder>, with today's datasets, "
+            "in a new --tag folder at --from-epoch of the schedule; its validation clips stay "
+            "validation",
         ),
     ] = None,
 ) -> None:
@@ -1145,6 +1154,7 @@ def ball_train(
             datasets=dataset,
             resume=resume,
             from_epoch=from_epoch,
+            start_from=start_from,
             log=typer.echo,
         )
     except (RuntimeError, ValueError, FileNotFoundError) as exc:

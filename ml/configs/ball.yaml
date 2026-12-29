@@ -64,7 +64,7 @@ train:
   # Labeled ball-clips datasets to learn from. Held-out and golden ones are refused. Adding one
   # redraws the validation clips (val_share per match), so validation scores of runs on
   # different datasets don't compare; the held-out clips (eval.datasets) do.
-  datasets: [2026-12-07_ball-trial, 2026-12-08_ball-v1, 2026-12-09_ball-near, 2026-12-11_ball-fast, 2026-12-12_ball-foot, 2026-12-12_ball-yellow]
+  datasets: [2026-12-07_ball-trial, 2026-12-08_ball-v1, 2026-12-09_ball-near, 2026-12-11_ball-fast, 2026-12-12_ball-foot, 2026-12-12_ball-yellow, 2026-12-29_ball-air]
   # Whole clips per match set aside to watch training and keep the best epoch (not the test,
   # which is the held-out clips).
   val_share: 0.15
@@ -92,7 +92,7 @@ train:
 # `saha ball eval`: the held-out clips (labeled from scratch, never trained on) that the ball
 # path, the detector's ball and trained ball models are scored on.
 eval:
-  datasets: [2026-12-07_ball-trial-holdout, 2026-12-08_ball-v1-holdout, 2026-12-12_ball-test]
+  datasets: [2026-12-07_ball-trial-holdout, 2026-12-08_ball-v1-holdout, 2026-12-12_ball-test, 2026-12-29_ball-air-holdout]
   # With a model, the ball step is also run again on this many seconds before and after each
   # clip, from the detector alone and with the model's dots: enough to link the ball into the
   # clip, and less than the 6 s every clip keeps from the others (clips.min_gap_s).
