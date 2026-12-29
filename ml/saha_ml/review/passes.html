@@ -63,6 +63,7 @@
 <details open><summary>How this page works</summary>
   Each tab is one minute of the match, chosen by time only. Only <b>passes</b> are marked here: a pass is a kick meant for a teammate, whoever gets it. Each pass is a row on the right, a dot on the timeline at the moment of the kick, and a box on the passer where the model had one. They start from <span id="from">the model's passes</span>.<br>
   For each minute: <b>delete</b> what isn't a pass (a dribble, a tackle, a clearance, a shot), <b>add</b> the passes that are missing (press <kbd>P</kbd> at the kick), and set <b>who got it first</b>: <i>the passer's team</i> (<kbd>C</kbd>: a teammate of the passer touched it first, even if a bad touch then loses it), <i>the other team</i> (<kbd>I</kbd>: an opponent of the passer cut it out or got it first) or <i>out</i> (<kbd>O</kbd>: over the boards, into the net from outside). The buttons say it from our side: on <b>their</b> passes <kbd>C</kbd> is "one of them" and <kbd>I</kbd> is "one of us". Set the passer's <b>team</b>, and our <b>player</b> if you're sure (optional). Tick "done" when the minute is checked: only done minutes are scored.<br>
+  <span id="claude" style="display:none"><b>Claude's first pass:</b> where a minute shows a purple ✓, Claude went through it from still frames: rows tagged <span style="color:#6941c6">Claude</span> were checked or added by Claude, with a note on what it saw, and the model's passes it deleted are listed struck through (click "restore" to bring one back). Still frames miss things: please check those minutes too, and tick "done" when you have (it turns green). Only minutes you tick are scored.<br></span>
   <b>Keys:</b> <kbd>Space</kbd> play/pause · <kbd>←</kbd> <kbd>→</kbd> 0.2 s (<kbd>Shift</kbd> 1 s) · <kbd>,</kbd> <kbd>.</kbd> one frame · <kbd>P</kbd> add a pass here · <kbd>C</kbd> to the passer's team · <kbd>I</kbd> to the other team · <kbd>O</kbd> out · <kbd>1</kbd> ours · <kbd>2</kbd> theirs · <kbd>0</kbd> team not sure · <kbd>M</kbd> move the selected one to now · <kbd>Delete</kbd> delete it · <kbd>↑</kbd> <kbd>↓</kbd> previous / next (replays it) · <kbd>R</kbd> replay it. Every change saves at once.
 </details>
 <div class="wrap">
@@ -99,6 +100,7 @@ async function load() {
   document.title = `Passes of ${S.match_id}`;
   if (S.golden) $("gold").innerHTML = '<span class="badge">golden: the answer key, never tuned on</span>';
   if (S.items.some((i) => i.source === "touches")) $("from").textContent = "the passes in your touch check (your fixes kept)";
+  if (S.windows.some((w) => w.claude)) $("claude").style.display = "";
   v.src = "/video.mp4";
   v.playbackRate = +$("speed").value;
   status(S.saved_at ? `saved ${S.saved_at.slice(11, 19)} UTC` : "");
@@ -121,7 +123,7 @@ function tabs() {
   S.windows.forEach((w, k) => {
     const b = document.createElement("button");
     b.className = k === win ? "on" : "";
-    b.innerHTML = `${fmt(w.start_s).slice(0, -3)} ${w.done ? '<span class="d">✓</span>' : ""}`;
+    b.innerHTML = `${fmt(w.start_s).slice(0, -3)} ${w.done ? '<span class="d">✓</span>' : w.claude ? '<span class="dc" title="Claude went through it from still frames: please check it and tick done">✓</span>' : ""}`;
     b.title = `minute ${k + 1} of ${S.windows.length}: ${fmt(w.start_s)} – ${fmt(w.end_s)}`;
     b.onclick = () => goWindow(k);
     $("tabs").appendChild(b);
@@ -139,13 +141,13 @@ function list() {
     if (it.gone) {
       d.className = "it gone";
       d.innerHTML = `<span class="t">${fmt(it.t)}</span><span class="dot" style="background:#d0d5dd"></span><span>${who}</span><span class="rs">restore</span>`;
-      d.title = "deleted";
+      d.title = (it.by === "claude" ? "deleted by Claude: " : "deleted: ") + (it.note || "");
       d.querySelector(".rs").onclick = (e) => { e.stopPropagation(); restore(it.id); };
       d.onclick = () => replay(it);
       L.appendChild(d); continue;
     }
     d.className = "it" + (it.id === selId ? " on" : "");
-    d.innerHTML = `<span class="t">${fmt(it.t)}</span><span class="dot" style="background:${COL[it.team]}"></span><span>${who}${it.source === "human" ? ' <span class="h">added</span>' : ""}</span><span class="a ${it.outcome || "none"}">${went(it)}</span>`;
+    d.innerHTML = `<span class="t">${fmt(it.t)}</span><span class="dot" style="background:${COL[it.team]}"></span><span>${who}${it.source === "human" ? ' <span class="h">added</span>' : ""}${it.by === "claude" ? ` <span class="c" title="${(it.note || "").replace(/"/g, "&quot;")}">Claude${it.source === "claude" ? " added" : ""}</span>` : ""}</span><span class="a ${it.outcome || "none"}">${went(it)}</span>`;
     d.onclick = () => select(it.id, true);
     L.appendChild(d);
     if (it.id === selId) d.scrollIntoView({ block: "nearest" });
@@ -168,8 +170,9 @@ function panel() {
   P.innerHTML = "";
   if (!it) { P.innerHTML = '<h3>Nothing selected</h3><div class="counts">Click a row or a dot, or press <kbd>P</kbd> to add a pass.</div>'; return; }
   const h = document.createElement("h3");
-  h.textContent = `Pass at ${fmt(it.t)}${it.source === "human" ? " (added)" : it.source === "touches" ? " (from your touch check)" : " (the model's)"}`;
+  h.textContent = `Pass at ${fmt(it.t)}${it.source === "human" ? " (added)" : it.source === "claude" ? " (added by Claude)" : it.source === "touches" ? " (from your touch check)" : " (the model's)"}`;
   P.appendChild(h);
+  if (it.by === "claude" && it.note) { const n = document.createElement("div"); n.className = "note"; n.textContent = "Claude: " + it.note; P.appendChild(n); }
   const r0 = document.createElement("div"); r0.className = "row";
   r0.innerHTML = '<span class="l">Got it first</span>';
   const who = WHO[it.team || ""];

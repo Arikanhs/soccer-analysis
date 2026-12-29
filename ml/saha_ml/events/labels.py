@@ -30,7 +30,10 @@ The captain's passes alone (`saha review passes`), checked without placing every
         t       the kick; team: the passer's ("ours", "theirs", "" not sure); player: ours
         outcome "complete" (a teammate got it), "intercepted" (an opponent did), "out", or ""
         source  "auto" (the stage's passes), "touches" (from the captain's checked touches in
-                labels/events.json) or "human" (added on the page)
+                labels/events.json), "human" (added on the page) or "claude" (added in Claude's
+                first pass); by, note: as above
+      windows[].claude: Claude went through the minute (a first pass from still frames); only
+                the captain's "done" is scored
       removed: pre-filled passes deleted, kept to be restored
 """
 
@@ -136,7 +139,7 @@ def check_passes(items: list[dict[str, Any]], roster: set[str]) -> list[dict[str
         outcome = it.get("outcome") or ""
         if outcome not in OUTCOMES:
             raise ValueError(f"unknown outcome: {outcome}")
-        source = it.get("source") if it.get("source") in ("human", "touches") else "auto"
+        source = it.get("source") if it.get("source") in ("human", "touches", "claude") else "auto"
         row = {"id": str(it["id"]), "t": round(float(it["t"]), 2), "team": team,
                "player": player, "outcome": outcome, "source": source}  # fmt: skip
         if it.get("by") in CHECKERS:

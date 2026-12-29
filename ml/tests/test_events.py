@@ -266,6 +266,13 @@ def test_pass_labels_from_the_touch_check_and_pass_scores() -> None:
         (5, "out"),
     ]
     assert check_passes(passes, set())[0]["source"] == "touches"
+    mine = check_passes([{"id": "c1", "t": 7, "team": "", "outcome": "", "source": "claude",
+                          "by": "claude", "note": "seen on still frames"}], set())[0]  # fmt: skip
+    assert (mine["source"], mine["by"], mine["note"]) == (
+        "claude",
+        "claude",
+        "seen on still frames",
+    )
     # the stage: a pass to a teammate at 1.2 (right), one at 3.1 (labelled to an opponent: wrong
     # as a pass to a teammate), one at 30 (no pass there)
     pe = [{"t": 1.2, "outcome": "complete"}, {"t": 3.1, "outcome": "complete"},
