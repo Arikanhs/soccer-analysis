@@ -23,7 +23,7 @@ from saha_ml.ball.clips import (
     pick_clips,
     split_holdout,
 )
-from saha_ml.ball.labels import parse_video_xml
+from saha_ml.ball.labels import BallPoint, one_ball, parse_video_xml
 from saha_ml.detect.base import Box, Detection
 from saha_ml.ingest.pipeline import ingest
 from saha_ml.labeling.cvat import ball_tracks
@@ -229,6 +229,24 @@ def test_ball_labels_are_read_from_the_video_export() -> None:
     assert got["a.jpg"][0].x == 10.0 and got["a.jpg"][0].keyframe
     assert got["b.jpg"][0].occluded and not got["b.jpg"][0].keyframe
     assert got["c.jpg"] == []
+
+
+def test_where_a_frame_has_two_balls_the_captains_added_one_wins() -> None:
+    def pt(x: float, source: str) -> BallPoint:
+        return BallPoint(x, 20.0, False, True, source)
+
+    assert one_ball([], 6) is None
+    assert one_ball([pt(10, "auto")], 6) == pt(10, "auto")
+    # the pre-fill's ball (edited or not) gives way to the one the captain added
+    assert one_ball([pt(10, "auto"), pt(500, "manual")], 6) == pt(500, "manual")
+    assert one_ball([pt(500, "manual"), pt(10, "semi-auto")], 6) == pt(500, "manual")
+    # the captain clicking one ball twice: their mean
+    both = one_ball([pt(10, "manual"), pt(14, "manual"), pt(300, "auto")], 6)
+    assert both is not None and both.x == 12 and both.source == "manual"
+    with pytest.raises(ValueError, match="apart"):
+        one_ball([pt(10, "manual"), pt(100, "manual")], 6)
+    with pytest.raises(ValueError, match="none added"):
+        one_ball([pt(10, "auto"), pt(100, "semi-auto")], 6)
 
 
 def _fake_tracked(match: str, n_frames: int) -> None:

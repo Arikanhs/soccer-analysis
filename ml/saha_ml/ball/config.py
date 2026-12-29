@@ -74,6 +74,10 @@ class BallTrainConfig(ConfigModel):
     runs: list[TrainRun]
 
 
+class LabelsConfig(ConfigModel):
+    same_click_px: float = Field(gt=0)
+
+
 class BallEvalConfig(ConfigModel):
     datasets: list[str]
     path_pad_s: float = Field(ge=0)
@@ -81,6 +85,7 @@ class BallEvalConfig(ConfigModel):
 
 class BallConfig(ConfigModel):
     clips: ClipsConfig
+    labels: LabelsConfig
     train: BallTrainConfig
     eval: BallEvalConfig
 

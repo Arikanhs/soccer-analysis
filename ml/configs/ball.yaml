@@ -54,6 +54,12 @@ clips:
 # `saha ball train <run>`: the multi-frame ball model (ADR 0007). WASB's network reads three
 # consecutive frames and outputs a heatmap of the ball for each; we train it on the labeled
 # clips. Targets, loss (weighted BCE) and the starting learning rate follow WASB's own setup.
+# Reading the captain's labels (saha_ml/ball/labels.py). Where a frame has two balls, the one the
+# captain added wins over the pre-fill's (the captain, 2026-12-29); two of the captain's points
+# within this many pixels (1080p) of their mean are one ball clicked twice, kept as their mean.
+labels:
+  same_click_px: 6
+
 train:
   # Labeled ball-clips datasets to learn from. Held-out and golden ones are refused. Adding one
   # redraws the validation clips (val_share per match), so validation scores of runs on
