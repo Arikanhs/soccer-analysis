@@ -1063,8 +1063,10 @@ Until now the ball model's dots covered golden and two excerpts, `2026-11-11` mi
 | 2026-11-26 | 55% → 63% | 68% → 72% | 1,019 → 1,076 | 187 → 196 | 9 → 7 |
 | 2026-11-11 | 58% → 61% | 71% → 74% | 1,128 → 1,197 | 208 → 220 | 7 → 8 |
 | 2026-12-02 | 43% → 52% | 57% → 64% | 868 → 959 | 161 → 178 | 9 → 7 |
-| 2026-12-09 | running | | | | |
+| 2026-12-09 | 47% → 48% | 52% → 53% | 825 → 849 | 126 → 129 | 3 → 4 |
 "Ball seen" is the share of frames with the ball on the track stage's path. Coverage is the share of frames where its place on the pitch is known, seen or bridged.
+
+`2026-12-09` gains least: its first 14 minutes (29% of its frames) already had the model's dots, and the rest moved the ball seen by only 1 point.
 
 **`2026-11-11`'s checked minutes don't change** (to a teammate right 75.0%, found 78.9%), since the ball model already ran there. The gain is elsewhere in the match, where no minute is checked yet. `2026-11-26`'s pass check will be the first score with the dots over a whole match.
 

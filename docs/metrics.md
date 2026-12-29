@@ -415,6 +415,7 @@ Processed: 86494 frames.
 | 2026-12-14 | rfdetr-l-1280-ft | 2372 | 5.2 | 7 | 44.7 | 47.9 | – | – | ball with wasb-1024/2026-12-13_v3's dots on 25200 of 86494 frames |
 | 2026-12-14 | rfdetr-l-1280-ft | 1823 | 6 | 7 | 44.7 | 47.9 | 0.45 | 1.69 | BoT-SORT with camera-motion compensation; ball with wasb-1024/2026-12-13_v3's dots on 25200 of 86494 frames |
 | 2026-12-23 | rfdetr-l-1280-ft | 1823 | 6 | 7 | 46.5 | 49.7 | 0.45 | 1.69 | BoT-SORT with camera-motion compensation; ball with wasb-1024/2026-12-13_v3's dots on 25200 of 86494 frames |
+| 2026-12-29 | rfdetr-l-1280-ft | 1823 | 6 | 7 | 47.7 | 51.0 | 0.45 | 1.69 | BoT-SORT with camera-motion compensation; ball path rebuilt on the people tracked 2026-12-23T21:00:04+00:00; ball with wasb-1024/2026-12-13_v3's dots |
 
 ## What the camera sees
 
@@ -464,7 +465,7 @@ Processed: 86494 frames.
 | Date | Model | Players seen % | Players seen, good camera % | Pitch in the picture % | Least seen zone % | People kept on the turf % | Frames flagged % | Notes |
 |---|---|--:|--:|--:|--:|--:|--:|---|
 | 2026-12-22 | positions stage | 53.3 | 50.9 | 35.6 | 3.5 | 92.8 | 6.4 | least seen: the right third, near half; the same 3 times |
-| 2026-12-23 | positions stage | 53.3 | 50.9 | 36.0 | 3.7 | 92.8 | 6.4 | least seen: the right third, near half; the same 6 times |
+| 2026-12-23 | positions stage | 53.3 | 50.9 | 36.0 | 3.7 | 92.8 | 6.4 | least seen: the right third, near half; the same 7 times |
 
 ## Teams on the captain's crop-sheet answers: a development check
 
