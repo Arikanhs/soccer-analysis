@@ -16,7 +16,7 @@ data/datasets/<YYYY-MM-DD>_<name>/
                    The path's own sightings are kept either way.
 
 Clips come from tracked matches (`saha run-match <id> --stage detect --stage track`), since
-the ball path shows where the hard moments are. Five kinds:
+the ball path shows where the hard moments are. Six kinds:
 - fast: the ball path lost the ball for `fast_gap_s` and found it again at least
   `fast_jump_px` away: most likely a long ball or a shot the detector lost in flight, which
   is what the multi-frame model is for;
@@ -26,7 +26,11 @@ the ball path shows where the hard moments are. Five kinds:
 - near: the ball seen at least `near_min_y` down the picture, close to the camera (often
   behind the near glass), which the first ball model missed;
 - foot: a trained ball model's dot on a player's feet while the detector saw the ball
-  confidently elsewhere (`saha ball find-feet`, ball/feet.py): its commonest mistake.
+  confidently elsewhere (`saha ball find-feet`, ball/feet.py): its commonest mistake;
+- air: the ball seen high in the air (the positions stage: a trusted sighting that, placed as
+  if on the turf, lands `air_past_m` past the boards or over the horizon) for `air_min_s`,
+  and lost for `air_lost_s` or more of the half clip after or before: a long ball or a lob
+  whose arc the ball path lost against the walls and lights (needs the positions stage).
 The matches take turns, so every match gives clips. Clips never come within `min_gap_s` of
 each other or of frames already in a dataset. With `holdout`, that many clips (the kinds
 taking turns) go to <name>-holdout: labeled from scratch, never pre-filled or trained on, to
@@ -65,7 +69,7 @@ from saha_ml.paths import data_dir, git_commit
 from saha_ml.quality.run import load_segments
 from saha_ml.track.tracking import track_dir
 
-KINDS = ("fast", "crowded", "open", "near", "foot")
+KINDS = ("fast", "crowded", "open", "near", "foot", "air")
 DATASET_KIND = "ball-clips"
 VISUAL_FILE = "visual.json"
 
@@ -91,6 +95,32 @@ def fast_moments(known: list[tuple[int, float, float]], fps: float, cfg: ClipsCo
         gap = fb - fa - 1
         if lo <= gap <= hi and np.hypot(xb - xa, yb - ya) >= cfg.fast_jump_px:
             out.append((fa + fb) // 2)
+    return out
+
+
+def air_moments(
+    in_air: np.ndarray, seen: np.ndarray, n_frames: int, fps: float, cfg: ClipsConfig
+) -> list[int]:
+    """Ends (and starts) of runs of high frames (sorted frame numbers) at least `air_min_s`
+    long, where the ball isn't seen (`seen`: sorted frames with a sighting) for `air_lost_s`
+    or more of the half clip after the run (or before it): the ball seen in the air, then lost
+    in its arc. Each such end is a clip centre, so the clip holds both."""
+    if not len(in_air):
+        return []
+    min_run, lost, half = (round(v * fps) for v in (cfg.air_min_s, cfg.air_lost_s, cfg.clip_s / 2))
+    seen_mask = np.zeros(n_frames, bool)
+    seen_mask[seen[(seen >= 0) & (seen < n_frames)]] = True
+    breaks = np.flatnonzero(np.diff(in_air) > 1)
+    starts = np.r_[in_air[0], in_air[breaks + 1]]
+    ends = np.r_[in_air[breaks], in_air[-1]]
+    out = []
+    for a, b in zip(starts, ends, strict=True):
+        if b - a + 1 < min_run:
+            continue
+        if (~seen_mask[b + 1 : min(n_frames, b + 1 + half)]).sum() >= lost:
+            out.append(int(b))
+        elif (~seen_mask[max(0, a - half) : a]).sum() >= lost:
+            out.append(int(a))
     return out
 
 
@@ -173,7 +203,31 @@ def moments(match_id: str, cfg: ClipsConfig) -> dict[str, list[int]]:
         ],
         "near": near_moments(seen, cfg),
         "foot": foot_moments(match_id),
+        "air": air_moments_of(match_id, sighted, fps, cfg),
     }
+
+
+def air_moments_of(match_id: str, sighted: np.ndarray, fps: float, cfg: ClipsConfig) -> list[int]:
+    """`air_moments` on the positions stage's ball (none without it): high where a trusted
+    sighting, placed as if on the turf, lands `air_past_m` or more past the boards, or over the
+    horizon. Only a ball well up in the air does that; the stage's own `in_air` also takes fast
+    moves and short gaps, half of them balls on the turf by eye (2026-12-29)."""
+    from saha_ml.pitch.geometry import load_pitch_geometry
+    from saha_ml.pitch.positions import positions_dir
+
+    path = positions_dir(match_id) / "ball.parquet"
+    if not path.exists():
+        return []
+    t = pq.read_table(path, columns=["frame", "seen", "raw_x_m", "raw_y_m"])
+    frames = t["frame"].to_numpy().astype(np.int64)
+    seen = t["seen"].to_numpy(zero_copy_only=False).astype(bool)
+    x, y = (t[c].to_numpy(zero_copy_only=False).astype(float) for c in ("raw_x_m", "raw_y_m"))
+    pitch = load_pitch_geometry()
+    with np.errstate(invalid="ignore"):
+        past = np.where(np.isfinite(x), pitch.past_boards(x, y), np.inf)
+    high = np.sort(frames[seen & (past >= cfg.air_past_m)])
+    n = int(frames.max()) + 1 if len(frames) else 0
+    return air_moments(high, sighted, n, fps, cfg)
 
 
 def _too_near(clip: Clip, picked: list[Clip], taken: list[float], fps: float, gap_s: float) -> bool:

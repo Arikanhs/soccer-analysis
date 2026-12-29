@@ -40,6 +40,16 @@ clips:
   # ... and the detector's ball in that frame is at least this confident and this far away.
   foot_detector_score: 0.5
   foot_away_px: 100
+  # "air" (needs the positions stage): the ball seen high in the air for air_min_s, then not
+  # seen for air_lost_s or more of the half clip after it (or before): its arc lost against
+  # the walls and lights. High: a trusted sighting that, placed as if on the turf, lands
+  # air_past_m or more past the boards, or over the horizon (the stage's own in_air flag also
+  # takes fast moves and short gaps: by eye half of 12 were balls on the turf). Added
+  # 2026-12-29: the captain saw the ball model miss balls in the air; no clip kind aimed at
+  # them (fast clips are path gaps ending 400 px away, mostly low and fast).
+  air_past_m: 3.0
+  air_min_s: 0.1
+  air_lost_s: 0.3
 
 # `saha ball train <run>`: the multi-frame ball model (ADR 0007). WASB's network reads three
 # consecutive frames and outputs a heatmap of the ball for each; we train it on the labeled

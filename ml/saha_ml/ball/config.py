@@ -24,6 +24,9 @@ class ClipsConfig(ConfigModel):
     foot_margin_px: float = Field(ge=0)
     foot_detector_score: float = Field(gt=0, le=1)
     foot_away_px: float = Field(gt=0)
+    air_past_m: float = Field(ge=0)
+    air_min_s: float = Field(gt=0)
+    air_lost_s: float = Field(gt=0)
 
 
 class ColorJitter(ConfigModel):

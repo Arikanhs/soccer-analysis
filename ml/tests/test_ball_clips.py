@@ -16,6 +16,7 @@ import pytest
 from saha_ml.ball import clips, evaluate
 from saha_ml.ball.clips import (
     Clip,
+    air_moments,
     crowded_moments,
     fast_moments,
     near_moments,
@@ -36,6 +37,19 @@ def test_fast_moments_are_long_jumps_across_a_gap() -> None:
     known = [(0, 100, 100), (30, 700, 100), (40, 720, 100), (70, 760, 100), (71, 100, 100)]
     # 0->30: 29 frames lost, 600 px: fast. 40->70: lost long enough but only 40 px. 70->71: no gap.
     assert fast_moments(known, 30.0, CFG) == [15]
+
+
+def test_air_moments_are_balls_seen_in_the_air_then_lost() -> None:
+    # 30 fps, 3 s clips: air_min_s 0.1 (3 frames), air_lost_s 0.3 (9 frames), half clip 45
+    n = 600
+    seen = np.r_[0:120, 140:200, 250:300, 300:400, 500:600]
+    in_air = np.r_[100:120, 198:200, 300:320, 480:500]
+    # 100-119: high, then lost for 20 frames (120-139): a moment at its end, frame 119.
+    # 198-199: too short, though lost after it. 300-319: seen all the way after it (and
+    # before): none.
+    # 480-499: in the air, lost before it (frames 435-479 unseen, 45 of 45): its start, 480.
+    assert air_moments(in_air, seen, n, 30.0, CFG) == [119, 480]
+    assert air_moments(np.array([], int), seen, n, 30.0, CFG) == []
 
 
 def test_crowded_moments_need_enough_feet_near_the_ball() -> None:

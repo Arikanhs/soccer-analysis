@@ -969,6 +969,10 @@ def ball_sample_clips(
             help="Clips where a ball model's dot was on a player's feet (`saha ball find-feet`)",
         ),
     ] = 0,
+    air: Annotated[
+        int,
+        typer.Option("--air", help="Clips where the ball was seen in the air, then lost"),
+    ] = 0,
     holdout: Annotated[
         int,
         typer.Option(
@@ -991,7 +995,14 @@ def ball_sample_clips(
     try:
         sample_clips(
             name,
-            {"fast": fast, "crowded": crowded, "open": open_, "near": near, "foot": foot},
+            {
+                "fast": fast,
+                "crowded": crowded,
+                "open": open_,
+                "near": near,
+                "foot": foot,
+                "air": air,
+            },
             holdout=holdout,
             matches=match,
             purpose=purpose,
