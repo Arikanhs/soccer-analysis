@@ -15,7 +15,7 @@ import {
   Section,
 } from "@/components/display";
 import { HeatStyleSwitch } from "@/components/heat-style";
-import { HeatLegend, HeatPitch, TouchPitch } from "@/components/pitch";
+import { HeatLegend, HeatPitch } from "@/components/pitch";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -67,15 +67,11 @@ export default async function PlayerPage({ params, searchParams }: Props) {
   // the maps: every match together, or one picked with ?match=<id>
   const one = data.matches.find((m) => m.match.match_id === picked);
   const heatmap = one ? one.heatmap : data.heatmap;
-  const touches = one ? data.touches.filter((tp) => tp.match_id === picked) : data.touches;
   const heatMax = heatmap ? Math.max(0, ...heatmap.cells) : 0;
   const chip = (active: boolean) =>
     `rounded-full border px-3 py-1 text-sm whitespace-nowrap ${
       active ? "border-primary bg-primary text-primary-foreground" : "hover:bg-secondary"
     }`;
-  const dates = new Map(data.matches.map((m) => [m.match.match_id, m.match.date]));
-  const clock = (s: number) =>
-    `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
   const isKeeper = player.positions.includes("goalkeeper");
 
   const tiles: [string, ReactNode][] = [
@@ -85,7 +81,6 @@ export default async function PlayerPage({ params, searchParams }: Props) {
     [tStats("dribblesShort"), <Ratio key="d" made={c.dribbles_won} total={c.dribbles} />],
     [tStats("tacklesShort"), <Ratio key="t" made={c.tackles_won} total={c.tackles} />],
     [tStats("dribbled_past"), <Num key="dp" value={c.dribbled_past} />],
-    [tStats("touches"), <Num key="to" value={c.touches} />],
     ...(isKeeper
       ? [[tStats("saves"), <Num key="sv" value={c.saves} />] as [string, ReactNode]]
       : []),
@@ -226,50 +221,30 @@ export default async function PlayerPage({ params, searchParams }: Props) {
             ))}
           </nav>
         )}
-        {data.pitch && (heatmap || touches.length) ? (
-          <div className="grid gap-4 lg:grid-cols-2">
-            {heatmap && (
-              <MapCard
-                title={t("heatmap")}
-                tools={<HeatStyleSwitch />}
-                sub={tMatch("seenFor", { value: Math.round(heatmap.seconds / 60) })}
-                footer={
-                  <HeatLegend
-                    low={tMatch("less")}
-                    high={tMatch("more", {
-                      value: format.number(heatMax * 100, { maximumFractionDigits: 1 }),
-                    })}
-                  />
-                }
-              >
-                <HeatPitch
-                  pitch={data.pitch}
-                  grid={heatmap}
-                  max={heatMax}
-                  label={t("heatmap")}
-                  attack={tMatch("attacking")}
-                  cellTitle={(share) =>
-                    tMatch("cellShare", {
-                      value: format.number(share * 100, { maximumFractionDigits: 1 }),
-                    })
-                  }
+        {data.pitch && heatmap ? (
+          <div className="max-w-2xl">
+            <MapCard
+              title={t("heatmap")}
+              tools={<HeatStyleSwitch />}
+              sub={tMatch("seenFor", { value: Math.round(heatmap.seconds / 60) })}
+              footer={
+                <HeatLegend
+                  low={tMatch("less")}
+                  high={tMatch("more", {
+                    value: format.number(heatMax * 100, { maximumFractionDigits: 1 }),
+                  })}
                 />
-              </MapCard>
-            )}
-            <MapCard title={t("touchMap")} sub={t("touchCount", { count: touches.length })}>
-              <TouchPitch
+              }
+            >
+              <HeatPitch
                 pitch={data.pitch}
-                touches={touches}
-                label={t("touchMap")}
+                grid={heatmap}
+                max={heatMax}
+                label={t("heatmap")}
                 attack={tMatch("attacking")}
-                touchTitle={(tp) =>
-                  t("touchTitle", {
-                    date: format.dateTime(new Date(`${dates.get(tp.match_id)}T00:00:00Z`), {
-                      day: "numeric",
-                      month: "short",
-                    }),
-                    period: tp.period,
-                    time: clock(tp.t),
+                cellTitle={(share) =>
+                  tMatch("cellShare", {
+                    value: format.number(share * 100, { maximumFractionDigits: 1 }),
                   })
                 }
               />

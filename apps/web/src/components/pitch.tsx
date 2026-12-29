@@ -1,8 +1,8 @@
 /**
  * The pitch from above, in meters, drawn as SVG on the server: markings from match.json's
- * pitch, and on top either a heatmap (share of time per cell) or touches (dots linked to their
- * YouTube moment). We attack toward +x (right), shown by an arrow under the pitch; the camera's
- * side (y = 0) is at the bottom, as in the video. Hover shows each cell's or touch's value.
+ * pitch, and on top a heatmap (share of time per cell). We attack toward +x (right), shown by an
+ * arrow under the pitch; the camera's side (y = 0) is at the bottom, as in the video. Hover shows
+ * each cell's value. (Touch maps were taken off: a third of touches are missed, 2026-12-28.)
  *
  * Two looks, switched by `data-heat` on <html> (HeatStyleToggle; colours in globals.css): plain
  * (a pale pitch, one green hue light to dark) and turf (a green pitch, red to purple heat). Each
@@ -11,7 +11,7 @@
 import type { PitchGeometry } from "@saha/contract";
 import type { CSSProperties, ReactNode } from "react";
 
-import type { HeatGrid, TouchPoint } from "@/lib/api-schemas";
+import type { HeatGrid } from "@/lib/api-schemas";
 
 const PAD = 1.2;
 const STRIPE_M = 4; // the turf look's mowing stripes
@@ -190,40 +190,6 @@ export function HeatPitch({
             </rect>
           );
         })}
-      </Frame>
-      <AttackArrow label={attack} />
-    </div>
-  );
-}
-
-export function TouchPitch({
-  pitch,
-  touches,
-  label,
-  attack,
-  touchTitle,
-}: {
-  pitch: PitchGeometry;
-  touches: TouchPoint[];
-  label: string;
-  attack: string;
-  touchTitle: (t: TouchPoint) => string;
-}) {
-  return (
-    <div className="space-y-1">
-      <Frame pitch={pitch} label={label}>
-        {touches.map((t, k) => (
-          <a
-            key={k}
-            href={`https://www.youtube.com/watch?v=${t.youtube_id}&t=${Math.floor(t.youtube_t)}s`}
-            target="_blank"
-            rel="noreferrer"
-          >
-            <title>{touchTitle(t)}</title>
-            <circle cx={t.x} cy={t.y} r={1.1} fill="transparent" />
-            <circle cx={t.x} cy={t.y} r={0.45} className="touch-dot" strokeWidth={0.15} />
-          </a>
-        ))}
       </Frame>
       <AttackArrow label={attack} />
     </div>

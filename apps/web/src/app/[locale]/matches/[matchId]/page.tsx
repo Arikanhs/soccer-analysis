@@ -17,7 +17,7 @@ import {
   Section,
 } from "@/components/display";
 import { HeatStyleSwitch } from "@/components/heat-style";
-import { HeatLegend, HeatPitch, TouchPitch } from "@/components/pitch";
+import { HeatLegend, HeatPitch } from "@/components/pitch";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -213,7 +213,6 @@ export default async function MatchPage({ params, searchParams }: Props) {
             dribbles: tStats("dribblesShort"),
             tackles: tStats("tacklesShort"),
             dribbledPast: tStats("dribbled_past"),
-            touches: tStats("touches"),
           }}
         />
       </Section>
@@ -322,13 +321,15 @@ export default async function MatchPage({ params, searchParams }: Props) {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {data.event_counts.map((c) => (
-                <TableRow key={c.type}>
-                  <TableCell>{tEvent(c.type)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{c.us}</TableCell>
-                  <TableCell className="text-right tabular-nums">{c.opponent}</TableCell>
-                </TableRow>
-              ))}
+              {data.event_counts
+                .filter((c) => c.type !== "touch")
+                .map((c) => (
+                  <TableRow key={c.type}>
+                    <TableCell>{tEvent(c.type)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{c.us}</TableCell>
+                    <TableCell className="text-right tabular-nums">{c.opponent}</TableCell>
+                  </TableRow>
+                ))}
             </TableBody>
           </Table>
         </div>
@@ -442,15 +443,7 @@ function PlayerStatsTable({
   rows: PlayerStats[];
   names: Map<string, LineupEntry>;
   labels: Record<
-    | "player"
-    | "minutes"
-    | "goals"
-    | "shots"
-    | "passes"
-    | "dribbles"
-    | "tackles"
-    | "dribbledPast"
-    | "touches",
+    "player" | "minutes" | "goals" | "shots" | "passes" | "dribbles" | "tackles" | "dribbledPast",
     string
   >;
 }) {
@@ -467,7 +460,6 @@ function PlayerStatsTable({
             <TableHead className="text-right">{labels.dribbles}</TableHead>
             <TableHead className="text-right">{labels.tackles}</TableHead>
             <TableHead className="text-right">{labels.dribbledPast}</TableHead>
-            <TableHead className="text-right">{labels.touches}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -501,9 +493,6 @@ function PlayerStatsTable({
                 </TableCell>
                 <TableCell className="text-right tabular-nums">
                   <Num value={c.dribbled_past} />
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  <Num value={c.touches} />
                 </TableCell>
               </TableRow>
             );
@@ -587,7 +576,8 @@ function RunningTable({
   );
 }
 
-/** Under a player's lineup row: their numbers, heatmap and touches in this match. */
+/** Under a player's lineup row: their numbers, running and heatmap in this match (touches
+ * aren't shown: a third of them are missed, the captain 2026-12-28). */
 async function PlayerPanel({
   entry,
   stats,
@@ -606,7 +596,6 @@ async function PlayerPanel({
   const d = stats?.distance;
   const tiles: [string, ReactNode][] = [
     [t("minutesSeen"), <Num key="m" value={stats?.observed_min ?? null} digits={0} />],
-    [tStats("touches"), <Num key="to" value={c?.touches ?? null} />],
     [
       tStats("passesShort"),
       <Ratio key="p" made={c?.passes_completed ?? null} total={c?.passes ?? null} />,
@@ -627,8 +616,6 @@ async function PlayerPanel({
       : []),
   ];
   const max = heat ? Math.max(0, ...heat.grid.cells) : 0;
-  const clock = (s: number) =>
-    `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
   return (
     <div className="space-y-3 border-t bg-secondary/30 px-3 py-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -653,7 +640,7 @@ async function PlayerPanel({
         ))}
       </dl>
       {pitch && heat ? (
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="max-w-xl">
           <MapCard
             title={t("heatmap")}
             tools={<HeatStyleSwitch />}
@@ -676,15 +663,6 @@ async function PlayerPanel({
                   value: format.number(share * 100, { maximumFractionDigits: 1 }),
                 })
               }
-            />
-          </MapCard>
-          <MapCard title={t("touchMap")} sub={t("touchCount", { count: heat.touches.length })}>
-            <TouchPitch
-              pitch={pitch}
-              touches={heat.touches}
-              label={t("touchMap")}
-              attack={t("attacking")}
-              touchTitle={(tp) => t("touchTitle", { period: tp.period, time: clock(tp.t) })}
             />
           </MapCard>
         </div>

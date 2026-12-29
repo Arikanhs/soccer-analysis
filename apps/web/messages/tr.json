@@ -97,10 +97,7 @@
     "inThisMatch": "Bu maçta",
     "allTheirMatches": "Tüm maçları",
     "minutesSeen": "Görülen dakika",
-    "heatmap": "Isı haritası",
-    "touchMap": "Topla buluştuğu yerler",
-    "touchCount": "{count, plural, one {# dokunuş} other {# dokunuş}}; izlemek için birine tıklayın",
-    "touchTitle": "{period}. yarı, {time}: YouTube'da izle"
+    "heatmap": "Isı haritası"
   },
   "players": {
     "title": "Oyuncular",
@@ -122,17 +119,13 @@
     "notFound": "Bu oyuncu bulunamadı.",
     "running": "Koşu",
     "distanceTotal": "Kameradaki mesafe (tüm maçlar)",
-    "maps": "Isı haritası ve topla buluşmalar",
+    "maps": "Isı haritası",
     "heatmap": "Isı haritası",
-    "touchMap": "Topla buluştuğu yerler",
-    "touchCount": "{count} topla buluşma; izlemek için birine tıkla",
-    "touchTitle": "{date}, {period}. devre, {time}: YouTube'da izle",
     "noMaps": "Bu oyuncu için henüz konum verisi yayımlanmadı.",
     "allMatches": "Tüm maçlar",
     "mapsFor": "Haritalar"
   },
   "stats": {
-    "touches": "Topla buluşma",
     "passes": "Pas",
     "passes_completed": "İsabetli pas",
     "shots": "Şut",

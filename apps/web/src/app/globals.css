@@ -166,10 +166,6 @@
 .heat-ramp {
   background: linear-gradient(to right, oklch(0.94 0.035 152), oklch(0.38 0.12 152));
 }
-.touch-dot {
-  fill: oklch(0.46 0.12 152 / 0.85);
-  stroke: oklch(0.985 0.004 152);
-}
 /* turf: a green pitch with white lines; heat from a light pink-red (little time) through red to
    a deep purple (the most), nearly solid so red over green doesn't mix to brown */
 [data-heat="turf"] .pitch-floor {
@@ -204,8 +200,4 @@
       oklch(0.38 0.23 330)
     ),
     oklch(0.6 0.11 145);
-}
-[data-heat="turf"] .touch-dot {
-  fill: oklch(0.45 0.22 340);
-  stroke: oklch(1 0 0);
 }

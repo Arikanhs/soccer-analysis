@@ -97,10 +97,7 @@
     "inThisMatch": "In this match",
     "allTheirMatches": "All their matches",
     "minutesSeen": "Minutes seen",
-    "heatmap": "Heatmap",
-    "touchMap": "Touch map",
-    "touchCount": "{count, plural, one {# touch} other {# touches}}; click one to watch it",
-    "touchTitle": "Half {period}, {time}: watch on YouTube"
+    "heatmap": "Heatmap"
   },
   "players": {
     "title": "Players",
@@ -122,17 +119,13 @@
     "notFound": "This player was not found.",
     "running": "Running",
     "distanceTotal": "Distance on camera (all matches)",
-    "maps": "Heatmap and touches",
+    "maps": "Heatmap",
     "heatmap": "Heatmap",
-    "touchMap": "Touch map",
-    "touchCount": "{count, plural, one {# touch} other {# touches}}; click one to watch it",
-    "touchTitle": "{date}, half {period}, {time}: watch on YouTube",
     "noMaps": "No positions have been published for this player yet.",
     "allMatches": "All matches",
     "mapsFor": "Maps for"
   },
   "stats": {
-    "touches": "Touches",
     "passes": "Passes",
     "passes_completed": "Passes completed",
     "shots": "Shots",
