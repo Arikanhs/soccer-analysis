@@ -941,6 +941,28 @@ The site counts passes per player, so `saha events eval` now also scores the pas
 - **Small:** 16 passes. A share of 16 can be 15–20 points off; a longer check on a match nobody has looked at would say more.
 - The site's counts cover only the footage where the ball's place is known (51–71% of each match), so a match's real total is higher than the count shown.
 
+#### Passes and passers learned from the labels (Option A, 2026-12-28)
+
+The captain asked whether a learned model beats the rules, with the labels we have. `saha events learn` (`saha_ml/events/learn.py`, `learn` in `configs/events.yaml`) trains two small models on the positions stage's tracks, with the events stage's touches as they are:
+
+- **Passes:** every pair of linked touches by two teammates (the rules' candidates before their 3 m and 3 m/s bars), described by the ball between them (distance, time, speed, fastest, seen on the turf or in the air) and the two touches (velocity change, kick or control, distance to the feet, the next nearest player). A logistic regression (L2 1, standardized) says which are passes; a pass at probability 0.5+.
+- **Who touched it:** every player within 3 m of the ball at a touch, described by distance (and past the nearest), how it changes 0.3 s before and after, whether they are behind the ball as it leaves, speed. A conditional logit picks one, instead of the nearest.
+
+Trained on `2026-11-11`'s four checked minutes (each left out in turn to check), then on all four and scored once on golden's, settings fixed before. No new library (NumPy and SciPy).
+
+| | Passes to a teammate: right | Found | Who touched it: right |
+|---|--:|--:|--:|
+| `2026-11-11`, rules (tuned on these minutes) | 78.9% | 83.3% | 86.5% (37) |
+| `2026-11-11`, learned (each minute left out) | 68.8% | 61.1% | 86.5% (37) |
+| **Golden, rules** | **75.0%** | **93.8%** (15 of 16) | **95.2%** (63) |
+| Golden, learned | 73.7% | 87.5% (14 of 16) | 92.1% (63) |
+
+- **Not better, with these labels.** The pass model learned from 26 pairs (15 passes); the kicker from 35 named touches. On golden it found one pass fewer and named two touches wrong that "nearest" got right.
+- **What they learned makes sense:** a pass ends in a kick at the far end, travels further and faster; the kicker is the one the ball moves away from, who is behind it and was closing in. With a few hundred labelled passes they may beat the rules; the captain's pass checks would be their training data.
+- The rules stay. `saha events learn` is kept to try again when there are more labels.
+
+**Balls in the air and passes** (the same minutes): 16 of 52 labelled passes had the ball in the air or unseen for 30%+ of the 1.5 s after the kick. On `2026-11-11` 7 of the 20 found went through the air: the stage bridges the ball from the kick to the next touch (up to 4 s), which is enough for a pass. Of golden's passes to a teammate one was missed. Shots are different: 6 of the 8 labelled shots went into the air or out of sight right after the kick, and 3 of 8 were found.
+
 ### Per-player and team numbers (the stats stage, M5, 2026-12-27)
 
 `saha run-match <id> --stage stats` (`configs/stats.yaml`, `saha_ml/stats/`; a few seconds a match) turns the events stage's touches, passes and shots, the positions stage's people and the identity stage's names into the data contract's `StatsDoc` (`stats/stats.json`). It also writes the moments behind each number (`details.json`), the duels (`duels.parquet`) and a local page, `review/stats.html` (it names players, so never in git). Opponents aren't identified: team totals only.

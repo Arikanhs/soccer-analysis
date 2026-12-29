@@ -88,6 +88,15 @@ class NamesSettings(ConfigModel):
     checked: bool = False
 
 
+class LearnSettings(ConfigModel):
+    # `saha events learn` (Option A): passes and passers learned from the captain's labels
+    train: list[str]  # development matches with checked minutes, never golden
+    l2: float = Field(gt=0)  # the models' L2 penalty (standardized features)
+    threshold: float = Field(gt=0, lt=1)  # a candidate is a pass at this probability or more
+    reach_m: float = Field(gt=0)  # the kicker: players this close to the ball at a touch
+    look_s: float = Field(gt=0)  # the kicker: how far before and after the touch to look
+
+
 class EventsConfig(ConfigModel):
     ball: BallSettings
     touch: TouchSettings
@@ -99,6 +108,7 @@ class EventsConfig(ConfigModel):
     possession: PossessionSettings
     heatmap: HeatmapSettings
     names: NamesSettings = Field(default_factory=NamesSettings)
+    learn: LearnSettings | None = None
     review: ReviewSettings
     eval: EvalSettings
 

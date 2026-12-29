@@ -87,6 +87,13 @@ Labeled: 4 minutes, 117 touches, 27 passes, 0 shots.
 |---|---|--:|--:|--:|--:|--:|--:|--:|--:|---|
 | 2026-12-29 | events stage (rules on the ball path, configs/events.yaml) | 96.4 | 95.2 | 75.0 | 55.6 | 100.0 | 100.0 | 75.0 | 93.8 | matched within 0.5 s (touches), 0.7 s (passes, shots); the labels started from the stage's own touches, which favours it a little |
 
+### 2026-10-21: the captain's checked minutes
+
+| Date | Model | Touch player right % | To a teammate: right % | To a teammate: found % | Notes |
+|---|---|--:|--:|--:|---|
+| 2026-12-29 | passes and passers learned (logistic regressions on the tracks, trained on 2026-11-11) | 92.1 | 73.7 | 87.5 | 63 named touches |
+| 2026-12-29 | events stage rules (configs/events.yaml), same minutes | **95.2** | **75.0** | **93.8** | 63 named touches |
+
 ## Detector
 
 `saha detect bakeoff` on labeled frames no model trained on (configs/detect.yaml, `bakeoff` and `eval`). Recall and precision are at the operating score.
@@ -964,6 +971,13 @@ Labeled: 4 minutes, 139 touches, 25 passes, 6 shots, 1 goals.
 |---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|---|
 | 2026-12-28 | events stage (rules on the ball path, configs/events.yaml) | 86.0 | 66.2 | 74.8 | 97.8 | 84.2 | 83.3 | 80.0 | 100.0 | – | 79.0 | 83.3 | 100.0 | 33.3 | 100.0 | 100.0 | 3.6 | matched within 0.5 s (touches), 0.7 s (passes, shots); the labels started from the stage's own touches, which favours it a little |
 | 2026-12-29 | events stage (rules on the ball path, configs/events.yaml) | 86.0 | 66.2 | 74.8 | 97.8 | 84.2 | 83.3 | 80.0 | 100.0 | 88.9 | 79.0 | 83.3 | 100.0 | 33.3 | 100.0 | 100.0 | 3.6 | matched within 0.5 s (touches), 0.7 s (passes, shots); the labels started from the stage's own touches, which favours it a little |
+
+### 2026-11-11: the captain's checked minutes, each left out in turn
+
+| Date | Model | Touch player right % | To a teammate: right % | To a teammate: found % | Notes |
+|---|---|--:|--:|--:|---|
+| 2026-12-29 | passes and passers learned (logistic regressions on the tracks, trained on 2026-11-11) | 86.5 | 68.8 | 61.1 | 37 named touches; the same 2 times |
+| 2026-12-29 | events stage rules (configs/events.yaml), same minutes | 86.5 | **79.0** | **83.3** | 37 named touches; the same 2 times |
 
 ## Labeling helpers
 

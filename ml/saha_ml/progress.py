@@ -841,6 +841,38 @@ def from_clips_eval(path: Path) -> list[Entry]:
     ]
 
 
+def from_events_learn(path: Path) -> list[Entry]:
+    """`saha events learn`: passes and passers learned from the captain's labels (Option A),
+    beside the rules on the same minutes."""
+    r = json.loads(path.read_text())
+    out: list[Entry] = []
+    blocks = [(m, "development", r["passes"]["development"][m], r["kicker"]["development"].get(m))
+              for m in r["passes"]["development"]]  # fmt: skip
+    blocks += [(g, "golden", v["passes"], v["kicker"]) for g, v in (r.get("golden") or {}).items()]
+    for m, where, passes, kicker in blocks:
+        for who in ("learned", "rules"):
+            p, k = passes[who], (kicker or {}).get(who) or {}
+            out.append(entry(
+                area="golden" if where == "golden" else "events",
+                kind="test" if where == "golden" else "development",
+                benchmark=f"{m}: " + ("the captain's checked minutes" if where == "golden" else
+                                      "the captain's checked minutes, each left out in turn"),
+                subject=("passes and passers learned (logistic regressions on the tracks, "
+                         f"trained on {', '.join(r['train'])})" if who == "learned" else
+                         "events stage rules (configs/events.yaml), same minutes"),
+                date=r["created_at"],
+                source=_source(path),
+                git_commit=r.get("git_commit"),
+                metrics={
+                    "completed_pass_precision": p.get("precision"),
+                    "completed_pass_recall": p.get("recall"),
+                    "touch_player_right": k.get("right"),
+                },
+                notes=[f"{k.get('checked')} named touches"] if k else [],
+            ))  # fmt: skip
+    return out
+
+
 def from_events_eval(path: Path) -> list[Entry]:
     """`saha events eval`: touches, passes and shots against the captain's touches."""
     r = json.loads(path.read_text())
@@ -930,6 +962,7 @@ def collect(log: Callable[[str], None] = print) -> list[Entry]:
             for p in sorted((reports / "identity").glob("clips_eval_*/results.json"))
         ),
         *((p, from_events_eval) for p in sorted((reports / "events").glob("eval_*/results.json"))),
+        *((p, from_events_learn) for p in sorted((reports / "events").glob("learn*/results.json"))),
         *(
             (p, lambda q: from_track(q, golden))
             for p in sorted((data_dir() / "matches").glob("*/track/track.json"))

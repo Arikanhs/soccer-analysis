@@ -77,6 +77,18 @@ heatmap:
 names:
   checked: true
 
+# `saha events learn` (Option A, 2026-12-28, the captain: try a learned model with the labels we
+# have): a logistic regression says which linked touches by two teammates are passes, and a
+# conditional logit which nearby player made a touch. Trained on the development match's four
+# checked minutes, golden scored once. Fixed before golden was scored: the usual L2 of 1 on
+# standardized features, a probability of a half, the players within 3 m, 0.3 s each side.
+learn:
+  train: ["2026-11-11"]
+  l2: 1.0
+  threshold: 0.5
+  reach_m: 3.0
+  look_s: 0.3
+
 # `saha review events <match>`: the captain checks the stage's touches in a few windows (pre-filled
 # from the stage, as every labelling task is), and `saha events eval <match>` scores the stage on
 # them. Windows are spread evenly over the match by time only, never picked by the predictions.

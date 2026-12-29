@@ -1320,6 +1320,25 @@ def events_eval(match: Annotated[str, typer.Argument(help="Match id")]) -> None:
         raise typer.Exit(1) from exc
 
 
+@events_app.command("learn")
+def events_learn(
+    dev_only: Annotated[
+        bool, typer.Option("--dev-only", help="Development matches only: golden not scored")
+    ] = False,
+) -> None:
+    """Option A: passes and passers learned from the captain's labels (`learn` in
+    configs/events.yaml) instead of the rules' bars and "the nearest player": trained on the
+    development matches' checked minutes (each minute left out in turn to check), then scored
+    once on golden against the rules; report in data/reports/events/, into the history."""
+    from saha_ml.events.learn import run_learn
+
+    try:
+        run_learn(golden=not dev_only, log=typer.echo)
+    except (RuntimeError, FileNotFoundError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
 @identity_app.command("players")
 def identity_players_cmd(
     match: Annotated[
