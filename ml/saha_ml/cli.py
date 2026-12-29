@@ -668,6 +668,26 @@ def render_minimap_cmd(
         raise typer.Exit(1) from exc
 
 
+@render_app.command("events")
+def render_events_cmd(
+    match: Annotated[str, typer.Argument(help="Match id")],
+    start: Annotated[float | None, typer.Option("--start", help="From this second")] = None,
+    duration: Annotated[float | None, typer.Option("--duration", help="Seconds to render")] = None,
+) -> None:
+    """The events stage's view beside the footage: people, the ball, touches and passes, on the
+    video and from above, coloured against the captain's labels where checked (right, extra,
+    wrong player, missed). Without a range, the checked minutes
+    (data/matches/<id>/review/events_*.mp4; never in git: names)."""
+    from saha_ml.media import MediaError
+    from saha_ml.render.events import render_events
+
+    try:
+        render_events(match, start_s=start, duration_s=duration, log=typer.echo)
+    except (MediaError, RuntimeError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
 @render_app.command("coverage")
 def render_coverage(
     match: Annotated[str, typer.Argument(help="Match id")],

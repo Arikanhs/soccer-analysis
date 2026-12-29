@@ -33,3 +33,9 @@ def test_choice_picks_the_one_moving_away() -> None:
     model = fit_choice(groups, picks, l2=1.0)
     assert model[1][1] > 1.0 > abs(model[1][0])  # moving away matters, distance here doesn't
     assert sum(pick(model, g) == j for g, j in zip(groups, picks, strict=True)) >= 40  # of 60
+
+
+def test_names_drawn_without_turkish_marks() -> None:
+    from saha_ml.render.events import ascii_text
+
+    assert ascii_text("Çay şeker ılık İzmir ağaç") == "Cay seker ilik Izmir agac"
