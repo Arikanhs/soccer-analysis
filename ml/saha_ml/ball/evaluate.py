@@ -326,9 +326,13 @@ def held_out_clips(
         sources[name] = latest_clips_export(dataset).name
         if (dataset / PREFILL_FILE).exists():
             prefilled.append(name)
+            record = json.loads((dataset / PREFILL_FILE).read_text())
+            used = (record.get("model") or {}).get("name")
             log(
                 f"note: {name} was pre-filled before it was labeled (captain's choice), so the "
-                "path and the detector may score a little high on it"
+                "path and the detector"
+                + (f", and {used}, whose dots it was pre-filled with," if used else "")
+                + " may score a little high on it"
             )
     return clips, sources, prefilled
 

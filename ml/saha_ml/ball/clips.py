@@ -591,6 +591,7 @@ def prefill(
     config: ClipsConfig | None = None,
     allow_holdout: bool = False,
     model: str | None = None,
+    model_on_holdout: bool = False,
     device: str | None = None,
     log: Callable[[str], None] = print,
 ) -> Path:
@@ -600,7 +601,10 @@ def prefill(
     (`path_with_model`), and the model's own dot fills the path's holes (`model_sighting`).
     Held-out clips are labeled from scratch, and refused unless `allow_holdout` (the captain's
     choice, recorded as "holdout": true, and reported by `saha ball eval`: a ball both the
-    pre-fill and the review missed isn't counted against the path or the detector)."""
+    pre-fill and the review missed isn't counted against the path or the detector). A model's
+    dots on held-out clips only with `model_on_holdout`, for a model not being judged on them
+    (2026-12-29: v2 on the air clips, where v3 and its successor are compared); the record
+    names it, and `saha ball eval` notes it."""
     from saha_ml.track.detections import load_detections
 
     cfg = config or load_ball_config().clips
@@ -611,10 +615,10 @@ def prefill(
             f"{dataset.name} is {why}: it is labeled from scratch, not pre-filled "
             "(unless --allow-holdout)"
         )
-    if why and model:
+    if why and model and not model_on_holdout:
         raise RuntimeError(
             f"{dataset.name} is held out: a ball model's dots there would favour that model "
-            "when it is scored on them"
+            "when it is scored on them (--model-on-holdout: only a model not being judged)"
         )
     rows = read_manifest(dataset)
     by_eye = visual_points(dataset, rows)

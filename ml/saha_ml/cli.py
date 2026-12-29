@@ -1066,6 +1066,14 @@ def ball_prefill(
             "<run> or <run>/<folder>, at its own threshold",
         ),
     ] = None,
+    model_on_holdout: Annotated[
+        bool,
+        typer.Option(
+            "--model-on-holdout",
+            help="With --allow-holdout, the model's dots on held-out clips too: only a model "
+            "not being judged on them (recorded; `saha ball eval` notes it)",
+        ),
+    ] = False,
     device: Annotated[
         str | None, typer.Option("--device", help="cuda, mps or cpu (default: the config's)")
     ] = None,
@@ -1076,7 +1084,14 @@ def ball_prefill(
     from saha_ml.ball.clips import prefill
 
     try:
-        prefill(dataset, allow_holdout=allow_holdout, model=model, device=device, log=typer.echo)
+        prefill(
+            dataset,
+            allow_holdout=allow_holdout,
+            model=model,
+            model_on_holdout=model_on_holdout,
+            device=device,
+            log=typer.echo,
+        )
     except (RuntimeError, ValueError, FileNotFoundError) as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from exc
