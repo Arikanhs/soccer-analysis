@@ -160,6 +160,8 @@ def build_events(
                 continue  # a lost ball: a pass cut out or a dribble taken, not told apart
             if travel / max((nxt.frame - t.frame) / fps, 1 / fps) < cfg.pass_.min_speed_mps:
                 continue  # the ball crawled or was lost on the way: not kicked to them
+            if cfg.pass_.max_s is not None and (nxt.frame - t.frame) / fps > cfg.pass_.max_s:
+                continue  # a long ball (a clearance or a punt upfield), not a pass
             wall = bool(((rebound_frames > t.frame) & (rebound_frames < nxt.frame)).any())
             events.append(Event(
                 type="pass", frame=t.frame, frame_end=nxt.frame, team=t.team, person=t.person,

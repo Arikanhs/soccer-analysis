@@ -1031,6 +1031,18 @@ The settings were chosen on `2026-11-11` and `2026-11-26`, never on golden.
 
 **Off by default.** Off, the stage gives exactly what it gave before (checked on `2026-11-26`). To try it, set `keeper_release.enabled: true`, run the events stage and `saha events eval`. Golden isn't scored with it: whether to keep it is decided on `2026-11-26`'s check.
 
+#### Long balls (2026-12-29; off until the captain decides)
+
+On `2026-11-11`'s checked minutes the captain didn't count two long kicks upfield as passes, a clearance at 39:18 and the keeper's kick at 39:36. They are 2 of the stage's 5 wrong passes to a teammate there.
+- From the kick to the teammate's touch they took 4.2 s and 4.8 s (29 m and 22 m).
+- No real pass there took over 3.6 s.
+
+`pass.max_s` in `events.yaml` caps that time. A ball taking longer is a long ball, not a pass. At 4 s:
+- Right goes from 75.0% to 83.3% on those minutes, and none is lost from those found.
+- It drops 2–8% of a match's passes (3–13 a match).
+
+It stays off (`null`) until the captain says whether long balls count as passes. `2026-11-26`'s pre-fill counts their keeper's long ball at about 5:54 as a pass, and that row would change with it.
+
 #### The ball model over every match (2026-12-28 and 29)
 
 Until now the ball model's dots covered golden and two excerpts, `2026-11-11` minutes 32–44 and `2026-12-09` minutes 0–14. Elsewhere the ball path came from the detector alone. The ball model (`wasb-1024/2026-12-13_v3`) has now run over all of the four training matches, about 2 min of the Mac's GPU per match minute.

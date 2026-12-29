@@ -102,6 +102,20 @@ def test_ball_crawling_to_a_teammate_is_no_pass() -> None:
     assert len([e for e in events if e.type == "pass"]) == 1
 
 
+def test_long_ball_is_no_pass_only_with_a_cap() -> None:
+    # about 25 m in 5 s (5 m/s, kicked): a long ball upfield
+    n = 60 + int(5 * FPS)
+    ball = ball_path([(0, 10.3, 12), (30, 10.3, 12), (30 + int(5 * FPS), 35.0, 12)], n)
+    people = standing([("p1", "A", "player", 10, 12), ("p2", "A", "player", 35.3, 12)], n)
+    touches, _, events = run(ball, people)
+    assert [t.person for t in touches][-2:] == ["p1", "p2"]
+    assert CFG.pass_.max_s is None and len([e for e in events if e.type == "pass"]) == 1
+    _, _, events = run(ball, people, with_pass(max_s=4.0))
+    assert not [e for e in events if e.type == "pass"]
+    _, _, events = run(ball, people, with_pass(max_s=6.0))
+    assert len([e for e in events if e.type == "pass"]) == 1
+
+
 def test_one_players_touches_are_no_pass() -> None:
     # p1 pushes the ball 1 m ahead twice: a dribble
     ball = ball_path(

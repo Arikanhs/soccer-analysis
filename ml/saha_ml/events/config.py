@@ -57,6 +57,9 @@ class PassSettings(ConfigModel):
     min_travel_m: float = Field(ge=0)
     # The ball's mean speed from the kick to the next player's touch (straight line / time)
     min_speed_mps: float = Field(default=0.0, ge=0)
+    # A ball taking longer than this from the kick to the teammate's touch is a long ball, not a
+    # pass (None: no cap)
+    max_s: float | None = Field(default=None, gt=0)
     # The ball going from one team to the other counts as an intercepted pass; else it is a lost
     # ball (no pass): one camera can't tell a pass cut out from a dribble taken
     intercepted: bool = True

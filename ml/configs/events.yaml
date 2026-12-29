@@ -72,6 +72,12 @@ pass:
   # rest a dribble or a duel lost; so the ball going to the other team is a lost ball, not a
   # pass (intercepted: true counts it as an intercepted pass again).
   min_speed_mps: 3.0
+  # A ball taking longer than max_s from the kick to the teammate's touch: a long ball, not a
+  # pass (null: no cap). On 2026-11-11's checked minutes the captain counted neither long kick
+  # upfield as a pass (4.2 s and 4.8 s from the kick, 22-29 m); no real pass there took over
+  # 3.6 s. A 4 s cap: passes to a teammate right 75.0% -> 83.3%, none found lost; it drops 2-8%
+  # of a match's passes. Off until the captain says long balls aren't passes (2026-12-29).
+  max_s: null
   intercepted: false
   # The ball lost near the boards after a kick, and not found for out_lost_s: out of play
   out_margin_m: 1.5
