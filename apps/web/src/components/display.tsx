@@ -42,14 +42,11 @@ export async function Num({
 }
 
 /** "made/attempted", e.g. completed passes over passes. */
+/** `made/total`, or `made` alone where the total isn't known (pass attempts: a pass cut out
+ * can't be told from a dribble lost, so only passes that reached a teammate are counted). */
 export async function Ratio({ made, total }: { made: number | null; total: number | null }) {
   if (made === null) return <NotMeasured />;
-  if (total === null)
-    return (
-      <span className="tabular-nums">
-        {made}/<span className="text-muted-foreground">—</span>
-      </span>
-    );
+  if (total === null) return <span className="tabular-nums">{made}</span>;
   return (
     <span className="tabular-nums">
       {made}/{total}

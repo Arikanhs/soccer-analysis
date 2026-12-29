@@ -364,11 +364,16 @@ async function TeamStatsTable({
       <Ratio key="u" made={us.counts.passes_completed} total={us.counts.passes} />,
       <Ratio key="o" made={them.counts.passes_completed} total={them.counts.passes} />,
     ],
-    [
-      tm("passAccuracy"),
-      <Percent key="u" value={round1(accuracy(us.counts))} />,
-      <Percent key="o" value={round1(accuracy(them.counts))} />,
-    ],
+    // accuracy needs the attempts, which real matches don't have: no row of dashes
+    ...(accuracy(us.counts) === null && accuracy(them.counts) === null
+      ? []
+      : [
+          [
+            tm("passAccuracy"),
+            <Percent key="u" value={round1(accuracy(us.counts))} />,
+            <Percent key="o" value={round1(accuracy(them.counts))} />,
+          ] as [string, ReactNode, ReactNode],
+        ]),
     [
       `${t("shots")} (${t("shots_on_target").toLocaleLowerCase()})`,
       <ShotCell key="u" c={us.counts} />,
