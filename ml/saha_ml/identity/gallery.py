@@ -422,6 +422,17 @@ def seen_together(
     return out
 
 
+def only_players(gallery: dict[str, Any], keep: Collection[str]) -> dict[str, Any]:
+    """The gallery without the players not in `keep`."""
+    mask = np.array([o in keep for o in gallery["owners"]], bool)
+    return {
+        "players": [p for p in gallery["players"] if p in keep],
+        "owners": [o for o, k in zip(gallery["owners"], mask, strict=True) if k],
+        "matches": [m for m, k in zip(gallery["matches"], mask, strict=True) if k],
+        "centroids": gallery["centroids"][mask] if len(mask) else gallery["centroids"],
+    }
+
+
 def suggest_names(match_id: str, skip: Collection[str] = ()) -> dict[str, dict[str, Any]]:
     """Suggested names for the match's groups of our team: by shirt number (the numbers stage
     and the roster), and by look from the other matches' labels (`skip`: matches whose labels
@@ -431,10 +442,14 @@ def suggest_names(match_id: str, skip: Collection[str] = ()) -> dict[str, dict[s
     from saha_ml.identity.group import PIECES
     from saha_ml.numbers.config import load_numbers_config
     from saha_ml.numbers.vote import roster_numbers
+    from saha_ml.review.names import played_players
     from saha_ml.team.check import our_letter
 
     cfg = load_identity_config()
     gallery = load_gallery(exclude=match_id, skip=skip)
+    played = played_players(match_id)
+    if played is not None:  # the captain said who played: nobody else is suggested
+        gallery = only_players(gallery, played)
     ours = our_letter(match_id)
     path = identity_dir(match_id) / PIECES
     if not (gallery["players"] or roster_numbers(match_id)) or ours is None or not path.exists():
@@ -456,6 +471,12 @@ def suggest_names(match_id: str, skip: Collection[str] = ()) -> dict[str, dict[s
         g: _centroid(emb, r) for g, r in members.items() if len(r) >= cfg.gallery.min_crops
     }
     numbers = group_numbers(match_id, members)
+    if played is not None:
+        numbers = {
+            g: (n, v, [p for p in who if p in played])
+            for g, (n, v, who) in numbers.items()
+            if any(p in played for p in who)
+        }
     return suggest(
         centroids,
         gallery,

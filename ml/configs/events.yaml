@@ -125,6 +125,17 @@ names:
   # of its boxes: the 20% the gallery allows two rows seen together (identity.yaml).
   clash_apart_m: 2.0
   clash_share: 0.2
+  # `saha review names <match>` (2026-12-29, the captain): who played, pre-ticked with the players
+  # named for played_minutes or more (a ticked one named under short_minutes is flagged: missing?),
+  # and our team's blank rows (min_row_minutes or more unnamed), each offered its `candidates`
+  # most alike players among those who played. Saved to labels/names.json: the rows' names count
+  # like teaching answers, and the gallery suggests only players who played.
+  review:
+    played_minutes: 1.0
+    short_minutes: 2.0
+    min_row_minutes: 0.5
+    crops_per_row: 10
+    candidates: 3
 
 # `saha events learn` (Option A, 2026-12-28, the captain: try a learned model with the labels we
 # have): a logistic regression says which linked touches by two teammates are passes, and a

@@ -98,23 +98,28 @@ def taught_people(
     group: np.ndarray,
     names: dict[str, str],
 ) -> tuple[np.ndarray, np.ndarray, dict[str, str]] | None:
-    """Per identity box of a match whose identities aren't checked, what the captain's teaching
-    answers on it say (labels/teach.json, the last answer per piece and player; those picked
-    with golden's names too: they only keep golden out of teaching). A piece answered yes for
-    one player is that player (ANSWERED). A row with no suggested name (`names`: group -> name)
-    whose answered pieces all say one player is that player (ROW_ANSWERED). A piece answered no
-    for the name its row gets is NOT_THEM. None where the answers say nothing. Also each box's
-    trust, and the rows the answers name. None for a match without answers."""
+    """Per identity box of a match whose identities aren't checked, what the captain's answers
+    on it say: the teaching answers (labels/teach.json, the last answer per piece and player;
+    those picked with golden's names too: they only keep golden out of teaching) and the rows
+    named on `saha review names` (labels/names.json; they win). A piece answered yes for one
+    player, or in a row named there, is that player (ANSWERED). A row with no suggested name
+    (`names`: group -> name) whose answered pieces all say one player is that player
+    (ROW_ANSWERED). A piece answered no for the name its row gets, or in a row said not to be
+    ours, is NOT_THEM. None where the answers say nothing. Also each box's trust, and the rows
+    the answers name. None for a match without answers."""
     from saha_ml.identity.teach import latest, load_answers
+    from saha_ml.review.names import row_answers
 
     last = latest(load_answers(match_id))
-    if not last:
+    on_page, not_ours = row_answers(match_id)
+    if not last and not on_page and not not_ours:
         return None
     yes: dict[tuple[int, int], set[str]] = {}
     no: dict[tuple[int, int], set[str]] = {}
     for (t, p, name), answer in last.items():
         (yes if answer == "yes" else no).setdefault((t, p), set()).add(name)
     said = {k: next(iter(v)) for k, v in yes.items() if len(v) == 1}  # two yeses: unsure
+    said.update(on_page)
     keys = list(zip(track.tolist(), piece.tolist(), strict=True))
     rows_say: dict[str, set[str]] = {}
     for k, g in zip(keys, group.tolist(), strict=True):
@@ -124,7 +129,9 @@ def taught_people(
     out = np.full(len(keys), None, object)
     trust = np.full(len(keys), SUGGESTED, np.int8)
     for i, (k, g) in enumerate(zip(keys, group.tolist(), strict=True)):
-        if k in said:
+        if k in not_ours:
+            out[i] = NOT_THEM
+        elif k in said:
             out[i], trust[i] = said[k], ANSWERED
         elif (n := names.get(g) or rows.get(g)) is not None:
             if n in no.get(k, ()):
@@ -371,6 +378,23 @@ def _write(path: Path, rows: list[dict[str, Any]]) -> None:
     pq.write_table(pa.Table.from_pylist(rows) if rows else pa.table({}), path)
 
 
+def played_but_short(
+    match_id: str, m: dict[str, Any], cfg: EventsConfig
+) -> dict[str, float] | None:
+    """Players who played (the captain's word on `saha review names`, else everyone named) who
+    are named on our team for under `names.review.short_minutes`: {name: minutes}. None without
+    the review settings."""
+    from saha_ml.review.names import played_players
+
+    if cfg.names.review is None:
+        return None
+    people = m["people"]
+    boxes = Counter(people.person[people.team == m["ours"]].tolist())
+    played = played_players(match_id) or sorted(m["named"])
+    minutes = {p: boxes.get(p, 0) / m["fps"] / 60 for p in played}
+    return {p: round(v, 1) for p, v in minutes.items() if v < cfg.names.review.short_minutes}
+
+
 def run_events(match_id: str, *, log: Callable[[str], None] = print) -> Path:
     cfg = load_events_config()
     m = load_match(match_id)
@@ -426,7 +450,15 @@ def run_events(match_id: str, *, log: Callable[[str], None] = print) -> Path:
         "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "git_commit": git_commit(),
     }
+    short = played_but_short(match_id, m, cfg)
+    if short is not None:
+        summary["played_but_short"] = short
     (out / SUMMARY).write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8")
+    if short:
+        log(
+            f"{match_id}: warning: {len(short)} who played are named under "
+            f"{cfg.names.review.short_minutes:g} min (missing?): `saha review names {match_id}`"
+        )
     pct = summary["possession_pct"]
     log(
         f"{match_id}: {len(touches)} touches, {sum(e.type == 'pass' for e in events)} passes, "

@@ -5,6 +5,7 @@ from __future__ import annotations
 import itertools
 
 import numpy as np
+import pytest
 
 from saha_ml.events.chains import (
     COMPLETE,
@@ -388,6 +389,9 @@ def test_the_captains_teaching_answers_name_pieces_and_blank_rows(monkeypatch) -
         {"piece": [7, 0], "player": "Bo", "answer": "yes"},
     ]
     monkeypatch.setattr(teach, "load_answers", lambda m: answers)
+    from saha_ml.review import names as page
+
+    monkeypatch.setattr(page, "row_answers", lambda m: ({}, set()))
     track = np.array([1, 2, 9, 3, 4, 5, 6, 8, 7])
     piece = np.zeros(9, int)
     group = np.array(["G1", "G1", "G1", "G2", "G2", "G2", "G3", "G3", "G4"], object)
@@ -414,3 +418,51 @@ def test_a_name_the_captain_answered_wins_a_clash() -> None:
     args = (person, trust, key, frame, x, y, {"Ann"}, 2.0)
     assert clashing_pieces(*args, share=0.5) == {(2, 0)}
     assert clashing_pieces(*args, share=0.8) == set()
+
+
+def test_rows_named_on_the_names_page_win_and_not_ours_rows_lose_names(
+    tmp_path, monkeypatch
+) -> None:
+    from saha_ml.events import run
+    from saha_ml.identity import roster, teach
+    from saha_ml.review import names
+
+    monkeypatch.setattr(roster, "load_roster", lambda: [])
+    monkeypatch.setattr(names, "names_path", lambda m: tmp_path / "names.json")
+    state = {
+        "roster": ["Ann", "Bo"],
+        "rows": [
+            {"group": "G1", "pieces": [[1, 0], [2, 0]]},
+            {"group": "G2", "pieces": [[3, 0]]},
+            {"group": "G3", "pieces": [[4, 0]]},
+        ],
+    }
+    body = {"played": ["Ann", "Zed"], "rows": {"G1": "Bo", "G2": "not ours", "G3": "", "G9": "Ann"}}
+    names.save_names("m", body, state)
+    assert names.played_players("m") == ["Ann"]  # Zed isn't in the roster
+    assert names.row_answers("m") == ({(1, 0): "Bo", (2, 0): "Bo"}, {(3, 0)})
+    # the teaching answers said Ann for piece (1, 0): the page's later answer wins
+    monkeypatch.setattr(
+        teach, "load_answers", lambda m: [{"piece": [1, 0], "player": "Ann", "answer": "yes"}]
+    )
+    track, piece = np.array([1, 2, 3, 4]), np.zeros(4, int)
+    group = np.array(["G1", "G1", "G2", "G3"], object)
+    out, trust, rows = run.taught_people("m", track, piece, group, {"G2": "Ann"})
+    assert out.tolist() == ["Bo", "Bo", run.NOT_THEM, None] and rows == {"G1": "Bo"}
+    assert trust.tolist() == [run.ANSWERED, run.ANSWERED, run.SUGGESTED, run.SUGGESTED]
+    with pytest.raises(ValueError, match="roster"):
+        names.save_names("m", {"rows": {"G1": "Nobody"}}, state)
+
+
+def test_the_gallery_offers_only_the_players_who_played() -> None:
+    from saha_ml.identity.gallery import only_players
+
+    gallery = {
+        "players": ["Ann", "Bo"],
+        "owners": ["Ann", "Bo", "Ann"],
+        "matches": ["m1", "m1", "m2"],
+        "centroids": np.eye(3),
+    }
+    out = only_players(gallery, {"Ann"})
+    assert out["players"] == ["Ann"] and out["owners"] == ["Ann", "Ann"]
+    assert out["matches"] == ["m1", "m2"] and out["centroids"].tolist() == [[1, 0, 0], [0, 0, 1]]

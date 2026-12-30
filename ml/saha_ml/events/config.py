@@ -108,6 +108,15 @@ class EvalSettings(ConfigModel):
     event_tolerance_s: float = Field(gt=0)
 
 
+class NamesReview(ConfigModel):
+    # `saha review names`: who played and our team's blank rows
+    played_minutes: float = Field(ge=0)  # pre-ticked as played: named this long or more
+    short_minutes: float = Field(ge=0)  # a player who played, named less: flagged
+    min_row_minutes: float = Field(ge=0)  # a blank row shown: this much of it unnamed
+    crops_per_row: int = Field(ge=1)
+    candidates: int = Field(ge=1)  # most alike players offered per row
+
+
 class NamesSettings(ConfigModel):
     # On a match whose identities the captain checked, their saved names and teams; else (and
     # with false) names as a new match gets them, from the other matches only
@@ -119,6 +128,7 @@ class NamesSettings(ConfigModel):
     # the less trusted piece loses it if that happens in clash_share or more of its boxes
     clash_apart_m: float = Field(default=2.0, gt=0)
     clash_share: float = Field(default=0.2, gt=0, le=1)
+    review: NamesReview | None = None
 
 
 class LearnSettings(ConfigModel):

@@ -717,19 +717,19 @@ def review(
     what: Annotated[
         str,
         typer.Argument(
-            help="What to review: identities, teach, clips, check, players, events or passes"
+            help="What to review: identities, teach, clips, check, players, events, passes or names"
         ),
     ],
     match: Annotated[
         str | None,
-        typer.Argument(help="Match id (identities, events, passes; check: only this match)"),
+        typer.Argument(help="Match id (identities, events, passes, names; check: only this match)"),
     ] = None,
     port: Annotated[
         int | None,
         typer.Option(
             "--port",
             help="Port on localhost (8765; teach 8766; clips 8767; check 8768; players 8770; "
-            "events 8771; passes 8772)",
+            "events 8771; passes 8772; names 8773)",
         ),
     ] = None,
     no_open: Annotated[bool, typer.Option("--no-open", help="Don't open the browser")] = False,
@@ -756,7 +756,18 @@ def review(
     stage's touches in a few fixed minutes of the match, checked against the video (every change
     saved to labels/events.json, the answer key of `saha events eval`). passes <match>: the
     passes alone in the same minutes (from the touch check where there is one, else the stage's),
-    each with where it went (labels/passes.json, which `saha events eval` then scores passes on)."""
+    each with where it went (labels/passes.json, which `saha events eval` then scores passes on).
+    names <match>: who played, and our team's rows without a name, each named in a click among
+    the players it looks most like (labels/names.json; the events stage and the gallery use it)."""
+    if what == "names" and match:
+        from saha_ml.review.names import serve as names
+
+        try:
+            names(match, port=port or 8773, open_browser=not no_open, log=typer.echo)
+        except RuntimeError as exc:
+            typer.echo(f"error: {exc}", err=True)
+            raise typer.Exit(1) from exc
+        return
     if what in ("events", "passes") and match:
         from saha_ml.review.events import serve as events
 
