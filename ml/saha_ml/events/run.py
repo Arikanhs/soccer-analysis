@@ -87,6 +87,83 @@ def checked_people(
     return person, team
 
 
+NOT_THEM = ""  # a piece the captain said isn't the player its row is named after
+ANSWERED, ROW_ANSWERED, SUGGESTED = 2, 1, 0  # how far a taught name is trusted
+
+
+def taught_people(
+    match_id: str,
+    track: np.ndarray,
+    piece: np.ndarray,
+    group: np.ndarray,
+    names: dict[str, str],
+) -> tuple[np.ndarray, np.ndarray, dict[str, str]] | None:
+    """Per identity box of a match whose identities aren't checked, what the captain's teaching
+    answers on it say (labels/teach.json, the last answer per piece and player; those picked
+    with golden's names too: they only keep golden out of teaching). A piece answered yes for
+    one player is that player (ANSWERED). A row with no suggested name (`names`: group -> name)
+    whose answered pieces all say one player is that player (ROW_ANSWERED). A piece answered no
+    for the name its row gets is NOT_THEM. None where the answers say nothing. Also each box's
+    trust, and the rows the answers name. None for a match without answers."""
+    from saha_ml.identity.teach import latest, load_answers
+
+    last = latest(load_answers(match_id))
+    if not last:
+        return None
+    yes: dict[tuple[int, int], set[str]] = {}
+    no: dict[tuple[int, int], set[str]] = {}
+    for (t, p, name), answer in last.items():
+        (yes if answer == "yes" else no).setdefault((t, p), set()).add(name)
+    said = {k: next(iter(v)) for k, v in yes.items() if len(v) == 1}  # two yeses: unsure
+    keys = list(zip(track.tolist(), piece.tolist(), strict=True))
+    rows_say: dict[str, set[str]] = {}
+    for k, g in zip(keys, group.tolist(), strict=True):
+        if g and k in said:
+            rows_say.setdefault(g, set()).add(said[k])
+    rows = {g: next(iter(v)) for g, v in rows_say.items() if len(v) == 1 and g not in names}
+    out = np.full(len(keys), None, object)
+    trust = np.full(len(keys), SUGGESTED, np.int8)
+    for i, (k, g) in enumerate(zip(keys, group.tolist(), strict=True)):
+        if k in said:
+            out[i], trust[i] = said[k], ANSWERED
+        elif (n := names.get(g) or rows.get(g)) is not None:
+            if n in no.get(k, ()):
+                out[i] = NOT_THEM
+            elif g in rows:
+                out[i], trust[i] = rows[g], ROW_ANSWERED
+    return out, trust, rows
+
+
+def clashing_pieces(
+    person: np.ndarray,
+    trust: np.ndarray,
+    key: list[tuple[int, int]],
+    frame: np.ndarray,
+    x: np.ndarray,
+    y: np.ndarray,
+    named: set[str],
+    apart_m: float,
+    share: float,
+) -> set[tuple[int, int]]:
+    """Pieces (`key` per box: identity track and piece) whose name a more trusted box contradicts:
+    in `share` or more of a piece's boxes, another box with the same name stands more than
+    `apart_m` away in the same frame (two people) and is trusted more (`trust`). Boxes of our
+    team only (`person` in `named`)."""
+    at: dict[tuple[int, str], list[int]] = {}
+    size: Counter[tuple[int, int]] = Counter()
+    for i in np.flatnonzero([n in named for n in person]):
+        at.setdefault((int(frame[i]), person[i]), []).append(int(i))
+        size[key[i]] += 1
+    lost: Counter[tuple[int, int]] = Counter()
+    for ii in at.values():
+        for a in ii if len(ii) > 1 else ():
+            if any(
+                trust[b] > trust[a] and np.hypot(x[a] - x[b], y[a] - y[b]) > apart_m for b in ii
+            ):
+                lost[key[a]] += 1
+    return {k for k, c in lost.items() if c >= share * size[k]}
+
+
 def load_match(match_id: str, cfg: EventsConfig | None = None) -> dict[str, Any]:
     """Everything the rules need for one match, as arrays."""
     from saha_ml.identity.crops import identity_dir
@@ -124,8 +201,19 @@ def load_match(match_id: str, cfg: EventsConfig | None = None) -> dict[str, Any]
         if cfg.names.checked
         else None
     )
+    taught = None
     if checked is None:
         names = {g: s["name"] for g, s in suggest_names(match_id).items() if s.get("name")}
+        if cfg.names.taught:
+            taught = taught_people(
+                match_id, ident["track_id"], ident["piece"], ident["group"], names
+            )
+        if taught is not None:  # a piece the captain named is ours
+            teams = {k: v.astype(object) for k, v in teams.items()}
+            for i in np.flatnonzero((taught[0] != None) & (taught[0] != NOT_THEM)):  # noqa: E711
+                teams["team"][i] = ours
+                if teams["role"][i] == "referee":
+                    teams["role"][i] = "player"
     else:  # the captain's: a saved row's team replaces the teams stage's
         names = {}
         teams = {k: v.astype(object) for k, v in teams.items()}
@@ -139,10 +227,18 @@ def load_match(match_id: str, cfg: EventsConfig | None = None) -> dict[str, Any]
     rows = np.flatnonzero(keep)
     team = np.array([t if t else "" for t in teams["team"][rows]], object)
     role = np.array([r if r else "player" for r in teams["role"][rows]], object)
-    saved = checked[0][rows] if checked is not None else np.full(len(rows), None, object)
+    saved = (
+        checked[0][rows]
+        if checked is not None
+        else taught[0][rows]
+        if taught is not None
+        else np.full(len(rows), None, object)
+    )
     person = np.array(
         [
-            s or names.get(g) or (g if g else f"piece {int(tr)}:{int(pc)}")
+            f"piece {int(tr)}:{int(pc)}"
+            if s == NOT_THEM
+            else s or names.get(g) or (g if g else f"piece {int(tr)}:{int(pc)}")
             for s, g, tr, pc in zip(
                 saved, groups[rows], p["track_id"][rows], p["piece"][rows], strict=True
             )
@@ -151,6 +247,17 @@ def load_match(match_id: str, cfg: EventsConfig | None = None) -> dict[str, Any]
     )
     if checked is not None:
         names = {n: n for n in checked[0][rows][team == ours] if n and not n.startswith("row ")}
+    elif taught is not None:  # the captain's names too, and theirs win a clash
+        names = {**names, **{n: n for n in taught[0] if n}}
+        ids = list(
+            zip(ident["track_id"][rows].tolist(), ident["piece"][rows].tolist(), strict=True)
+        )
+        drop = clashing_pieces(
+            person, taught[1][rows], ids, p["frame"][rows], p["x_m"][rows], p["y_m"][rows],
+            set(names.values()), cfg.names.clash_apart_m, cfg.names.clash_share,
+        )  # fmt: skip
+        for i in (i for i, k in enumerate(ids) if k in drop):
+            person[i] = f"piece {int(p['track_id'][rows[i]])}:{int(p['piece'][rows[i]])}"
     order = np.argsort(p["frame"][rows], kind="stable")
     people = People(
         frame=p["frame"][rows][order], x=p["x_m"][rows][order].astype(float),
@@ -171,7 +278,8 @@ def load_match(match_id: str, cfg: EventsConfig | None = None) -> dict[str, Any]
     return {
         "fps": fps, "ball": ball, "people": people, "sides": sides, "geo": geo, "pitch": pitch,
         "ours": ours, "named": set(names.values()),
-        "names": "suggested" if checked is None else "checked", "picture": picture,
+        "names": "checked" if checked is not None else "taught" if taught is not None
+        else "suggested", "picture": picture,
     }  # fmt: skip
 
 

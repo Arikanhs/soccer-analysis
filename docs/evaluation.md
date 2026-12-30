@@ -924,6 +924,27 @@ The website should show the names the captain checked (their request). With `nam
 - **Passes** change by one: the captain's teams moved a few pieces between the teams, and a pass needs both ends on one team.
 - Golden isn't scored again with these names (it is scored once).
 
+#### The captain's teaching answers on the other matches (2026-12-29)
+
+A player of ours was missing from `2026-12-09`'s page, though the captain had answered yes to 10 of their pieces on the teaching page. Three rows looked most like them (similarity 0.91–0.94, over the 0.85 bar), but only 0.02–0.03 more than like a teammate, under the 0.05 lead. Their number was never read. So the rows stayed blank, and blank rows don't reach the site. On `2026-12-02` the same player had 0.6 min named, while 15.6 min of blank rows held the captain's yes answers for them. The captain chose to use the answers.
+
+With `names.taught`, a match whose identities aren't checked takes the captain's teaching answers on it (`labels/teach.json`, the last answer per piece and player):
+- a piece answered yes for one player is that player;
+- a blank row whose answered pieces all say one player is that player;
+- a piece answered no for its row's name loses the name.
+
+A taught name can clash: one name on two people more than 2 m apart in one frame (closer is one person tracked twice). Then the less trusted piece loses the name if it clashes in 20% or more of its boxes, the share the gallery allows two rows seen together. Trust runs from a guess by look or number, through a row the answers name, to a piece the captain answered. Neither setting was tuned. `events.json` says `names: taught`.
+
+| | Our named time | Clashes (two people, one name) | The missing player |
+|---|--:|--:|--:|
+| `2026-12-02` before | 149.7 min | 120 s | 0.6 min |
+| `2026-12-02` with the answers | 163.3 min | 103 s | 14.4 min |
+| `2026-12-09` before | 109.2 min | 27 s | 0 min |
+| `2026-12-09` with the answers | 119.9 min | 38 s | 9.1 min |
+
+- On `2026-12-09`, 24 of the 38 s are between two of the captain's own yes answers: two pieces answered yes for the same player, more than 2 m apart at once. One of the two holds someone else for part of its length (a piece's answer is given on up to 12 of its crops). Such pairs are kept: both are the captain's.
+- Every player with saved names or yes answers on a match is now on its page. Nothing here is scored: there are no event labels on these two matches.
+
 #### Who passed (2026-12-28)
 
 The site counts passes per player, so `saha events eval` now also scores the passer: our labelled passes with a name, found, credited to that player (`pass_player_right`). On the two checked matches (four minutes each; the stage given the captain's names, `names.checked`):

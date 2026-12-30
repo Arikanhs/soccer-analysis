@@ -113,6 +113,18 @@ heatmap:
 # `saha events eval` then scores the rules' player alone there (the report's stage.names).
 names:
   checked: true
+  # Elsewhere (2026-12-29, the captain: "use the teaching answers"; a player was missing from
+  # 2026-12-09's page, their rows blank, looking only a little more like them than a teammate), the
+  # captain's teaching answers on the match (labels/teach.json) name the pieces they answered,
+  # and a blank row whose answered pieces all say one player; a piece answered no for its row's
+  # name loses it.
+  taught: true
+  # A clash: one name on two people more than clash_apart_m apart in one frame (closer, one person
+  # tracked twice). The less trusted piece (a guess by look or number, below a row the answers
+  # name, below a piece the captain answered) loses the name if it clashes in clash_share or more
+  # of its boxes: the 20% the gallery allows two rows seen together (identity.yaml).
+  clash_apart_m: 2.0
+  clash_share: 0.2
 
 # `saha events learn` (Option A, 2026-12-28, the captain: try a learned model with the labels we
 # have): a logistic regression says which linked touches by two teammates are passes, and a

@@ -371,3 +371,46 @@ def test_pass_labels_from_the_touch_check_and_pass_scores() -> None:
     assert (s["matched"], s["predicted"], s["labelled"]) == (2, 3, 3)
     c = s["completed"]
     assert (c["matched"], c["predicted"], c["labelled"]) == (1, 3, 1)
+
+
+def test_the_captains_teaching_answers_name_pieces_and_blank_rows(monkeypatch) -> None:
+    from saha_ml.events import run
+    from saha_ml.identity import roster, teach
+
+    monkeypatch.setattr(roster, "load_roster", lambda: [])
+    answers = [
+        {"piece": [1, 0], "player": "Ann", "answer": "yes"},  # blank row G1: all say Ann
+        {"piece": [2, 0], "player": "Ann", "answer": "yes"},
+        {"piece": [3, 0], "player": "Bo", "answer": "yes"},  # G2 mixes Bo and Cy: pieces only
+        {"piece": [4, 0], "player": "Cy", "answer": "yes"},
+        {"piece": [6, 0], "player": "Dee", "answer": "no"},  # G3 is Dee by look, not this piece
+        {"piece": [7, 0], "player": "Ann", "answer": "yes"},  # two yeses: unsure
+        {"piece": [7, 0], "player": "Bo", "answer": "yes"},
+    ]
+    monkeypatch.setattr(teach, "load_answers", lambda m: answers)
+    track = np.array([1, 2, 9, 3, 4, 5, 6, 8, 7])
+    piece = np.zeros(9, int)
+    group = np.array(["G1", "G1", "G1", "G2", "G2", "G2", "G3", "G3", "G4"], object)
+    names, trust, rows = run.taught_people("m", track, piece, group, {"G3": "Dee"})
+    assert rows == {"G1": "Ann"}
+    assert names.tolist() == ["Ann", "Ann", "Ann", "Bo", "Cy", None, run.NOT_THEM, None, None]
+    a, r, s = run.ANSWERED, run.ROW_ANSWERED, run.SUGGESTED
+    assert trust.tolist() == [a, a, r, a, a, s, s, s, s]
+    monkeypatch.setattr(teach, "load_answers", lambda m: [])
+    assert run.taught_people("m", track, piece, group, {}) is None
+
+
+def test_a_name_the_captain_answered_wins_a_clash() -> None:
+    from saha_ml.events.run import ANSWERED, SUGGESTED, clashing_pieces
+
+    # Ann answered on piece (1, 0); a guess also names (2, 0) Ann, 10 m away in 3 of its 4
+    # frames; (3, 0), Ann 1 m away, is one person tracked twice; Bo isn't one of ours.
+    frame = np.array([0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 7, 7])
+    person = np.array(["Ann"] * 10 + ["Bo", "Bo"], object)
+    key = [(1, 0)] * 4 + [(2, 0)] * 4 + [(3, 0)] * 2 + [(4, 0), (5, 0)]
+    x = np.array([0, 0, 0, 0, 10, 10, 10, 0, 1, 1, 0, 20], float)
+    trust = np.array([ANSWERED] * 4 + [SUGGESTED] * 8)
+    y = np.zeros(12)
+    args = (person, trust, key, frame, x, y, {"Ann"}, 2.0)
+    assert clashing_pieces(*args, share=0.5) == {(2, 0)}
+    assert clashing_pieces(*args, share=0.8) == set()
