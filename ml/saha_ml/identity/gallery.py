@@ -267,6 +267,8 @@ def suggest(
     conflicts: set[frozenset[str]] | None = None,
     numbers: dict[str, tuple[str, int, list[str]]] | None = None,
     common: Collection[str] = (),
+    eliminate: bool = False,
+    sizes: dict[str, int] | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Suggested names for groups: {group: {"name", "source", "similarity", "margin", ...}}.
 
@@ -280,6 +282,11 @@ def suggest(
     look names it instead. Then by look, most similar first: a group gets its most alike player
     if the similarity is at least `min_similarity` and beats the next player's by `min_margin`.
     Never a name to a group in `conflicts` (seen together) with a group that has it already.
+    With `sizes` (group -> crops), the look pass goes biggest group first instead, so where two
+    groups seen together look like one player the bigger one gets the name.
+    With `eliminate`, a group still without a name is then compared only with the players not
+    already named on a group seen together with it (one person can't be in two places), with
+    the same bars; one group at a time, most similar first, as each name rules out more.
     A `common` number (worn on many teams' shirts, so others of ours wear it too) counts only if
     the group looks most like one of its wearers; otherwise the look alone decides."""
     players = gallery["players"]
@@ -341,7 +348,12 @@ def suggest(
     top = sim.argmax(1)
     ranked = np.sort(sim, 1)
     margin = ranked[:, -1] - (ranked[:, -2] if len(players) > 1 else -1.0)
-    for r in np.argsort(-sim[np.arange(len(groups)), top], kind="stable"):
+    key = (
+        np.array([-sizes.get(g, 0) for g in groups], float)
+        if sizes
+        else -sim[np.arange(len(groups)), top]
+    )
+    for r in np.argsort(key, kind="stable"):
         j, v = int(top[r]), float(sim[r, top[r]])
         if groups[r] in out or v < min_similarity or margin[r] < min_margin:
             continue
@@ -351,6 +363,34 @@ def suggest(
             source="look",
             similarity=round(v, 3),
             margin=round(float(margin[r]), 3),
+        )
+    while eliminate:
+        found = None
+        for r, group in enumerate(groups):
+            if out.get(group, {}).get("name"):
+                continue
+            gone = {
+                p for p, gs in taken.items() if any(frozenset((group, o)) in conflicts for o in gs)
+            }
+            left = [j for j, p in enumerate(players) if p not in gone]
+            if not gone or not left:
+                continue
+            ranked_left = sorted(left, key=lambda j: -sim[r, j])
+            v = float(sim[r, ranked_left[0]])
+            m = v - (float(sim[r, ranked_left[1]]) if len(left) > 1 else -1.0)
+            if v >= min_similarity and m >= min_margin and (found is None or v > found[0]):
+                found = (v, group, players[ranked_left[0]], m, sorted(gone))
+        if found is None:
+            break
+        v, group, name, m, gone_names = found
+        out.pop(group, None)  # a shared number's choice, settled now
+        give(
+            group,
+            name,
+            source="look, others ruled out",
+            similarity=round(v, 3),
+            margin=round(m, 3),
+            ruled_out=gone_names,
         )
     return out
 
@@ -397,7 +437,7 @@ def suggest_names(match_id: str, skip: Collection[str] = ()) -> dict[str, dict[s
     gallery = load_gallery(exclude=match_id, skip=skip)
     ours = our_letter(match_id)
     path = identity_dir(match_id) / PIECES
-    if not (gallery["players"] or roster_numbers()) or ours is None or not path.exists():
+    if not (gallery["players"] or roster_numbers(match_id)) or ours is None or not path.exists():
         return {}
     index = _crop_index(match_id, space=match_id)
     if index is None:
@@ -429,6 +469,8 @@ def suggest_names(match_id: str, skip: Collection[str] = ()) -> dict[str, dict[s
         ),
         numbers=numbers,
         common=load_numbers_config().common_numbers,
+        eliminate=cfg.gallery.eliminate,
+        sizes={g: len(r) for g, r in members.items()} if cfg.gallery.biggest_first else None,
     )
 
 
@@ -475,7 +517,7 @@ def group_numbers(
     from saha_ml.numbers.config import load_numbers_config
     from saha_ml.numbers.vote import group_number, roster_numbers
 
-    wearers = roster_numbers()
+    wearers = roster_numbers(match_id)
     if not wearers:
         return {}
     cfg = load_numbers_config()

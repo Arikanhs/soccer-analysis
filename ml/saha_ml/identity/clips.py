@@ -490,7 +490,9 @@ def group_tracks(match_id: str, gallery: dict[str, Any]) -> dict[str, Any]:
     )  # fmt: skip
     named = suggest(
         g_cent, gallery, min_similarity=cfg.gallery.min_similarity,
-        min_margin=cfg.gallery.min_margin, conflicts=conflicts,
+        min_margin=cfg.gallery.min_margin, conflicts=conflicts, eliminate=cfg.gallery.eliminate,
+        sizes={str(g): int(size[ks].sum()) for g, ks in enumerate(groups)}
+        if cfg.gallery.biggest_first else None,
     ) if names and groups else {}  # fmt: skip
     return {
         "table": t,

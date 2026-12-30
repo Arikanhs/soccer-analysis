@@ -185,7 +185,7 @@ def match_tally(match_id: str, row_min_share: float) -> tuple[dict[str, Tally], 
                 strict=True,
             )
         }  # fmt: skip
-    number_of = own_numbers()
+    number_of = own_numbers(match_id)
     fps = load_ingested(match_id).video.fps_value
     return tally(person, group, suggest_names(match_id), row_min_share, reads, number_of), fps
 

@@ -71,6 +71,8 @@ Labeled: 426 keypoints, 48 frames.
 | 2026-12-26 | identity stage (head, grouped by head-round5), our team | 321810 boxes, 11 people | 59.2 | **97.6** | 59.2 | 96.1 | the captain's corrections: 1 actions; our team: 11 people in 28 groups; names by look (head-clips) and shirt number on every box, the reader taught our shirts; 10 only where the look agrees |
 | 2026-12-27 | identity stage (head, grouped by head-round5), our team | 321414 boxes, 12 people | 59.2 | 96.9 | 59.2 | 93.3 | the captain's corrections: 3 actions; our team: 12 people in 28 groups; names by look (head-clips) and shirt number on every box, the reader taught our shirts; 10 only where the look agrees |
 | 2026-12-27 | identity stage (head, grouped by head-round5), our team | 318324 boxes, 11 people | 59.5 | 97.3 | 59.5 | 93.8 | the captain's corrections: 3 actions; our team: 11 people in 28 groups; names by look (head-clips) and shirt number on every box, the reader taught our shirts; 10 only where the look agrees |
+| 2026-12-30 | identity stage (head, grouped by head-round5), our team | 318324 boxes, 11 people | 59.5 | 97.3 | 59.5 | 84.6 | the captain's corrections: 3 actions; our team: 11 people in 28 groups; names by look (head-clips) and shirt number on every box, the reader taught our shirts; 10 only where the look agrees; the biggest rows named first; a blank row compared only with players not on screen with it |
+| 2026-12-30 | identity stage (head, grouped by head-round5), our team | 318324 boxes, 11 people | 59.5 | 97.3 | 59.5 | 93.8 | the captain's corrections: 3 actions; our team: 11 people in 28 groups; names by look (head-clips) and shirt number on every box, the reader taught our shirts; 10 only where the look agrees; the biggest rows named first; a blank row compared only with players not on screen with it |
 
 ### 2026-10-21: the captain's passes (touches checked for team and name only)
 
@@ -946,6 +948,7 @@ Labeled: 1016282 pairs, 4928 pieces.
 | 2026-12-26 | identity stage (head, grouped by head-round5), our team | 323300 boxes, 17 people | 63.3 | 97.3 | 63.3 | 87.0 | the captain's corrections: 4 actions; our team: 17 people in 35 groups; names by look (head-clips) and shirt number on every box, the reader taught our shirts; 10 only where the look agrees |
 | 2026-12-27 | identity stage (head, grouped by head-round5), our team | 322262 boxes, 17 people | 63.0 | 96.9 | 63.0 | 86.6 | the captain's corrections: 7 actions; our team: 17 people in 35 groups; names by look (head-clips) and shirt number on every box, the reader taught our shirts; 10 only where the look agrees |
 | 2026-12-27 | identity stage (head, grouped by head-round5), our team | 317460 boxes, 17 people | **63.4** | **97.4** | **63.4** | **87.1** | the captain's corrections: 7 actions; our team: 17 people in 35 groups; names by look (head-clips) and shirt number on every box, the reader taught our shirts; 10 only where the look agrees |
+| 2026-12-30 | identity stage (head, grouped by head-round5), our team | 317460 boxes, 17 people | **63.4** | **97.4** | **63.4** | **87.1** | the captain's corrections: 7 actions; our team: 17 people in 35 groups; names by look (head-clips) and shirt number on every box, the reader taught our shirts; 10 only where the look agrees; the biggest rows named first; a blank row compared only with players not on screen with it |
 
 ### 2026-11-26: the captain's identities
 
@@ -966,6 +969,7 @@ Labeled: 1016282 pairs, 4928 pieces.
 | 2026-12-26 | identity stage (head, grouped by head-round5), our team | 297681 boxes, 14 people | 64.9 | **99.1** | 65.0 | **96.8** | the captain's corrections: 88 actions; our team: 14 people in 28 groups; names by look (head-clips) and shirt number on every box, the reader taught our shirts; 10 only where the look agrees |
 | 2026-12-27 | identity stage (head, grouped by head-round5), our team | 296030 boxes, 14 people | 65.3 | 97.9 | 65.3 | 94.7 | the captain's corrections: 94 actions; our team: 14 people in 28 groups; names by look (head-clips) and shirt number on every box, the reader taught our shirts; 10 only where the look agrees |
 | 2026-12-27 | identity stage (head, grouped by head-round5), our team | 293035 boxes, 14 people | **65.4** | 98.0 | **65.5** | 96.5 | the captain's corrections: 94 actions; our team: 14 people in 28 groups; names by look (head-clips) and shirt number on every box, the reader taught our shirts; 10 only where the look agrees |
+| 2026-12-30 | identity stage (head, grouped by head-round5), our team | 293035 boxes, 14 people | **65.4** | 98.0 | **65.5** | 96.5 | the captain's corrections: 94 actions; our team: 14 people in 28 groups; names by look (head-clips) and shirt number on every box, the reader taught our shirts; 10 only where the look agrees; the biggest rows named first; a blank row compared only with players not on screen with it |
 
 ### shirt numbers on 2026-11-11's boxes of named players
 

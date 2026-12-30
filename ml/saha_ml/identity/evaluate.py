@@ -90,7 +90,12 @@ def _naming_info() -> dict[str, Any]:
 
     cfg = load_identity_config()
     name = cfg.gallery.embedder or cfg.embedder
-    return {"embedder": name, "run": cfg.embedders[name].run}
+    return {
+        "embedder": name,
+        "run": cfg.embedders[name].run,
+        "biggest_first": cfg.gallery.biggest_first,
+        "eliminate": cfg.gallery.eliminate,
+    }
 
 
 def run_eval(match_id: str, *, log: Callable[[str], None] = print) -> Path:

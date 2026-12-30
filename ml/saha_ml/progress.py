@@ -789,6 +789,11 @@ def from_identity_eval(path: Path) -> list[Entry]:
         if numbers.get("common"):
             read += f"; {', '.join(numbers['common'])} only where the look agrees"
         notes.append(f"names by {look} and shirt number{read}" if numbers else f"names by {look}")
+        naming = r.get("naming") or {}
+        if naming.get("biggest_first"):
+            notes.append("the biggest rows named first")
+        if naming.get("eliminate"):
+            notes.append("a blank row compared only with players not on screen with it")
     else:
         notes.append("all teams, the unchecked ones included")
     return [

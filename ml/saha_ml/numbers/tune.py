@@ -285,7 +285,7 @@ def match_data(match_id: str, cfg: NumbersConfig, log: Callable[[str], None] = p
     track, piece, group = (b[c].to_pylist() for c in ("track_id", "piece", "group"))
     names = [who.get((int(track[r]), int(piece[r]))) for r in rows]
     names = _without_removed(match_id, rows, names, b["frame"].to_numpy(), track, piece)
-    number_of = own_numbers()
+    number_of = own_numbers(match_id)
     return MatchData(
         match_id,
         rows,

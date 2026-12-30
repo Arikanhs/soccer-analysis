@@ -184,6 +184,16 @@ gallery:
   min_similarity: 0.85
   min_margin: 0.05
   max_together_share: 0.2
+  # 2026-12-29 (a player missing from 2026-12-02 and 2026-12-09; the captain: "there can't be two
+  # people at the same time, the model can eliminate the possible players"). biggest_first: the
+  # look pass names the biggest groups first, so where two groups seen together look like one
+  # player the bigger one gets the name (a 0.6 min row had taken a player's name from their 15.6
+  # min of rows). eliminate: then a group still blank is compared only with the players not named
+  # on a group seen together with it, with the same bars. Chosen on the development matches:
+  # 2026-11-11 and 2026-11-26 unchanged (named right 87.1%, 97.1%); against the teaching answers
+  # 2026-12-02 89.4% -> 98.6% -> 99.2%, wrong 0.5% throughout; 2026-12-09 unchanged (89.8%).
+  biggest_first: true
+  eliminate: true
   taught: true
 
 # The review page (`saha review identities`). Only our players are named and checked (captain,

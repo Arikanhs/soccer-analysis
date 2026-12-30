@@ -945,6 +945,24 @@ A taught name can clash: one name on two people more than 2 m apart in one frame
 - On `2026-12-09`, 24 of the 38 s are between two of the captain's own yes answers: two pieces answered yes for the same player, more than 2 m apart at once. One of the two holds someone else for part of its length (a piece's answer is given on up to 12 of its crops). Such pairs are kept: both are the captain's.
 - Every player with saved names or yes answers on a match is now on its page. Nothing here is scored: there are no event labels on these two matches.
 
+#### One person can't be in two places: naming biggest rows first, ruling players out (2026-12-29)
+
+The captain's idea after the missing player: two people on screen at once can't be the same player, so a player already named on one of them is ruled out for the other. Two changes to the gallery's suggestions (`identity.yaml` `gallery`), chosen on the development matches:
+
+- **`biggest_first`.** The look pass used to name the most similar group first. On `2026-12-02` a 0.6 min row looked a little more like the missing player (0.949) than their 8 min row (0.940). It took the name, and every row on screen with it was then refused it. Now the biggest groups (most crops) are named first.
+- **`eliminate`.** A group still blank is then compared only with the players not named on a group seen together with it, with the same bars (0.85, a lead of 0.05). One group at a time, most similar first, since each name rules out more.
+
+| Named right (wrong) | Both off | `biggest_first` | Both on |
+|---|--:|--:|--:|
+| `2026-11-11`, the captain's saved names | 87.1% (4.4%) | 87.1% (4.4%) | 87.1% (4.4%) |
+| `2026-11-26`, the captain's saved names | 97.1% (0.3%) | 97.1% (0.3%) | 97.1% (0.3%) |
+| `2026-12-02`, boxes of pieces the captain answered yes | 89.4% (0.5%) | 98.6% (0.5%) | 99.2% (0.5%) |
+| `2026-12-09`, the same | 89.8% (0.0%) | 89.8% (0.0%) | 89.8% (0.0%) |
+
+The teaching answers are a weaker answer key than saved names: their pieces were picked because the look or a read number pointed at the player. On `2026-12-09` the missing player's rows were never on screen with their look-alike's named row, so nothing was ruled out; the teaching answers name them there.
+
+**Golden and the test match, once.** Golden first scored **84.6%** named right (was 93.7%). But the roster had changed in between: the captain said the missing player no longer wears 13. Taking the number away also took it from past matches, where it named their rows. The roster now has `number_until` (a number counts only on matches played before that date; `numbers/vote.py` `worn_on`), and with it golden scores **93.7%**, as before. The test match's clips: 99.6% right, 0.4% wrong, as before. Both are in the accuracy history, the 84.6% too.
+
 #### Who passed (2026-12-28)
 
 The site counts passes per player, so `saha events eval` now also scores the passer: our labelled passes with a name, found, credited to that player (`pass_player_right`). On the two checked matches (four minutes each; the stage given the captain's names, `names.checked`):

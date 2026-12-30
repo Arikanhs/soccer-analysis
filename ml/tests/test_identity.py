@@ -115,6 +115,39 @@ def test_names_are_suggested_only_when_clear_and_never_to_two_seen_together() ->
     assert "A3" not in out and "A4" not in out
 
 
+def test_the_bigger_row_gets_a_name_and_players_seen_elsewhere_are_ruled_out() -> None:
+    gallery = {
+        "players": ["P", "Q", "R"],
+        "owners": ["P", "Q", "R"],
+        "matches": ["m1", "m1", "m1"],
+        "centroids": np.eye(3),
+    }
+    groups = {
+        "A1": np.array([1.0, 0.0, 0.0]),  # P 1.00, a small row
+        "A2": np.array([0.98, 0.2, 0.0]),  # P 0.98, a big row on screen with A1
+        "A3": np.array([0.0, 0.90, 0.88]),  # Q 0.90 or R 0.88: too close
+        "A4": np.array([0.0, 0.0, 1.0]),  # clearly R, on screen with A3
+    }
+    sizes = {"A1": 2, "A2": 50, "A3": 10, "A4": 10}
+    seen = {frozenset(("A1", "A2")), frozenset(("A3", "A4"))}
+    kw = {"min_similarity": 0.8, "min_margin": 0.05, "conflicts": seen}
+    plain = suggest(groups, gallery, **kw)
+    assert plain["A1"]["name"] == "P" and "A2" not in plain and "A3" not in plain
+    out = suggest(groups, gallery, **kw, sizes=sizes, eliminate=True)
+    assert out["A2"]["name"] == "P" and "A1" not in out and out["A4"]["name"] == "R"
+    assert out["A3"]["name"] == "Q" and out["A3"]["ruled_out"] == ["R"]
+    assert out["A3"]["source"] == "look, others ruled out"
+
+
+def test_a_shirt_number_counts_only_on_matches_before_it_was_given_up() -> None:
+    from saha_ml.numbers.vote import worn_on
+
+    player = {"name": "P", "number": 13, "number_until": "2026-12-29"}
+    assert worn_on(player, "2026-10-21") and not worn_on(player, "2027-01-05")
+    assert worn_on(player, None) and worn_on(player, "a-clip-match")
+    assert worn_on({"name": "Q", "number": 4}, "2027-01-05")
+
+
 def test_identity_scores_count_boxes_one_group_to_one_person() -> None:
     from saha_ml.identity.evaluate import score
 

@@ -103,6 +103,8 @@ class Gallery(ConfigModel):
     max_together_share: float = Field(gt=0, le=1)
     taught: bool = True  # the teaching page's yes pieces are looks too
     quick: bool = False  # and the quick crops kept as a player (`saha identity quick`)
+    eliminate: bool = False  # a blank group compared only with players not seen with it
+    biggest_first: bool = False  # the look pass names the biggest groups first
 
 
 class Review(ConfigModel):
