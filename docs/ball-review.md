@@ -10,6 +10,26 @@ A snapshot, to keep the per-clip-type numbers and the comparison with published 
 
 ## Results by clip type
 
+### Balls in the air: v4 (`wasb-1024/2026-12-29_v4`, 2026-12-29), not kept
+
+The captain saw the ball model miss balls in the air, and no clip kind aimed at them. `air` clips are moments where the positions stage saw the ball high (placed 3+ m past the boards or over the horizon), then lost it. 15 were picked to train on and 6 held out, all corrected by the captain. The 6 held-out clips were pre-filled with v2's dots and short gaps filled, so the path, the detector and v2 may score a little high on them, as on the earlier pre-filled sets. 5 training clips were never saved in CVAT and are left out, leaving 10: 7 to train on and 3 for validation.
+
+- **Training:** v3 continued at epoch 21 of its schedule with the air clips (`--start-from`; 83 training clips, 17 for validation, 14 of them v3's), 10 epochs, 192.5 min in Colab. The captain chose this over an 11 h retrain.
+- **Validation:** no epoch beat v3's 81.3 F1 (epochs 21–30: 79.5–81.0), so the run's `best.pt` is v3's weights byte for byte. 3 air clips in 17 can't show what the new clips taught. So before any held-out result, the last epoch was taken as v4 (`saha ball last-epoch`, `wasb-1024/2026-12-29_v4-last`; validation F1 81.0 at threshold 0.4).
+- **Held out:** all 32 clips (2,081 balls labeled, 363 of them in the 6 air clips). v3's rows come from the baseline run on the same clips and labels (`eval_2026-12-29T225016Z.json`), v4's from `eval_2026-12-30T042307Z.json`. Balls found per clip kind:
+
+| Method | Air (363) | Crowded (681) | Fast (541) | Open (496) | Wrong dots | Recall % | Precision % | F1 % |
+| --- | --: | --: | --: | --: | --: | --: | --: | --: |
+| Detector alone | 154 | 424 | 320 | 446 | 68 | 64.6 | 95.2 | 77.0 |
+| v3 alone | 197 | 544 | 340 | 434 | 115 | 72.8 | 92.9 | 81.7 |
+| v4 alone | 202 | 551 | 353 | 437 | 110 | 74.2 | 93.3 | 82.7 |
+| Path + v3's dots | 235 | 607 | 410 | 471 | 191 | 82.8 | 90.0 | 86.3 |
+| Path + v4's dots | 233 | 608 | 411 | 471 | 202 | 82.8 | 89.5 | 86.0 |
+
+- **Verdict: kept off.** Alone, v4 finds 28 more balls (5 in the air, 13 fast) with 5 fewer wrong dots. With the path, which the pipeline uses, the gain is gone: the same 1,723 balls found, 11 more wrong dots, 2 fewer in the air. `track.yaml` stays on v3 and the matches aren't rerun.
+- **Why, likely:** 7 air clips are 8% of the training clips, seen for 10 epochs at the schedule's low learning rates. Balls in the air stay the weak kind: the path with v3's dots finds 64.7% of them, against 75.8% of fast balls and 95.0% in open play.
+- **To retry with:** the 5 unsaved clips checked, more air clips, and air clips weighted up in training. That's another Colab run of about 3½ h going on from v3, or 11 h from scratch.
+
 ### wasb-1024 v3 (`wasb-1024/2026-12-13_v3`)
 
 v2's recipe, trained on 20 more clips: 15 `foot` clips (moments where v2 put its dot on a player's feet while the detector saw the ball elsewhere) and 9 from the yellow-ball match `2026-12-09`. 76 training clips from 4 matches; best epoch 25 of 30.
