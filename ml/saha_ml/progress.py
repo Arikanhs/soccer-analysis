@@ -278,6 +278,16 @@ def from_training(path: Path) -> list[Entry]:
     if t.get("resumed_at"):
         at = ", ".join(str(e) for e in t["resumed_at"])
         notes.append(f"cut off, and continued from its last epoch at epoch {at}")
+    history = t.get("history") or []
+    if tf := t.get("taken_from"):  # saha ball last-epoch
+        notes.append(
+            f"the last epoch ({tf['epoch']}) of {tf['weights'].rsplit('/', 1)[0]}, taken as a "
+            "model whatever it scored on validation"
+        )
+    elif history and history[0].get("loaded") and t.get("valid") == history[0].get("valid"):
+        notes.append(
+            f"no epoch beat the weights it started from: its best.pt is {history[0]['loaded']}"
+        )
     common: dict[str, Any] = {
         "kind": "validation",
         "benchmark": own_validation(datasets),

@@ -350,3 +350,25 @@ def test_a_finished_run_goes_on_with_more_data_in_a_new_folder(tiny: Path) -> No
     assert info["valid_clips"] == before["valid_clips"]
     assert info["resumed_from"]["finished_run"] and info["resumed_from"]["first_epoch"] == 3
     assert [r["epoch"] for r in info["history"]] == [before["best_epoch"], 3, 4]
+
+
+def test_a_runs_last_epoch_is_taken_as_a_model_of_its_own(tiny: Path) -> None:
+    import torch
+
+    from saha_ml.ball.evaluate import find_model
+
+    run = bt.train("tiny", tag="t", epochs=2, datasets=["d"], log=lambda _: None)
+    out = bt.take_last_epoch(f"tiny/{run.name}")
+    assert out.name == run.name + bt.LAST_SUFFIX
+    folder, info = find_model(f"tiny/{out.name}")
+    before = json.loads((run / bt.TRAIN_INFO).read_text())
+    last = before["history"][-1]
+    assert folder == out and info["best_epoch"] == 2
+    assert info["threshold"] == last["valid"]["threshold"] and info["valid"] == last["valid"]
+    assert info["valid_clips"] == before["valid_clips"]
+    assert info["taken_from"]["weights"] == f"tiny/{run.name}/{bt.CHECKPOINT}"
+    weights = torch.load(out / bt.WEIGHTS, weights_only=True)["model_state_dict"]
+    want = torch.load(run / bt.CHECKPOINT, weights_only=True)["model_state_dict"]
+    assert all(torch.equal(weights[k], want[k]) for k in want)
+    with pytest.raises(FileExistsError):
+        bt.take_last_epoch(f"tiny/{run.name}")

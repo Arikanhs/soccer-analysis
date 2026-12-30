@@ -373,6 +373,52 @@ def find_run_folder(ref: str) -> Path:
     return folder
 
 
+LAST_SUFFIX = "-last"  # a run's last epoch taken as a model of its own, beside the run
+
+
+def take_last_epoch(ref: str) -> Path:
+    """A finished run's last epoch (its last.pt) as a model of its own, "<folder>-last" beside
+    it, whatever that epoch scored on validation. For a run that went on from a finished one
+    with new clips its validation clips barely hold: best.pt can stay the weights it started
+    from, and only held-out clips of the new kind can judge it. The threshold is the one
+    chosen on validation at that epoch; the rest of train.json is the run's."""
+    import torch
+
+    from saha_ml.detect.wasb import _sha256
+
+    src = find_run_folder(ref)
+    info = json.loads((src / TRAIN_INFO).read_text())
+    if not (src / CHECKPOINT).exists():
+        raise FileNotFoundError(f"{src}: no {CHECKPOINT}")
+    state = torch.load(src / CHECKPOINT, map_location="cpu", weights_only=True)
+    last = info["history"][-1]
+    if not state["epoch"] == last["epoch"] == info["epochs"]:
+        raise RuntimeError(f"{src}: {CHECKPOINT} is epoch {state['epoch']}, not the run's last")
+    if "valid" not in last:
+        raise RuntimeError(f"{src}: trained without validation clips, so no threshold")
+    out = src.with_name(src.name + LAST_SUFFIX)
+    if out.exists():
+        raise FileExistsError(f"{out}: already taken")
+    out.mkdir()
+    _save({"model_state_dict": state["model_state_dict"], "epoch": state["epoch"]}, out / WEIGHTS)
+    taken = {
+        **info,
+        "best_epoch": last["epoch"],
+        "threshold": last["valid"]["threshold"],
+        "valid": last["valid"],
+        "weights": WEIGHTS,
+        "taken_from": {
+            "weights": (src / CHECKPOINT).relative_to(models_dir()).as_posix(),
+            "sha256": _sha256(src / CHECKPOINT),
+            "epoch": state["epoch"],
+            "at": datetime.now(UTC).isoformat(timespec="seconds"),
+            "git_commit": git_commit(),
+        },
+    }
+    (out / TRAIN_INFO).write_text(json.dumps(taken, indent=1) + "\n")
+    return out
+
+
 def _save(obj: Any, path: Path) -> None:
     """torch.save through a temporary file, so a run cut off mid-write keeps the old file."""
     import torch

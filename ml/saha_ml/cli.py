@@ -1162,6 +1162,30 @@ def ball_train(
         raise typer.Exit(1) from exc
 
 
+@ball_app.command("last-epoch")
+def ball_last_epoch(
+    ref: Annotated[str, typer.Argument(help="A finished training, <run>/<folder>")],
+) -> None:
+    """Take a finished run's last epoch (last.pt) as a model of its own, <folder>-last beside
+    it, whatever it scored on validation (`saha ball eval --model` then scores it): for a run
+    whose best.pt stayed the weights it started from."""
+    from saha_ml.ball.train import take_last_epoch
+
+    try:
+        out = take_last_epoch(ref)
+    except (RuntimeError, FileNotFoundError, FileExistsError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+    import json
+
+    info = json.loads((out / "train.json").read_text())
+    v = info["valid"]
+    typer.echo(
+        f"{out}: epoch {info['best_epoch']}, validation F1 {v['f1']} (precision "
+        f"{v['precision']}, recall {v['recall']}, at {info['threshold']})"
+    )
+
+
 @ball_app.command("eval")
 def ball_eval(
     model: Annotated[
